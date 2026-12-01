@@ -7,6 +7,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
 import { shareResult, sharerNameFrom, vinsterSharedLead } from '../../src/utils/shareCard';
+import { askShareNote, afterNoteRedraw } from '../../src/services/shareNote';
 import { useAuth } from '../../src/hooks/useAuth';
 import { usePreferences } from '../../src/hooks/usePreferences';
 import { useCellar } from '../../src/hooks/useCellar';
@@ -254,10 +255,16 @@ export default function PersonalityScreen() {
 
   // Share → the Share pop-up (Share externally / Cancel).
   const [shareSheetOpen, setShareSheetOpen] = useState(false);
+  // The sharer's optional note on the share card.
+  const [shareUserNote, setShareUserNote] = useState<string | null>(null);
   async function handleShare() {
     if (!text || sharingRef.current) return;
-    sharingRef.current = true;
     const { title, body } = splitPersonality(text);
+    const userNote = await askShareNote({ title: 'Note', name: title || 'Your Vinster Alter-Ego' });
+    if (userNote === undefined) return;
+    setShareUserNote(userNote);
+    await afterNoteRedraw();
+    sharingRef.current = true;
     const heading = cat === 'wine' ? 'My Wine Personality, by Vinster' : cat === 'recipe' ? 'My Foodie Personality, by Vinster' : 'My Vinster Alter-Ego';
     const caption = [heading, title ? `\n${title}` : ''].filter(Boolean).join('\n');
 
@@ -274,7 +281,7 @@ export default function PersonalityScreen() {
           result: 'tmpfile',
         });
         if (await Sharing.isAvailableAsync()) {
-          await shareResult(uri, { sharerName: sharerNameFrom(session), message: vinsterSharedLead(sharerNameFrom(session), 'their wine personality') });
+          await shareResult(uri, { sharerName: sharerNameFrom(session), message: vinsterSharedLead(sharerNameFrom(session), cat === 'alter-ego' ? 'their vinous alter-ego' : 'their wine personality') });
           return;
         }
       }
@@ -415,7 +422,7 @@ export default function PersonalityScreen() {
         <View style={styles.offscreenShareWrap} pointerEvents="none">
           {(() => {
             const { title, body } = splitPersonality(text);
-            return <PersonalityShareCard ref={shareCardRef} title={title} body={body} category={cat} />;
+            return <PersonalityShareCard ref={shareCardRef} title={title} body={body} category={cat} userNote={shareUserNote} />;
           })()}
         </View>
       ) : null}

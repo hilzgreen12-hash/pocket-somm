@@ -55,7 +55,10 @@ function marketPrice(m: MarketPoint | null): string | null {
 
 // startWith: open straight into one conversation (Quick Command's "Choose from
 // my cellar" runs the same chat as Home).
-export function HomeVoiceModal({ visible, onClose, startWith }: { visible: boolean; onClose: () => void; startWith?: 'cellar' }) {
+// prompt (with startWith 'cellar'): the whole request already given (Voice
+// Command's "Let Vinster help you choose what to open"), so the questions are
+// skipped and it goes straight to choosing.
+export function HomeVoiceModal({ visible, onClose, startWith, prompt }: { visible: boolean; onClose: () => void; startWith?: 'cellar'; prompt?: string }) {
   const { wines } = useCellar();
   // "Ask about my reviews": snap misheard names to wines the user has reviewed
   // or cellared, by sound ("chateau rear sack" → Château Rieussec).
@@ -75,7 +78,7 @@ export function HomeVoiceModal({ visible, onClose, startWith }: { visible: boole
     // Closing cancels whatever the chat was doing; opening starts fresh.
     chat.reset();
     if (!visible) return;
-    if (startWith === 'cellar') setTimeout(() => runCellar(), 0);
+    if (startWith === 'cellar') setTimeout(() => runCellar(prompt?.trim() || undefined), 0);
   }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Run one conversation; a closed/abandoned chat just stops quietly.
@@ -100,15 +103,15 @@ export function HomeVoiceModal({ visible, onClose, startWith }: { visible: boole
   }
 
   // ---- Choose from my cellar ---------------------------------------------
-  const runCellar = () => start(async () => {
-    chat.hear('Choose from my cellar');
+  const runCellar = (given?: string) => start(async () => {
+    chat.hear(given ?? 'Choose from my cellar');
     if (!wines.length) {
       chat.say('Your cellar is empty — add some wines first and I can choose from them.');
       chat.push(<DoneButton onPress={onClose} />);
       return;
     }
-    chat.say(CTX);
-    const first = await chat.ask('What are you eating with it, if anything? Tap the mic and tell me in as much detail as you can', 'ie. Roast chicken with morels and asparagus', 'food', undefined,
+    if (!given) chat.say(CTX);
+    const first = given ? ALT_ANSWER + given : await chat.ask('What are you eating with it, if anything? Tap the mic and tell me in as much detail as you can', 'ie. Roast chicken with morels and asparagus', 'food', undefined,
       { label: 'Or, Single Prompt Command', placeholder: "ie. Roast chicken with friends for a birthday, I've got an hour to decant, help with glasses, around £60 a bottle", domain: 'food' });
     let eating: string, occasion: string, decant: string, serving: boolean, budget: string;
     if (first.startsWith(ALT_ANSWER)) {
@@ -300,7 +303,7 @@ export function HomeVoiceModal({ visible, onClose, startWith }: { visible: boole
     <>
       <Greeting>Tell me what I can help you with, then we'll talk it through</Greeting>
       <Starters>
-        <Starter first label="Choose from my cellar" sub="Not sure what to open? Let's talk about it" onPress={runCellar} />
+        <Starter first label="Choose from my cellar" sub="Not sure what to open? Let's talk about it" onPress={() => runCellar()} />
         <Starter label="Decide between wines" sub="You've got a selection, I'll narrow it down" onPress={runDecide} />
         <Starter label="Generate Intelligence" sub="“Give me the intel on Château Latour 2005”" onPress={runIntel} />
         <Starter label="Ask about my reviews" sub="“Where did I drink a Cornas recently?”" onPress={runReviews} />

@@ -1,4 +1,5 @@
 import { forwardRef } from 'react';
+import { ShareNoteBlock } from './ShareNoteBlock';
 import { View, Text, Image, StyleSheet } from 'react-native';
 import { share } from '../constants/theme';
 import { ShareCardHeader } from './ShareCardHeader';
@@ -10,6 +11,8 @@ import { ShareCardHeader } from './ShareCardHeader';
 // snapshot.
 
 interface Props {
+  // The sharer's own note, added just before sharing.
+  userNote?: string | null;
   imageUrl: string;
   name?: string | null;         // the user's name for this lineup
   venue?: string | null;
@@ -32,7 +35,7 @@ function wineLine(w: { producer: string | null; wine_name: string; vintage: stri
 }
 
 export const LineupShareCard = forwardRef<View, Props>(
-  ({ imageUrl, name, venue, city, date, note, wines = [], onImageReady }, ref) => {
+  ({ imageUrl, name, venue, city, date, note, wines = [], onImageReady, userNote }, ref) => {
     const venueName = venue?.trim() || '';
     const lineupName = name?.trim() || '';
     // Three lines: the lineup's own title, then where (venue · city), then when.
@@ -71,6 +74,8 @@ export const LineupShareCard = forwardRef<View, Props>(
               {wines.length > 10 ? <Text style={styles.wineMore}>+ {wines.length - 10} more</Text> : null}
             </View>
           ) : null}
+          {/* The sharer's note. */}
+          <ShareNoteBlock note={userNote} label="Lineup Note" />
         </View>
       </View>
     );

@@ -66,6 +66,7 @@ export default function CommunityTab() {
           </View>
           <View style={styles.section}>
             <Text style={styles.sectionDesc}>Be a part of the Vinster community, share and discover wine and restaurant reviews while connecting with friends, old and new.</Text>
+            {GATHER_LOCKED ? <Text style={styles.comingSoon}>Coming Soon</Text> : null}
           </View>
           <View style={styles.headerDivider} />
           <View style={styles.section}>
@@ -160,6 +161,7 @@ function CommunityHub({ paddingTop }: { paddingTop: number }) {
       </View>
       <View style={styles.section}>
         <Text style={styles.sectionDesc}>Be a part of the Vinster community, share and discover wine and restaurant reviews while connecting with friends, old and new.</Text>
+            {GATHER_LOCKED ? <Text style={styles.comingSoon}>Coming Soon</Text> : null}
       </View>
       {/* While Gather is locked, everything below the title and blurb shows
           faded and can't be used (scrolling still works). */}
@@ -276,7 +278,9 @@ const styles = StyleSheet.create({
   divider: { height: 1, backgroundColor: colors.divider, marginHorizontal: spacing.xl, marginVertical: 18 },
   headerDivider: { height: 1, backgroundColor: colors.divider, marginHorizontal: spacing.xl, marginTop: 14, marginBottom: 18 },
   section: { paddingHorizontal: spacing.xl, gap: spacing.sm },
-  sectionDesc: { fontSize: 19, fontFamily: fonts.headingRegular, color: '#FFFFFF', lineHeight: 26, marginBottom: spacing.xs },
+  sectionDesc: { fontSize: 19, fontFamily: fonts.headingRegular, color: '#FFFFFF', lineHeight: 26, marginBottom: spacing.xs, textAlign: 'center' },
+  // Under the blurb while Gather is locked.
+  comingSoon: { fontSize: 20, fontFamily: fonts.headingSemibold, color: colors.gold, textAlign: 'center', letterSpacing: 0.5 },
   sectionHeader: { fontSize: 22, fontFamily: fonts.headingSemibold, color: '#FFFFFF', textAlign: 'center', letterSpacing: 0.5, marginBottom: spacing.xs },
   // Carousel titles: as sectionHeader, with Home's spacing so the grip centres on the text.
   carouselHeader: { fontSize: 22, fontFamily: fonts.headingSemibold, color: '#FFFFFF', textAlign: 'center', letterSpacing: 0.5, marginBottom: spacing.md },

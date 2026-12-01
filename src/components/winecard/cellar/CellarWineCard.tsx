@@ -32,6 +32,7 @@ import { cellarShare, confirmAndShare, confirmAndUnshare } from '../../../servic
 import { entriesOf, latestEntry } from '../../../utils/cellarReview';
 import { launchCamera, launchImageLibrary } from '../../../utils/imagePicker';
 import { shareResult, sharerNameFrom, vinsterSharedLead } from '../../../utils/shareCard';
+import { askShareNote } from '../../../services/shareNote';
 import { perBottle } from '../../../utils/bottleValue';
 import { todayYmd } from '../../../utils/reviewDate';
 import { confirmWineDelete, reviewsOn } from '../../../utils/confirmWineDelete';
@@ -271,6 +272,9 @@ export function CellarWineCard({ wine, intel, canEdit, cameFromReviews, tappedSl
   // (or plain text where the share sheet can't take one).
   async function shareIntel() {
     if (sharing) return;
+    // The optional note for the card first; backing out shares nothing.
+    const userNote = await askShareNote({ title: 'Note', name: [wine.producer, wine.wine_name, wine.vintage].filter(Boolean).join(' ') || 'This wine' });
+    if (userNote === undefined) return;
     setSharing(true);
     const drinkingWindow = wine.drinking_window_from && wine.drinking_window_to ? `${wine.drinking_window_from}–${wine.drinking_window_to}` : null;
     const estimatedValue = wine.estimated_value != null
@@ -287,7 +291,7 @@ export function CellarWineCard({ wine, intel, canEdit, cameFromReviews, tappedSl
     setSharePayload({
       producer: wine.producer, wineName: wine.wine_name, vintage: wine.vintage, region: wine.region,
       grape: wine.grape_variety, criticScore: wine.critic_score, drinkingWindow, estimatedValue,
-      tastingNote: wine.tasting_notes, imageUri,
+      tastingNote: wine.tasting_notes, imageUri, userNote,
     });
     try {
       await Promise.race([photoDrawn, new Promise((r) => setTimeout(r, 5000))]);
@@ -295,7 +299,7 @@ export function CellarWineCard({ wine, intel, canEdit, cameFromReviews, tappedSl
       await new Promise((r) => setTimeout(r, 250));
       if (intelShareRef.current && (await Sharing.isAvailableAsync())) {
         const uri = await captureRef(intelShareRef, { format: 'png', quality: 1, result: 'tmpfile' });
-        await shareResult(uri, { sharerName: sharerNameFrom(session), message: vinsterSharedLead(sharerNameFrom(session), 'a wine note') });
+        await shareResult(uri, { sharerName: sharerNameFrom(session), message: vinsterSharedLead(sharerNameFrom(session), 'Wine Intelligence') });
         return;
       }
       const sameName = wine.wine_name?.trim().toLowerCase() === wine.producer?.trim().toLowerCase();

@@ -22,6 +22,15 @@ export default function Index() {
     AsyncStorage.getItem(AGE_GATE_KEY).then((v) => setAgeVerified(!!v)).catch(() => setAgeVerified(false));
   }, []);
 
+  // Set once the user has reached the setup page — a user who closed the app
+  // before finishing goes straight back to setup (with a welcome note), not
+  // through the carousel again.
+  const [tourSeen, setTourSeen] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!userId) { setTourSeen(null); return; }
+    AsyncStorage.getItem(`vinster_tour_seen_${userId}`).then((v) => setTourSeen(!!v)).catch(() => setTourSeen(false));
+  }, [userId]);
+
   // onboarding_completed lives on the profile (server-side) so it
   // survives a cache clear — a returning user who clears their cache
   // should still go straight to the app, not back through onboarding.
@@ -60,6 +69,9 @@ export default function Index() {
 
   // New (or not-yet-onboarded) users go through the carousel and then
   // the onboarding setup page. Everyone else lands on the Scan tab.
-  if (!onboardingComplete) return <Redirect href="/onboarding-tour" />;
+  if (!onboardingComplete) {
+    if (tourSeen === null) return <LoadingScreen />;
+    return <Redirect href={tourSeen ? '/onboarding?returning=1' : '/onboarding-tour'} />;
+  }
   return <Redirect href="/(tabs)" />;
 }

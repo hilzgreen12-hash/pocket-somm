@@ -133,17 +133,15 @@ export default function YouScreen() {
       <Text style={styles.sketchBlurb}>
         As you scan, cellar, rate and cook, Vinster gains insight into your preferences and vinous personality. As it gets to know you over time it uses these observations to tailor its recommendations.
       </Text>
-      <Text style={styles.sketchBlurb}>
-        See (and challenge) what Vinster has learned about you{' '}
-        <Text style={styles.hereLink} onPress={() => router.push('/profile/observations')} accessibilityRole="link">HERE</Text>
-        , and view its witty alter-ego sketch of you below
-      </Text>
+      <TouchableOpacity style={styles.observationsButton} onPress={() => router.push('/profile/observations')} activeOpacity={0.85}>
+        <Text style={styles.observationsButtonText}>Vinster's Observations</Text>
+      </TouchableOpacity>
 
       {/* Vinster's Review of You — the alter-ego sketch carousel, moved here from
           the Review tab; sits below the Settings button. */}
       <Text style={styles.sectionHeader}>Vinster's Review of You</Text>
       <Text style={styles.sketchBlurb}>
-        As you scan, cellar, rate and cook, Vinster sketches your alter-ego — a witty character profile drawn from your tastes that evolves as you use the app. Share it with friends or the community.
+        Your vinous alter-ego, sketched by Vinster
       </Text>
       <View style={styles.carouselBleed}>
         <AlterEgoCarousel />
@@ -231,7 +229,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 42, fontFamily: fonts.headingSemibold, color: '#FFFFFF', letterSpacing: 1.5, textAlign: 'center' },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, marginBottom: spacing.xs },
   // "Hilary · Vinster since 17/06/26" line directly under the title.
-  identityLine: { fontSize: 14, fontFamily: fonts.headingItalic, color: '#FFFFFF', textAlign: 'center', marginBottom: spacing.sm },
+  identityLine: { fontSize: 17, fontFamily: fonts.headingItalic, color: colors.gold, textAlign: 'center', marginBottom: spacing.sm },
 
   // 18pt either side of every separator, app-wide.
   divider: { height: 1, backgroundColor: colors.divider, marginVertical: 18 },
@@ -243,6 +241,9 @@ const styles = StyleSheet.create({
   prefButton: { borderWidth: 1, borderColor: '#FFFFFF', borderRadius: 12, paddingVertical: 10, alignItems: 'center', marginBottom: spacing.sm },
   prefButtonText: { color: '#FFFFFF', fontFamily: fonts.headingSemibold, fontSize: 15 },
   hereLink: { color: colors.gold, textDecorationLine: 'underline' },
+  // Gold outline and gold words, the same shape as the other You buttons.
+  observationsButton: { borderWidth: 1, borderColor: colors.gold, borderRadius: 12, paddingVertical: 10, alignItems: 'center', marginBottom: spacing.xl },
+  observationsButtonText: { color: colors.gold, fontFamily: fonts.headingSemibold, fontSize: 15 },
   // "Vinster's Review of You" carousel section (moved from the Review tab).
   sectionHeader: { fontFamily: fonts.headingSemibold, fontSize: 22, color: colors.text, textAlign: 'center', letterSpacing: 0.5, marginBottom: spacing.xs },
   sketchBlurb: { fontFamily: fonts.headingRegular, fontSize: 16, color: colors.textMuted, textAlign: 'center', lineHeight: 23, marginBottom: spacing.lg, paddingHorizontal: spacing.sm },

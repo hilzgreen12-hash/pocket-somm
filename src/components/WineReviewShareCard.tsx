@@ -1,4 +1,5 @@
 import { forwardRef } from 'react';
+import { ShareNoteBlock } from './ShareNoteBlock';
 import { View, Text, Image, StyleSheet } from 'react-native';
 import { share } from '../constants/theme';
 import { ShareCardHeader } from './ShareCardHeader';
@@ -12,6 +13,8 @@ import { wineHeaderLine } from '../utils/wineHeader';
 // etc. — replaces the previous plain-text Share.share path.
 
 interface Props {
+  // The sharer's own note, added just before sharing.
+  userNote?: string | null;
   // Wine identity
   producer: string | null | undefined;
   wineName: string;
@@ -39,7 +42,7 @@ interface Props {
 }
 
 export const WineReviewShareCard = forwardRef<View, Props>(
-  ({ producer, wineName, vintage, region, userScore, criticScore, flavourProfile, tastingNote, otherObservations, date, location, isFavourite, imageUri, onImageReady }, ref) => {
+  ({ producer, wineName, vintage, region, userScore, criticScore, flavourProfile, tastingNote, otherObservations, date, location, isFavourite, imageUri, onImageReady, userNote }, ref) => {
     const header = wineHeaderLine(producer, wineName, vintage);
     const stamp = [date, location].filter(Boolean).join(' · ');
 
@@ -93,6 +96,8 @@ export const WineReviewShareCard = forwardRef<View, Props>(
             {otherObservations && otherObservations.trim() ? (
               <Text style={styles.observationsBody} numberOfLines={6}>{otherObservations.trim()}</Text>
             ) : null}
+            {/* The sharer's note. */}
+            <ShareNoteBlock note={userNote} label="Review Note" />
           </View>
         </View>
       </View>

@@ -1,3 +1,4 @@
+import { catalogueIdentityFor, catalogueRegionFor } from '../../../api/catalogRegion';
 import { useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCellar } from '../../../hooks/useCellar';
@@ -87,6 +88,30 @@ export function useWineIntel(wine: CellarWine | undefined, canEdit: boolean) {
     setNoIntelDismissed(false);
   }, [key]);
 
+  // An imported wine still saved as one merchant line with no producer
+  // ("Bordeaux Palmer"), whose intel was already made so the fix in refresh()
+  // never runs: name it from the verified catalogue on open. Blanks only.
+  const nameFixTriedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!wine || !canEdit || wine.archived_at || wine.added_via !== 'import') return;
+    if ((wine.producer ?? '').trim() || !(wine.wine_name ?? '').trim()) return;
+    if (nameFixTriedRef.current === wine.id) return;
+    nameFixTriedRef.current = wine.id;
+    void (async () => {
+      const found = await catalogueIdentityFor(wine.wine_name!);
+      if (!found) return;
+      await updateWine.mutateAsync({
+        id: wine.id,
+        updates: {
+          producer: found.producer,
+          wine_name: found.wine_name,
+          ...(!(wine.region ?? '').trim() ? { region: found.region } : {}),
+        },
+      }).catch(() => {});
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wine?.id, wine?.producer, canEdit]);
+
   useEffect(() => {
     if (!wine || !key || !wantsAuto || autoTriedRef.current === key) return;
     autoTriedRef.current = key;
@@ -151,6 +176,23 @@ export function useWineIntel(wine: CellarWine | undefined, canEdit: boolean) {
       // seeded from (never a stand-in made while Wine-Searcher was down).
       const shownValue = keepValue ? Number(wine.estimated_value) : v.wsUnavailable ? null : v.estimatedValue;
 
+      // An imported wine saved with a blank producer or region (a merchant line
+      // like "Bordeaux Palmer" kept whole): once Wine Intel has positively
+      // identified it, fill ONLY the blanks — producer and wine name from Wine
+      // Intel, region from the verified catalogue. Nothing already set changes.
+      const identityFix: { producer?: string; wine_name?: string; region?: string } = {};
+      const canonProducer = priced75.identified ? (priced75.canonicalProducer ?? '').trim() : '';
+      if (canonProducer) {
+        if (!(wine.producer ?? '').trim()) {
+          identityFix.producer = canonProducer;
+          identityFix.wine_name = (priced75.canonicalWineName ?? '').trim() || canonProducer;
+        }
+        if (!(wine.region ?? '').trim()) {
+          const region = await catalogueRegionFor(canonProducer, priced75.canonicalWineName ?? null);
+          if (region) identityFix.region = region;
+        }
+      }
+
       await updateWine.mutateAsync({
         id: wine.id,
         updates: {
@@ -163,6 +205,7 @@ export function useWineIntel(wine: CellarWine | undefined, canEdit: boolean) {
           drinking_window_status: v.drinkingWindowStatus ?? wine.drinking_window_status ?? 'unknown',
           grape_variety: pinnedGrape ?? v.grapeVariety ?? null,
           ...(opts.style ? { style: opts.style } : {}),
+          ...identityFix,
           // A seeded price is Vinster's estimate, dated the day the wine was cellared.
           ...(wine.purchase_price == null && shownValue != null ? {
             purchase_price: shownValue,

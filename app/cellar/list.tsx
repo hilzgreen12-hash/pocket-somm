@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { canEditCellar } from '../../src/api/cellarContext';
 import { View, Text, ScrollView, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, Modal, TextInput, type ListRenderItem } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -16,7 +18,7 @@ import { archiveBottles } from '../../src/services/archiveNight';
 import { moveExternalBottlesHome, type HomeDestination } from '../../src/services/moveBottles';
 import { rackRoomFor, confirmRackRoom } from '../../src/services/rackMoves';
 import { backfillMissingMaturities } from '../../src/services/maturityBackfill';
-import { isImported } from '../../src/services/bulkIntel';
+import { isImported, isMissingIntel } from '../../src/services/bulkIntel';
 import { deleteCellarWine } from '../../src/api/cellar';
 import { getBins, getBinOfCell } from '../../src/api/bins';
 import { fetchCellarLocations, createCellarLocation, setCustomFilterWines, renameCustomFilter, deleteCustomFilter, type CustomFilter } from '../../src/api/customFilters';
@@ -34,6 +36,9 @@ import { useReturnToCellar } from '../../src/components/winecard/cellar/useRetur
 import { usePlaceInLocation } from '../../src/components/winecard/cellar/usePlaceInLocation';
 import { PackagingPrompt } from '../../src/components/PackagingPrompt';
 import { BulkIntelProgress } from '../../src/components/BulkIntelProgress';
+import { CellarPassRequestModal, CellarPassTermsModal } from '../../src/components/cellarList/CellarPassModals';
+import { useCellarPass } from '../../src/hooks/useCellarPass';
+import { CELLAR_PASS_MIN_WINES } from '../../src/api/cellarPass';
 import { RenameModal } from '../../src/components/RenameModal';
 import { LibraryFilterModal } from '../../src/components/LibraryFilterModal';
 import { CellarListRow } from '../../src/components/cellarList/CellarListRow';
@@ -399,11 +404,16 @@ export default function CellarListScreen() {
 
   const locOptions = useMemo<FilterSheetOption[]>(() => {
     const opts: FilterSheetOption[] = locationOptions({ customLocations, racks, bins, storageLocations })
-      .map((o) => ({ ...o, manageable: canEdit && (o.value.startsWith('loc:') || o.value.startsWith('sloc:')) }));
+      .map((o) => ({
+        ...o,
+        manageable: canEdit && (o.value.startsWith('loc:') || o.value.startsWith('sloc:')),
+        // Each external cellar line (not its View All) carries an ✕ to delete it.
+        deletable: canEdit && o.value.startsWith('sloc:') && externalLocIds.has(o.value.slice(5)),
+      }));
     // "+ New Location" follows the custom Locations it creates.
     if (canEdit) opts.splice(1 + customLocations.length, 0, { value: NEW_LOCATION, label: '+ New Location', action: true });
     return opts;
-  }, [customLocations, racks, bins, storageLocations, canEdit]);
+  }, [customLocations, racks, bins, storageLocations, canEdit, externalLocIds]);
 
   function manageLocation(opt: FilterSheetOption) {
     if (opt.value.startsWith('loc:')) openCustomLocationOptions(opt.value.slice(4), opt.label);
@@ -528,6 +538,33 @@ export default function CellarListScreen() {
     });
   }
 
+  // The ✕ on an external cellar in the Location filter.
+  function confirmDeleteExternal(opt: FilterSheetOption) {
+    const id = opt.value.slice(5);
+    const name = opt.label;
+    showAlert({
+      title: `This command deletes ${name} external cellar permanently. Confirm delete?`,
+      buttons: [
+        { text: 'Confirm', style: 'destructive', onPress: () => { void runDeleteLocationAndWines(id, name); } },
+        { text: 'Cancel', style: 'cancel' },
+      ],
+    });
+  }
+  async function runDeleteLocationAndWines(id: string, name: string) {
+    setDeleteProgress({ done: 0, total: 0 });
+    setDeleting(true);
+    try {
+      const { deletedWines } = await deleteLocationAndWines(id, (done, total) => setDeleteProgress({ done, total }));
+      afterStorageLocationDeleted(id);
+      showAlert({ title: 'External cellar deleted', body: `"${name}" and ${winesLabel(deletedWines)} removed.` });
+    } catch (err) {
+      refreshAll();
+      showAlert({ title: 'Could not delete', body: errorText(err) });
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   function confirmDeleteStorageAndWines(id: string, name: string) {
     showAlert({
       title: `Delete "${name}" and its wines?`,
@@ -580,6 +617,27 @@ export default function CellarListScreen() {
     [isArchiveView, filters.missingIntel],
   );
 
+  // ---- Cellar Pass: every imported wine filled in one go ----
+  // Offered on the user's own cellar once more than CELLAR_PASS_MIN_WINES wines
+  // have been imported. Runs only on this screen (see useCellarPass).
+  const ownCellar = !ownerId || ownerId === userId;
+  const importedWines = useMemo(
+    () => (isArchiveView || !ownCellar ? [] : wines.filter((w) => isImported(w) && !w.archived_at)),
+    [isArchiveView, ownCellar, wines],
+  );
+  const passTargets = useMemo(() => importedWines.filter(isMissingIntel), [importedWines]);
+  const cellarPass = useCellarPass(passTargets, refreshAll);
+  const pass = cellarPass.pass;
+  const [passFormOpen, setPassFormOpen] = useState(false);
+  const [passTermsOpen, setPassTermsOpen] = useState(false);
+  const passOpen = pass && (pass.status === 'requested' || pass.status === 'approved');
+  const canRequestPass = canEdit && ownCellar && !passOpen && importedWines.length > CELLAR_PASS_MIN_WINES && passTargets.length > 0;
+  function startCellarPass() {
+    if (!pass) return;
+    if (!pass.terms_accepted_at) setPassTermsOpen(true);
+    else void cellarPass.run();
+  }
+
   // ---- Filter chips and their pop-ups ----
 
   const [openSheet, setOpenSheet] = useState<Sheet>(null);
@@ -627,6 +685,25 @@ export default function CellarListScreen() {
   const listError = isArchiveView ? archive.isError : isError;
   const sourceEmpty = (isArchiveView ? archive.wines : wines).length === 0;
 
+  // "Import Purchase Price Document · Import or Dismiss": shown whenever a wine
+  // without a purchase price of the user's own has been added since the last
+  // Dismiss. Once dismissed it's found under Cellar Statistics instead.
+  const newestUnpricedAt = useMemo(() => wines.reduce<string>((latest, w) => (
+    (w.purchase_price == null || w.purchase_price_estimated) && w.created_at > latest ? w.created_at : latest
+  ), ''), [wines]);
+  const priceDocKey = userId ? `vinster_price_doc_prompt_${userId}` : null;
+  const [priceDocDismissedAt, setPriceDocDismissedAt] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!priceDocKey) return;
+    AsyncStorage.getItem(priceDocKey).then((v) => setPriceDocDismissedAt(v), () => setPriceDocDismissedAt(null));
+  }, [priceDocKey]);
+  const showPriceDocPrompt = !isArchiveView && canEditCellar() && !!newestUnpricedAt
+    && priceDocDismissedAt !== undefined && (!priceDocDismissedAt || newestUnpricedAt > priceDocDismissedAt);
+  function dismissPriceDocPrompt() {
+    setPriceDocDismissedAt(newestUnpricedAt);
+    if (priceDocKey) AsyncStorage.setItem(priceDocKey, newestUnpricedAt).catch(() => {});
+  }
+
   if (listLoading) {
     return (
       <View style={styles.center}>
@@ -667,6 +744,33 @@ export default function CellarListScreen() {
               {importsMissingIntel} imported {importsMissingIntel === 1 ? 'wine gets its' : 'wines get their'} intel when opened · <Text style={styles.missingIntelLink}>Why?</Text>
             </Text>
           </TouchableOpacity>
+        ) : null}
+        {canRequestPass ? (
+          <TouchableOpacity onPress={() => setPassFormOpen(true)} activeOpacity={0.7} style={styles.missingIntelBtn}>
+            <Text style={styles.missingIntelText}>
+              Fill all your imported wines in one go · <Text style={styles.missingIntelLink}>Request a Cellar Pass</Text>
+            </Text>
+          </TouchableOpacity>
+        ) : null}
+        {canEdit && ownCellar && pass?.status === 'requested' ? (
+          <Text style={[styles.missingIntelText, styles.missingIntelBtn]}>Cellar Pass requested · Awaiting approval</Text>
+        ) : null}
+        {canEdit && ownCellar && pass?.status === 'approved' ? (
+          <TouchableOpacity onPress={startCellarPass} activeOpacity={0.7} style={styles.missingIntelBtn}>
+            <Text style={styles.missingIntelText}>
+              {pass.terms_accepted_at
+                ? <>Cellar Pass · {passTargets.length} {passTargets.length === 1 ? 'wine' : 'wines'} to go · <Text style={styles.missingIntelLink}>Continue Cellar Pass</Text></>
+                : <>Your Cellar Pass is approved · <Text style={styles.missingIntelLink}>Start Cellar Pass</Text></>}
+            </Text>
+          </TouchableOpacity>
+        ) : null}
+        {showPriceDocPrompt ? (
+          <Text style={[styles.missingIntelText, styles.missingIntelBtn]}>
+            Import Purchase Price Document ·{' '}
+            <Text style={styles.missingIntelLink} onPress={() => router.push('/cellar/import-cellar?source=prices' as any)} accessibilityRole="link">Import</Text>
+            {' '}or{' '}
+            <Text style={styles.missingIntelLink} onPress={dismissPriceDocPrompt} accessibilityRole="button">Dismiss</Text>
+          </Text>
         ) : null}
       </View>
 
@@ -754,6 +858,33 @@ export default function CellarListScreen() {
       )}
 
       <BulkIntelProgress progress={bulkIntel.progress} title="Updating wine intel…" onStop={bulkIntel.stop} />
+      <BulkIntelProgress
+        progress={cellarPass.progress}
+        title="Running your Cellar Pass…"
+        body="Vinster is filling scores, values, notes and label images for your imported wines. Please keep Vinster open on this screen."
+        onStop={cellarPass.stop}
+      />
+      <CellarPassRequestModal
+        visible={passFormOpen}
+        defaults={{
+          cellarName: storageLocations.find((l) => l.is_external)?.name ?? null,
+          wines: importedWines.length,
+          bottles: importedWines.reduce((n, w) => n + (w.quantity ?? 0), 0),
+        }}
+        onClose={() => setPassFormOpen(false)}
+        onSent={() => void cellarPass.refreshPass()}
+      />
+      <CellarPassTermsModal
+        visible={passTermsOpen}
+        wineCount={pass?.wine_count ?? passTargets.length}
+        onCancel={() => setPassTermsOpen(false)}
+        onAccept={async () => {
+          if (await cellarPass.acceptTerms()) {
+            setPassTermsOpen(false);
+            void cellarPass.run();
+          }
+        }}
+      />
       <UpdateIntelSheet visible={updateSheetOpen} wines={intelTargets} onClose={() => setUpdateSheetOpen(false)} onUpdate={(ws) => bulkIntel.runNow(ws)} />
 
       {/* Deleting a location's wines. Back is blocked mid-delete. */}
@@ -781,6 +912,7 @@ export default function CellarListScreen() {
         selected={sheet?.selected ?? ''}
         onSelect={(v) => sheet?.onSelect(v)}
         onLongPress={manageLocation}
+        onDelete={confirmDeleteExternal}
         onClose={() => setOpenSheet(null)}
       />
 

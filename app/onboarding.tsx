@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Image,
   Switch, Modal, Keyboard, LayoutAnimation, Platform, UIManager,
@@ -8,7 +8,8 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 if (Platform.OS === 'android') {
   UIManager.setLayoutAnimationEnabledExperimental?.(true);
 }
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQueryClient } from '@tanstack/react-query';
 import { showAlert } from '../src/components/AppAlert';
 import { useAuth } from '../src/hooks/useAuth';
@@ -75,6 +76,34 @@ export default function OnboardingScreen() {
   const [dietaryOpen, setDietaryOpen] = useState(false);
   const [concernsOpen, setConcernsOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  // Saved preferences often arrive after this page opens. Fill the form once
+  // they do (fields still empty only), so Finish can never save blanks over
+  // what the user chose before.
+  const filledRef = useRef(false);
+  useEffect(() => {
+    if (!preferences || filledRef.current) return;
+    filledRef.current = true;
+    setCurrency((c) => (c === 'GBP' && preferences.defaultCurrency ? preferences.defaultCurrency : c));
+    setDisRegions((v) => (v.length ? v : preferences.dislikedRegions ?? []));
+    setDisGrapes((v) => (v.length ? v : preferences.dislikedGrapes ?? []));
+    setDietary((v) => (v.length ? v : [...(preferences.dietaryNeeds ?? []), ...(preferences.allergyRisks ?? [])]));
+    setConcerns((v) => (v.trim() ? v : preferences.specificConcerns ?? ''));
+  }, [preferences]);
+
+  // Back after closing the app without finishing setup: say why they're here.
+  const { returning } = useLocalSearchParams<{ returning?: string }>();
+  useEffect(() => {
+    const uid = session?.user.id;
+    if (uid) AsyncStorage.setItem(`vinster_tour_seen_${uid}`, '1').catch(() => {});
+    if (returning === '1') {
+      showAlert({
+        title: 'Welcome to Vinster',
+        body: "Please finish setting up your preferences to continue. If you're happy without preferences, just click Finish to continue.",
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function toggle(setter: React.Dispatch<React.SetStateAction<boolean>>) {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);

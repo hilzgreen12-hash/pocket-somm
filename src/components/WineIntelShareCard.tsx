@@ -1,4 +1,5 @@
 import { forwardRef } from 'react';
+import { ShareNoteBlock } from './ShareNoteBlock';
 import { View, Text, Image, StyleSheet } from 'react-native';
 import { share } from '../constants/theme';
 import { ShareCardHeader } from './ShareCardHeader';
@@ -13,6 +14,8 @@ import { wineHeaderLine } from '../utils/wineHeader';
 // this card stays presentational.
 
 interface Props {
+  // The sharer's own note, added just before sharing.
+  userNote?: string | null;
   // Wine identity
   producer: string | null | undefined;
   wineName: string | null | undefined;
@@ -35,7 +38,7 @@ interface Props {
 }
 
 export const WineIntelShareCard = forwardRef<View, Props>(
-  ({ producer, wineName, vintage, region, grape, criticScore, drinkingWindow, estimatedValue, tastingNote, imageUri, onImageReady }, ref) => {
+  ({ producer, wineName, vintage, region, grape, criticScore, drinkingWindow, estimatedValue, tastingNote, imageUri, onImageReady, userNote }, ref) => {
     const header = wineHeaderLine(producer, wineName, vintage);
     const hasStats = criticScore != null || !!drinkingWindow || !!estimatedValue;
 
@@ -81,6 +84,8 @@ export const WineIntelShareCard = forwardRef<View, Props>(
             {tastingNote && tastingNote.trim() ? (
               <Text style={styles.noteBody} numberOfLines={10}>{tastingNote.trim()}</Text>
             ) : null}
+            {/* The sharer's note. */}
+            <ShareNoteBlock note={userNote} label="Note" />
           </View>
         </View>
       </View>

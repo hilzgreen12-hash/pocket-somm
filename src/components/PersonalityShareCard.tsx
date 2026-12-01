@@ -1,4 +1,5 @@
 import { forwardRef } from 'react';
+import { ShareNoteBlock } from './ShareNoteBlock';
 import { View, Text, StyleSheet } from 'react-native';
 import { share } from '../constants/theme';
 import { personalityBlurb } from '../utils/personalityText';
@@ -10,12 +11,14 @@ import { ShareCardHeader } from './ShareCardHeader';
 // with react-native-view-shot, and dropped into the native share sheet.
 
 interface Props {
+  // The sharer's own note, added just before sharing.
+  userNote?: string | null;
   title: string | null;
   body: string;
   category: 'wine' | 'recipe' | 'alter-ego';
 }
 
-export const PersonalityShareCard = forwardRef<View, Props>(({ title, body, category }, ref) => {
+export const PersonalityShareCard = forwardRef<View, Props>(({ title, body, category, userNote }, ref) => {
   const heading = category === 'wine' ? 'My Wine Personality' : category === 'recipe' ? 'My Foodie Personality' : 'My Vinster Alter-Ego';
   return (
     <View ref={ref} collapsable={false} style={styles.card}>
@@ -27,6 +30,8 @@ export const PersonalityShareCard = forwardRef<View, Props>(({ title, body, cate
         {title ? <Text style={styles.title}>{title}</Text> : null}
 
         <Text style={styles.body}>{body}</Text>
+        {/* The sharer's note. */}
+        <ShareNoteBlock note={userNote} label="Note" />
       </View>
     </View>
   );

@@ -17,8 +17,9 @@ interface Props {
   backTo?: string;
 }
 
-// Add Wine to Your Cellar: Scan a Receipt/Invoice, Scan / Upload a label (side
-// by side), Add a Lineup, Search/Manual Input, or Import a cellar document. Every source lands on the same /label/*
+// Add Wine to Your Cellar, in three groups split by rules: Scan / Upload Label
+// (side by side) and Search/Manual Input; Add a Lineup; Scan a Receipt/Invoice
+// and Import Cellar Document. Every source lands on the same /label/*
 // screens, which return to Your Full Cellar List.
 export function AddWineChooser({ visible, racks, onClose, backTo = '/cellar/list' }: Props) {
   const BACK_TO = encodeURIComponent(backTo);
@@ -80,15 +81,18 @@ export function AddWineChooser({ visible, racks, onClose, backTo = '/cellar/list
   }
 
   type Choice = { label: string; run: () => void };
-  // A row of one full-width button, or two smaller ones side by side.
-  const rows: Choice[][] = [
-    [{ label: 'Scan a Receipt/Invoice', run: () => router.push('/cellar/import-cellar?source=receipt') }],
+  // A row of one full-width button, or two smaller ones side by side; 'rule'
+  // draws a separator line between groups.
+  const rows: (Choice[] | 'rule')[] = [
     [
       { label: 'Scan Label', run: () => router.push(`/label/camera?backTo=${BACK_TO}`) },
       { label: 'Upload Label', run: () => void uploadLabel() },
     ],
-    [{ label: 'Add a Lineup (up to 6 bottles)', run: startLineup }],
     [{ label: 'Search/Manual Input', run: startManualAdd }],
+    'rule',
+    [{ label: 'Add a Lineup (up to 6 bottles)', run: startLineup }],
+    'rule',
+    [{ label: 'Scan a Receipt/Invoice', run: () => router.push('/cellar/import-cellar?source=receipt') }],
     [{ label: 'Import Cellar Document', run: startImport }],
   ];
 
@@ -99,8 +103,10 @@ export function AddWineChooser({ visible, racks, onClose, backTo = '/cellar/list
           <TouchableOpacity activeOpacity={1} style={styles.sheet} onPress={() => {}}>
             <Text style={styles.title}>Add Wine to Your Cellar</Text>
             <Text style={styles.body}>Select how to add to your cellar</Text>
-            {rows.map((row, i) => (
-              <View key={row[0].label} style={[styles.row, i > 0 && { marginTop: spacing.sm }]}>
+            {rows.map((row, i) => row === 'rule' ? (
+              <View key={`rule-${i}`} style={styles.rule} />
+            ) : (
+              <View key={row[0].label} style={[styles.row, i > 0 && rows[i - 1] !== 'rule' && { marginTop: spacing.sm }]}>
                 {row.map((c) => (
                   <TouchableOpacity key={c.label} style={[styles.btn, row.length > 1 && styles.btnHalf]} onPress={() => { onClose(); c.run(); }}>
                     <Text style={[styles.btnText, row.length > 1 && styles.btnTextHalf]}>{c.label}</Text>
@@ -133,6 +139,7 @@ const styles = StyleSheet.create({
   title: { fontFamily: fonts.headingBold, fontSize: 20, color: colors.text, textAlign: 'center', marginBottom: spacing.md },
   body: { fontFamily: fonts.bodyItalic, fontSize: 15, color: colors.textMuted, textAlign: 'center', lineHeight: 20, marginBottom: spacing.lg },
   row: { flexDirection: 'row', gap: spacing.sm },
+  rule: { height: 1, backgroundColor: colors.divider, marginVertical: spacing.md },
   btn: { flex: 1, borderWidth: 1, borderColor: colors.gold, borderRadius: 10, paddingVertical: spacing.sm, alignItems: 'center' },
   btnHalf: { paddingVertical: 6 },
   btnText: { fontFamily: fonts.headingSemibold, fontSize: 16, color: colors.gold },

@@ -19,7 +19,7 @@ import { reviewPlaceLabel } from '../../../utils/reviewPlace';
 import { sameWineIdentity } from '../../../utils/wineMatch';
 import type { CellarWine } from '../../../types/wine';
 import { useWineCardData, type WineCardData } from './useWineCardData';
-import { bottleSizeLabel } from '../../BottleSizePicker';
+import { bottleSizeCl } from '../../BottleSizePicker';
 import type { WineIntel } from './useWineIntel';
 import type { ProducerRangeState } from './useProducerRange';
 
@@ -182,8 +182,17 @@ export function OverviewTab({ wine, data, intel, range, canEdit, currency, onRan
   // listed below with its bottle count, so no bottle goes uncounted.
   const liveRows = isArchived ? data.cellarRows.filter((r) => (r.quantity ?? 0) > 0) : [];
   const liveRow = liveRows.find((r) => r.bottle_size_ml === wine.bottle_size_ml) ?? liveRows[0] ?? null;
-  const otherLiveRows = liveRows.filter((r) => r !== liveRow);
   const liveData = useWineCardData(liveRow ?? wine);
+  // The same wine's lines in other formats (a 75cl card's magnums, say): each
+  // gets its own "where" lines. Two are looked up in full (a fixed number of
+  // hooks); any further format is listed in Your Full Cellar List.
+  const mainRow = isArchived ? liveRow : wine;
+  const otherLiveRows = useMemo(
+    () => data.cellarRows.filter((r) => (r.quantity ?? 0) > 0 && r.id !== mainRow?.id && !r.archived_at),
+    [data.cellarRows, mainRow?.id],
+  );
+  const extraData1 = useWineCardData(otherLiveRows[0] ?? wine);
+  const extraData2 = useWineCardData(otherLiveRows[1] ?? wine);
 
   // "Your History With This Wine", in the Wine Intel screen's order: when
   // bottles came and went, where they are now, and where the wine was drunk.
@@ -195,42 +204,48 @@ export function OverviewTab({ wine, data, intel, range, canEdit, currency, onRan
     const your = (name: string) => (/^(your|my|the)\b/i.test(name) ? name : `your ${name}`);
     const newestFirst = (x: string, y: string) => new Date(y).getTime() - new Date(x).getTime();
 
-    const B = (n: number) => `${n} ${n === 1 ? 'Bottle' : 'Bottles'}`;
-    // 1. Bottles added to the cellar, one line in all; View lists each day
+    // Bottles by format: "6x75cl", "1x600cl".
+    const F = (n: number, ml: number | null | undefined) => `${n}x${bottleSizeCl(ml ?? 750)}cl`;
+    const sizeOf = (w: { bottle_size_ml?: number | null }) => w.bottle_size_ml ?? 750;
+    const sizesIn = (ws: { bottle_size_ml?: number | null }[]) => [...new Set(ws.map(sizeOf))].sort((a, b) => a - b);
+    // 1. Bottles added to the cellar, one line per format; View lists each day
     //    and how many came in. An archive copy keeps the received date of the
     //    line it came from, so archived bottles count towards the day they
     //    were added.
-    const addedByDay = new Map<string, number>();
-    for (const w of [...data.cellarRows, ...data.archiveEntries]) {
-      const day = (w.date_received ?? w.created_at)?.slice(0, 10);
-      if (!day || !(w.quantity > 0)) continue;
-      addedByDay.set(day, (addedByDay.get(day) ?? 0) + w.quantity);
-    }
-    const addedTotal = [...addedByDay.values()].reduce((n, q) => n + q, 0);
-    if (addedTotal > 0) {
+    const addedRows = [...data.cellarRows, ...data.archiveEntries].filter((w) => w.quantity > 0 && !!(w.date_received ?? w.created_at));
+    for (const size of sizesIn(addedRows)) {
+      const addedByDay = new Map<string, number>();
+      for (const w of addedRows) {
+        if (sizeOf(w) !== size) continue;
+        const day = (w.date_received ?? w.created_at)!.slice(0, 10);
+        addedByDay.set(day, (addedByDay.get(day) ?? 0) + w.quantity);
+      }
+      const total = [...addedByDay.values()].reduce((n, q) => n + q, 0);
+      if (total <= 0) continue;
       lines.push({
-        key: 'added',
-        text: `${B(addedTotal)} added to your cellar`,
+        key: `added-${size}`,
+        text: `${F(total, size)} added to your cellar`,
         sheet: {
           title: 'Bottles Added to Your Cellar',
-          rows: Array.from(addedByDay.keys()).sort(newestFirst).map((day) => ({ key: day, text: `${B(addedByDay.get(day)!)} added on ${fmtDay(day)}` })),
+          rows: Array.from(addedByDay.keys()).sort(newestFirst).map((day) => ({ key: day, text: `${F(addedByDay.get(day)!, size)} added on ${fmtDay(day)}` })),
         },
       });
     }
-    // 2. Bottles added to the archive, one line in all; View lists each
+    // 2. Bottles added to the archive, one line per format; View lists each
     //    archive entry (already newest first), each opening its own card
     //    except the one this card already shows.
     const archived = data.archiveEntries.filter((x) => x.quantity > 0);
-    const archivedTotal = archived.reduce((n, a) => n + a.quantity, 0);
-    if (archivedTotal > 0) {
+    for (const size of sizesIn(archived)) {
+      const ofSize = archived.filter((a) => sizeOf(a) === size);
+      const total = ofSize.reduce((n, a) => n + a.quantity, 0);
       lines.push({
-        key: 'archived',
-        text: `${B(archivedTotal)} added to your archive`,
+        key: `archived-${size}`,
+        text: `${F(total, size)} added to your archive`,
         sheet: {
           title: 'Bottles Added to Your Archive',
-          rows: archived.map((a) => ({
+          rows: ofSize.map((a) => ({
             key: a.id,
-            text: `${B(a.quantity)} added on ${fmtDay(a.archived_at)}`,
+            text: `${F(a.quantity, size)} added on ${fmtDay(a.archived_at)}`,
             ...(a.id === wine.id ? {} : { onPress: () => router.push(`/cellar/${a.id}`) }),
           })),
         },
@@ -245,11 +260,11 @@ export function OverviewTab({ wine, data, intel, range, canEdit, currency, onRan
     //    An archived card shows the bottles still in the cellar (its live
     //    line's places) — "3 Bottles in HILGRE (external)", "2 Bottles in
     //    your Small Wine Rack" — at the bottom.
-    const whereRow = isArchived ? liveRow : wine;
-    const where = isArchived ? liveData : data;
     const placeLines: HistoryLine[] = [];
-    if (whereRow) {
-      const listHref = `/cellar/list?wine=${whereRow.id}`;
+    // One format's places: "6x75cl in HILGRE (external)", "1x600cl in Under the Stairs".
+    const addPlaces = (row: CellarWine, where: WineCardData) => {
+      const size = sizeOf(row);
+      const listHref = `/cellar/list?wine=${row.id}`;
       // Keyed by destination, so a place holding several cases is one line.
       const places = new Map<string, { n: number; place: string; href: string | null }>();
       for (const e of where.entries) {
@@ -260,16 +275,19 @@ export function OverviewTab({ wine, data, intel, range, canEdit, currency, onRan
         else places.set(key, { n: e.quantity, place: e.isExternal ? `in ${e.label} (external)` : `in ${your(e.label)}`, href: e.href ?? (e.isExternal ? listHref : null) });
       }
       for (const [key, { n, place, href }] of places) {
-        placeLines.push({ key, text: `${B(n)} ${place}`, ...(href ? { link: 'View', onPress: () => router.push(href) } : {}) });
+        placeLines.push({ key: `${row.id}-${key}`, text: `${F(n, size)} ${place}`, ...(href ? { link: 'View', onPress: () => router.push(href) } : {}) });
       }
       if (where.unplaced > 0) {
-        placeLines.push({ key: 'loose', text: `${B(where.unplaced)} in Your Full Cellar List`, link: 'View', onPress: () => router.push(listHref) });
+        placeLines.push({ key: `${row.id}-loose`, text: `${F(where.unplaced, size)} in Your Full Cellar List`, link: 'View', onPress: () => router.push(listHref) });
       }
-    }
-    for (const r of otherLiveRows) {
+    };
+    if (mainRow) addPlaces(mainRow, isArchived ? liveData : data);
+    otherLiveRows.forEach((r, i) => {
+      const d = i === 0 ? extraData1 : i === 1 ? extraData2 : null;
+      if (d) { addPlaces(r, d); return; }
       const href = `/cellar/list?wine=${r.id}`;
-      placeLines.push({ key: `line-${r.id}`, text: `${B(r.quantity)} in Your Full Cellar List (${bottleSizeLabel(r.bottle_size_ml ?? 750)})`, link: 'View', onPress: () => router.push(href) });
-    }
+      placeLines.push({ key: `line-${r.id}`, text: `${F(r.quantity, sizeOf(r))} in Your Full Cellar List`, link: 'View', onPress: () => router.push(href) });
+    });
     if (!isArchived) lines.push(...placeLines);
 
     // 4. Each time the user drank the wine at a restaurant, newest first,
@@ -291,7 +309,7 @@ export function OverviewTab({ wine, data, intel, range, canEdit, currency, onRan
     }
     if (isArchived) lines.push(...placeLines);
     return lines;
-  }, [data, liveData, liveRow, otherLiveRows, wine, isArchived, chosenWines]);
+  }, [data, liveData, mainRow, otherLiveRows, extraData1, extraData2, wine, isArchived, chosenWines]);
 
   const inside = hasRealInsiderNote(wine.insider_note) ? wine.insider_note!.trim() : null;
   // Dive Deeper generates and saves a profile, so a view-only member only gets

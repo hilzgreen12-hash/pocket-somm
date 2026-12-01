@@ -40,7 +40,7 @@ import { findExistingReview } from '../../src/utils/reviewDedup';
 import { chosenHasReview } from '../../src/utils/reviewModel';
 import { fetchCellarLocations, addWinesToFilter } from '../../src/api/customFilters';
 import { createStorageCase, fetchStorageLocationCases, fetchStorageLocation, fetchStorageLocations } from '../../src/api/storageLocations';
-import { addLocationPlacement, fetchPlacementsForWine, type CellarPlacement } from '../../src/api/placements';
+import { addLocationPlacement, fetchPlacementsForWine, fetchPlacementsForWines, type CellarPlacement } from '../../src/api/placements';
 import { MicButton } from '../../src/components/MicButton';
 import type { CellarWine, WineIntelligence } from '../../src/types/wine';
 import { useAuth } from '../../src/hooks/useAuth';
@@ -62,6 +62,7 @@ import * as Sharing from 'expo-sharing';
 import { captureRef } from 'react-native-view-shot';
 import { WineIntelShareCard } from '../../src/components/WineIntelShareCard';
 import { shareResult, sharerNameFrom, vinsterSharedLead } from '../../src/utils/shareCard';
+import { askShareNote } from '../../src/services/shareNote';
 import { formatWineTitle } from '../../src/utils/wineTitle';
 import { regionWithCountry } from '../../src/utils/wineOrigin';
 import { launchCamera, launchImageLibrary } from '../../src/utils/imagePicker';
@@ -756,6 +757,9 @@ export default function LabelResultsScreen() {
     if (sharing) return;
     const w = wineDetailsConfirmed;
     const header = [w?.producer, w?.wineName, w?.vintage].filter((s) => s && String(s).trim()).join(' ');
+    // The optional note for the card first; backing out shares nothing.
+    const userNote = await askShareNote({ title: 'Note', name: header || 'This wine' });
+    if (userNote === undefined) return;
     const drinkingWindow = intel.drinkingWindowFrom && intel.drinkingWindowTo
       ? `${intel.drinkingWindowFrom}–${intel.drinkingWindowTo}`
       : null;
@@ -775,6 +779,7 @@ export default function LabelResultsScreen() {
       estimatedValue,
       tastingNote: intel.tastingNotes,
       imageUri: imageUri ?? null,
+      userNote,
     });
     setSharing(true);
     try {
@@ -783,7 +788,7 @@ export default function LabelResultsScreen() {
       await new Promise((r) => setTimeout(r, 250));
       if (intelShareRef.current && (await Sharing.isAvailableAsync())) {
         const uri = await captureRef(intelShareRef, { format: 'png', quality: 1, result: 'tmpfile' });
-        await shareResult(uri, { sharerName: sharerNameFrom(session), message: vinsterSharedLead(sharerNameFrom(session), 'a wine note') });
+        await shareResult(uri, { sharerName: sharerNameFrom(session), message: vinsterSharedLead(sharerNameFrom(session), 'Wine Intelligence') });
         return;
       }
       // Plain-text fallback for devices without share-sheet support.
@@ -981,6 +986,20 @@ export default function LabelResultsScreen() {
     queryKey: ['placements', ownedMatch?.id],
     queryFn: () => fetchPlacementsForWine(ownedMatch!.id),
     enabled: !!ownedMatch?.id,
+  });
+  // "Your History With This Wine" lists where every format of the wine is kept
+  // (a 75cl line and a 600cl line, say), so it reads the placements of all the
+  // wine's live cellar lines. History display only.
+  const historyRowIds = useMemo(() => {
+    const w = wineDetailsConfirmed;
+    if (!w) return [] as string[];
+    const id = { producer: w.producer, wineName: w.wineName, region: w.region, vintage: w.vintage };
+    return wines.filter((x) => !x.archived_at && sameWineIdentity(id, x)).map((x) => x.id).sort();
+  }, [wineDetailsConfirmed, wines]);
+  const { data: historyPlacements = [] } = useQuery({
+    queryKey: ['placements-list', historyRowIds],
+    queryFn: () => fetchPlacementsForWines(historyRowIds),
+    enabled: historyRowIds.length > 0,
   });
   // All alt cellars (Other Home Storage) — to resolve a 'location' placement's
   // storage_location_id to its name (cellarLocations are bespoke filters, not these).
@@ -1777,9 +1796,6 @@ export default function LabelResultsScreen() {
   // open where the wine is, or the occasion it was drunk.
   function intelHistoryLines(): HistoryLine[] {
     const lines: HistoryLine[] = [];
-    const b = (n: number) => `${n} ${n === 1 ? 'bottle' : 'bottles'}`;
-    const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
-    const total = cellarMatches.reduce((s, w) => s + (w.quantity ?? 0), 0);
     const openWine = (id: string | undefined) => { if (id) router.push(`/cellar/${id}` as any); };
 
     // 1. When bottles came and went: each day bottles were added to the cellar,
@@ -1788,38 +1804,42 @@ export default function LabelResultsScreen() {
     //    An archive copy keeps the received date of the line it came from, so
     //    archived bottles also count towards the day they were added.
     const dayKey = (d: string) => d.slice(0, 10);
-    const addedByDay = new Map<string, number>();
-    for (const w of [...cellarMatches, ...archiveMatches]) {
-      const day = w.date_received ?? w.created_at;
-      if (!day || !(w.quantity > 0)) continue;
-      addedByDay.set(dayKey(day), (addedByDay.get(dayKey(day)) ?? 0) + w.quantity);
-    }
     const newestFirst = (a: string, b: string) => new Date(b).getTime() - new Date(a).getTime();
-    const B = (n: number) => `${n} ${n === 1 ? 'Bottle' : 'Bottles'}`;
-    // One line for all the bottles added, and one for all those archived;
+    // Bottles by format: "6x75cl", "1x600cl" — one line per format.
+    const F = (n: number, ml: number | null | undefined) => `${n}x${bottleSizeCl(ml ?? 750)}cl`;
+    const sizeOf = (w: { bottle_size_ml?: number | null }) => w.bottle_size_ml ?? 750;
+    const sizesIn = (ws: { bottle_size_ml?: number | null }[]) => [...new Set(ws.map(sizeOf))].sort((x, y) => x - y);
     // View lists them by date (an archived entry opens its own card).
-    const addedTotal = [...addedByDay.values()].reduce((n, q) => n + q, 0);
-    if (addedTotal > 0) {
+    const addedRows = [...cellarMatches, ...archiveMatches].filter((w) => w.quantity > 0 && !!(w.date_received ?? w.created_at));
+    for (const size of sizesIn(addedRows)) {
+      const addedByDay = new Map<string, number>();
+      for (const w of addedRows) {
+        if (sizeOf(w) !== size) continue;
+        const day = dayKey((w.date_received ?? w.created_at)!);
+        addedByDay.set(day, (addedByDay.get(day) ?? 0) + w.quantity);
+      }
+      const addedTotal = [...addedByDay.values()].reduce((n, q) => n + q, 0);
+      if (addedTotal <= 0) continue;
       lines.push({
-        key: 'added',
-        text: `${B(addedTotal)} added to your cellar`,
+        key: `added-${size}`,
+        text: `${F(addedTotal, size)} added to your cellar`,
         sheet: {
           title: 'Bottles Added to Your Cellar',
-          rows: Array.from(addedByDay.keys()).sort(newestFirst).map((day) => ({ key: day, text: `${B(addedByDay.get(day)!)} added on ${fmtIntelDay(day)}` })),
+          rows: Array.from(addedByDay.keys()).sort(newestFirst).map((day) => ({ key: day, text: `${F(addedByDay.get(day)!, size)} added on ${fmtIntelDay(day)}` })),
         },
       });
     }
     const archivedRows = archiveMatches
       .filter((w) => !!w.archived_at && w.quantity > 0)
       .sort((a, b) => newestFirst(a.archived_at!, b.archived_at!));
-    const archivedTotal = archivedRows.reduce((n, w) => n + w.quantity, 0);
-    if (archivedTotal > 0) {
+    for (const size of sizesIn(archivedRows)) {
+      const ofSize = archivedRows.filter((w) => sizeOf(w) === size);
       lines.push({
-        key: 'archived',
-        text: `${B(archivedTotal)} added to your archive`,
+        key: `archived-${size}`,
+        text: `${F(ofSize.reduce((n, w) => n + w.quantity, 0), size)} added to your archive`,
         sheet: {
           title: 'Bottles Added to Your Archive',
-          rows: archivedRows.map((w) => ({ key: w.id, text: `${B(w.quantity)} added on ${fmtIntelDay(w.archived_at!)}`, onPress: () => openWine(w.id) })),
+          rows: ofSize.map((w) => ({ key: w.id, text: `${F(w.quantity, size)} added on ${fmtIntelDay(w.archived_at!)}`, onPress: () => openWine(w.id) })),
         },
       });
     }
@@ -1828,43 +1848,48 @@ export default function LabelResultsScreen() {
     //    cellar, each opening that storage with this wine highlighted; bottles
     //    held externally or not filed anywhere open the Full Cellar List
     //    filtered to this wine.
-    const wineId = ownedMatch?.id;
-    let placed = 0;
-    const units = new Map<string, HistoryLine & { n: number }>();
-    const addTo = (key: string, label: string, n: number, open: () => void) => {
-      const u = units.get(key);
-      if (u) u.n += n; else units.set(key, { key, text: label, n, link: 'View', onPress: open });
-      placed += n;
-    };
-    for (const p of wineId ? matchPlacements : []) {
-      const n = p.quantity ?? 0;
-      if (n <= 0) continue;
-      if (p.kind === 'rack' && p.rack_id) {
-        const rack = racks.find((r) => r.id === p.rack_id);
-        addTo(`rack-${p.rack_id}`, `in your ${rack?.name ?? 'rack'}`, n, () => router.push(`/cellar/rack/${p.rack_id}?highlight=${wineId}` as any));
-      } else if (p.kind === 'bin' && p.bin_cell_id) {
-        const cellId = p.bin_cell_id;
-        addTo(`bin-${cellId}`, 'in your wine bin', n, () => {
-          void getBinCell(cellId)
-            .then(({ cell }) => router.push(`/cellar/bin/${cell.bin_id}?highlight=${wineId}` as any))
-            .catch(() => openWine(wineId));
-        });
-      } else if (p.kind === 'location' && p.storage_location_id) {
-        const loc = allStorageLocations.find((l) => l.id === p.storage_location_id);
-        if (loc?.is_external) {
-          // External storage: the Full Cellar List, filtered to this wine.
-          addTo(`loc-${p.storage_location_id}`, `in your external cellar, ${loc.name}`, n, () => router.push(`/cellar/list?wine=${wineId}` as any));
-        } else {
-          addTo(`loc-${p.storage_location_id}`, `in your ${loc?.name ?? 'alt cellar'}`, n, () => router.push(`/cellar/storage-location/${p.storage_location_id}?highlight=${wineId}` as any));
+    // One set of lines per format (each format is its own cellar line):
+    // "6x75cl in your external cellar, HILGRE", "1x600cl in your Under the Stairs".
+    const rowsBySize = [...cellarMatches].filter((w) => (w.quantity ?? 0) > 0).sort((x, y) => sizeOf(x) - sizeOf(y));
+    for (const row of rowsBySize) {
+      const wineId = row.id;
+      const size = sizeOf(row);
+      let placed = 0;
+      const units = new Map<string, HistoryLine & { n: number }>();
+      const addTo = (key: string, label: string, n: number, open: () => void) => {
+        const u = units.get(key);
+        if (u) u.n += n; else units.set(key, { key: `${wineId}-${key}`, text: label, n, link: 'View', onPress: open });
+        placed += n;
+      };
+      for (const p of historyPlacements) {
+        if (p.cellar_wine_id !== wineId) continue;
+        const n = p.quantity ?? 0;
+        if (n <= 0) continue;
+        if (p.kind === 'rack' && p.rack_id) {
+          const rack = racks.find((r) => r.id === p.rack_id);
+          addTo(`rack-${p.rack_id}`, `in your ${rack?.name ?? 'rack'}`, n, () => router.push(`/cellar/rack/${p.rack_id}?highlight=${wineId}` as any));
+        } else if (p.kind === 'bin' && p.bin_cell_id) {
+          const cellId = p.bin_cell_id;
+          addTo(`bin-${cellId}`, 'in your wine bin', n, () => {
+            void getBinCell(cellId)
+              .then(({ cell }) => router.push(`/cellar/bin/${cell.bin_id}?highlight=${wineId}` as any))
+              .catch(() => openWine(wineId));
+          });
+        } else if (p.kind === 'location' && p.storage_location_id) {
+          const loc = allStorageLocations.find((l) => l.id === p.storage_location_id);
+          if (loc?.is_external) {
+            // External storage: the Full Cellar List, filtered to this wine.
+            addTo(`loc-${p.storage_location_id}`, `in your external cellar, ${loc.name}`, n, () => router.push(`/cellar/list?wine=${wineId}` as any));
+          } else {
+            addTo(`loc-${p.storage_location_id}`, `in your ${loc?.name ?? 'alt cellar'}`, n, () => router.push(`/cellar/storage-location/${p.storage_location_id}?highlight=${wineId}` as any));
+          }
         }
       }
+      for (const u of units.values()) lines.push({ key: u.key, text: `${F(u.n, size)} ${u.text}`, link: u.link, onPress: u.onPress });
+      // Not filed anywhere: the Full Cellar List, filtered to this wine.
+      const loose = (row.quantity ?? 0) - placed;
+      if (loose > 0) lines.push({ key: `${wineId}-loose`, text: `${F(loose, size)} in Your Full Cellar List`, link: 'View', onPress: () => router.push(`/cellar/list?wine=${wineId}` as any) });
     }
-    for (const u of units.values()) lines.push({ key: u.key, text: `${cap(b(u.n))} ${u.text}`, link: u.link, onPress: u.onPress });
-    const loose = total - placed;
-    // Not filed anywhere: the Full Cellar List, filtered to this wine.
-    const listWineId = wineId ?? cellarMatches[0]?.id;
-    if (loose > 0 && listWineId) lines.push({ key: 'loose', text: `${cap(b(loose))} in Your Full Cellar List`, link: 'View', onPress: () => router.push(`/cellar/list?wine=${listWineId}` as any) });
-
 
     // 3. Each time the wine was drunk at a restaurant — picked from a list,
     // reviewed or not, cellar bottle or not — newest first, opening that visit's

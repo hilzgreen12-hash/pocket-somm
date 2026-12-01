@@ -1,5 +1,7 @@
-import { View, Text, TouchableOpacity, Pressable, Modal, ActivityIndicator, StyleSheet, ScrollView, useWindowDimensions } from 'react-native';
-import { useCallback, useState } from 'react';
+import { View, Text, TouchableOpacity, Pressable, Modal, ActivityIndicator, StyleSheet, ScrollView, TextInput, useWindowDimensions } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import { captureRef } from 'react-native-view-shot';
+import { CellarShareCard } from '../../src/components/CellarShareCard';
 import { router, useFocusEffect } from 'expo-router';
 import { useAuth } from '../../src/hooks/useAuth';
 import { useCellar } from '../../src/hooks/useCellar';
@@ -44,6 +46,14 @@ export default function CellarTab() {
   const { racks } = useRacks();
   const [exportPickerOpen, setExportPickerOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
+  // An export waiting on its Cellar Note (the pop-up before the share sheet),
+  // then the note that goes on the Wine Cellar share card.
+  const [pendingExport, setPendingExport] = useState<{ list: typeof wines; title: string; filterSummary?: string | null } | null>(null);
+  const [cellarNoteDraft, setCellarNoteDraft] = useState('');
+  const [shareNote, setShareNote] = useState<string | null>(null);
+  // The export being sent, so its card stays drawn for the capture.
+  const [cardExport, setCardExport] = useState<{ list: typeof wines; title: string; filterSummary?: string | null } | null>(null);
+  const shareCardRef = useRef<View>(null);
 
   // Re-read shared-cellar memberships whenever the tab comes into view, so a
   // new invite, a removal or a role change shows without restarting the app.
@@ -74,7 +84,7 @@ export default function CellarTab() {
       title: 'Export Cellar',
       body: 'Choose what to export.',
       buttons: [
-        { text: 'Export Full Cellar List', onPress: () => runExport(wines, cellarCtx.ownerId ? sharedCellarLabel(cellarCtx.ownerName) : 'My Cellar') },
+        { text: 'Export Full Cellar List', onPress: () => runExport(wines, cellarCtx.ownerId ? sharedCellarLabel(cellarCtx.ownerName) : 'Full Cellar List') },
         { text: 'Export by Location', onPress: () => setExportPickerOpen(true) },
         { text: 'Cancel', style: 'cancel' },
       ],
@@ -84,13 +94,36 @@ export default function CellarTab() {
   async function runExport(list: typeof wines, title: string) {
     if (exporting) return;
     if (!list.length) { showAlert({ title: 'Nothing to export', body: 'There are no wines here to export yet.' }); return; }
+    askCellarNote({ list, title });
+  }
+
+  // Cellar Note first (as a recipe's Pairing Note), then the share.
+  function askCellarNote(exp: { list: typeof wines; title: string; filterSummary?: string | null }) {
+    setCellarNoteDraft('');
+    setPendingExport(exp);
+  }
+  function finishCellarNote(note: string | null) {
+    const exp = pendingExport;
+    setPendingExport(null);
+    if (!exp) return;
+    setShareNote(note);
+    setCardExport(exp);
+    // Let the pop-up close and the card redraw with the note before capture.
+    setTimeout(() => { void sendExport(exp); }, 400);
+  }
+  async function sendExport(exp: { list: typeof wines; title: string; filterSummary?: string | null }) {
     setExporting(true);
     try {
-      await shareCellarListPdf(list, { title, session });
+      let imageUri: string | null = null;
+      try {
+        if (shareCardRef.current) imageUri = await captureRef(shareCardRef, { format: 'png', quality: 1, result: 'tmpfile' });
+      } catch { /* send the PDF itself */ }
+      await shareCellarListPdf(exp.list, { title: exp.title, session, filterSummary: exp.filterSummary ?? null, imageUri });
     } catch (err) {
       showAlert({ title: 'Could not export', body: err instanceof Error ? err.message : 'Please try again.' });
     } finally {
       setExporting(false);
+      setCardExport(null);
     }
   }
 
@@ -118,7 +151,9 @@ export default function CellarTab() {
       }
       const filtered = wines.filter((w) => (here.get(w.id) ?? 0) > 0).map((w) => ({ ...w, quantity: here.get(w.id)! }));
       if (!filtered.length) { showAlert({ title: 'Nothing to export', body: `No wines are stored in ${loc.name} yet.` }); return; }
-      await shareCellarListPdf(filtered, { title: loc.name, session, filterSummary: loc.name });
+      setExporting(false);
+      // After the spinner has gone — two pop-ups swapping at once can drop the second.
+      setTimeout(() => askCellarNote({ list: filtered, title: loc.name, filterSummary: loc.name }), 350);
     } catch (err) {
       showAlert({ title: 'Could not export', body: err instanceof Error ? err.message : 'Please try again.' });
     } finally {
@@ -215,6 +250,55 @@ export default function CellarTab() {
         </View>
       </Modal>
 
+      {/* Off-screen share image — "Wine Cellar · <list> · X Wines · X Bottles". */}
+      {pendingExport || cardExport ? (
+        <View style={styles.offscreen} pointerEvents="none">
+          <CellarShareCard
+            ref={shareCardRef}
+            listName={(pendingExport ?? cardExport)?.title ?? ''}
+            wineCount={(pendingExport ?? cardExport)?.list.length ?? 0}
+            bottleCount={((pendingExport ?? cardExport)?.list ?? []).reduce((n, w) => n + (w.quantity ?? 1), 0)}
+            userNote={shareNote}
+          />
+        </View>
+      ) : null}
+
+      {/* Cellar Note — asked before the share sheet opens; the note appears on
+          the share card (as a recipe's Pairing Note). */}
+      <Modal visible={!!pendingExport} transparent animationType="fade" onRequestClose={() => setPendingExport(null)}>
+        <View style={styles.noteOverlay}>
+          <View style={styles.noteSheet}>
+            <Text style={styles.noteTitle}>Cellar Note</Text>
+            <Text style={styles.noteList}>Wine Cellar · {pendingExport?.title}</Text>
+            <Text style={styles.noteCounts}>
+              {pendingExport?.list.length ?? 0} {(pendingExport?.list.length ?? 0) === 1 ? 'Wine' : 'Wines'} · {(pendingExport?.list ?? []).reduce((n, w) => n + (w.quantity ?? 1), 0)} Bottles
+            </Text>
+            <Text style={styles.noteLabel}>Add A Cellar Note</Text>
+            <TextInput
+              style={styles.noteInput}
+              value={cellarNoteDraft}
+              onChangeText={setCellarNoteDraft}
+              placeholder="A few words for whoever you're sending it to — what to open first, what to save, what's ready now…"
+              placeholderTextColor={colors.textMuted}
+              multiline
+              maxLength={400}
+              textAlignVertical="top"
+            />
+            <TouchableOpacity
+              style={[styles.noteBtn, !cellarNoteDraft.trim() && { opacity: 0.5 }]}
+              disabled={!cellarNoteDraft.trim()}
+              onPress={() => finishCellarNote(cellarNoteDraft.trim())}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.noteBtnText}>Confirm Note</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.noteBtn, { marginTop: spacing.sm }]} onPress={() => finishCellarNote(null)} activeOpacity={0.85}>
+              <Text style={styles.noteBtnText}>No Note</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
       {/* Preparing-export spinner while the PDF builds / placements resolve. */}
       <Modal visible={exporting} transparent animationType="fade">
         <View style={styles.exportingOverlay}>
@@ -246,6 +330,16 @@ const styles = StyleSheet.create({
   pickerRowText: { fontFamily: fonts.headingSemibold, fontSize: 16, color: colors.gold },
   pickerCancel: { alignSelf: 'center', paddingVertical: spacing.md, marginTop: spacing.sm },
   pickerCancelText: { fontFamily: fonts.bodyRegular, fontSize: 14, color: colors.textMuted, textDecorationLine: 'underline' },
+  offscreen: { position: 'absolute', left: -10000, top: 0 },
+  noteOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', paddingHorizontal: spacing.xl },
+  noteSheet: { backgroundColor: colors.background, borderRadius: 16, borderWidth: 1, borderColor: colors.gold, padding: spacing.lg },
+  noteTitle: { fontFamily: fonts.headingBold, fontSize: 20, color: colors.text, textAlign: 'center', letterSpacing: 0.5, marginBottom: spacing.md },
+  noteList: { fontFamily: fonts.headingSemibold, fontSize: 18, color: colors.gold, textAlign: 'center' },
+  noteCounts: { fontFamily: fonts.bodyItalic, fontSize: 14, color: colors.textMuted, textAlign: 'center', marginTop: 4 },
+  noteLabel: { fontFamily: fonts.bodySemibold, fontSize: 13, color: colors.gold, textTransform: 'uppercase', letterSpacing: 0.5, marginTop: spacing.lg, marginBottom: spacing.xs },
+  noteInput: { minHeight: 120, borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: spacing.md, fontSize: 16, fontFamily: fonts.bodyRegular, color: colors.text, backgroundColor: colors.surface, marginBottom: spacing.md },
+  noteBtn: { borderWidth: 1, borderColor: colors.gold, borderRadius: 12, paddingVertical: spacing.sm, alignItems: 'center' },
+  noteBtnText: { fontFamily: fonts.headingSemibold, fontSize: 16, color: colors.gold },
   exportingOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', alignItems: 'center', gap: spacing.md },
   exportingText: { fontFamily: fonts.bodyItalic, fontSize: 15, color: '#FFFFFF' },
 

@@ -1,0 +1,126 @@
+import { useEffect, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useAuth } from './useAuth';
+import { usePreferences } from './usePreferences';
+import { showAlert } from '../components/AppAlert';
+import { updateCellarIntelBatch } from '../services/bulkIntel';
+import {
+  acceptCellarPassTerms, claimCellarPassWines, fetchMyCellarPass, finishCellarPass, type CellarPass,
+} from '../api/cellarPass';
+import type { CellarWine } from '../types/wine';
+
+// Each imported wine is tried once per Pass, remembered on this phone, so a wine
+// Vinster can't identify doesn't use the daily allowance again and again.
+const triedKey = (passId: string) => `vinster_cellar_pass_tried_${passId}`;
+
+async function loadTried(passId: string): Promise<Set<string>> {
+  try {
+    return new Set(JSON.parse((await AsyncStorage.getItem(triedKey(passId))) ?? '[]') as string[]);
+  } catch {
+    return new Set();
+  }
+}
+async function saveTried(passId: string, ids: Set<string>): Promise<void> {
+  try { await AsyncStorage.setItem(triedKey(passId), JSON.stringify([...ids])); } catch { /* best-effort */ }
+}
+
+// The signed-in user's Cellar Pass and its run on Your Full Cellar List.
+// `targets` are the imported wines still missing intel. The run claims wines
+// from the shared daily allowance (the database decides how many), fills them
+// a bunch at a time, and stops when the allowance is used, every wine has been
+// tried, or the user taps Stop / leaves the screen.
+export function useCellarPass(targets: CellarWine[], onFinished: () => void) {
+  const { session } = useAuth();
+  const userId = session?.user.id;
+  const { preferences } = usePreferences();
+  const qc = useQueryClient();
+
+  const passQuery = useQuery({
+    queryKey: ['cellar-pass', userId],
+    queryFn: () => fetchMyCellarPass(userId!),
+    enabled: !!userId,
+  });
+  const pass: CellarPass | null = passQuery.data ?? null;
+
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const runningRef = useRef(false);
+  useEffect(() => () => abortRef.current?.abort(), []);
+
+  const refreshPass = () => qc.invalidateQueries({ queryKey: ['cellar-pass', userId] });
+
+  async function acceptTerms(): Promise<boolean> {
+    if (!pass) return false;
+    try {
+      await acceptCellarPassTerms(pass.id);
+      await refreshPass();
+      return true;
+    } catch {
+      showAlert({ title: 'Could not start your Cellar Pass', body: 'Please check your connection and try again.' });
+      return false;
+    }
+  }
+
+  async function run() {
+    if (!pass || !userId || runningRef.current || pass.status !== 'approved') return;
+    runningRef.current = true;
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const tried = await loadTried(pass.id);
+    let filledThisRun = 0;
+    let outcome: 'done' | 'allowance' | 'stopped' | 'error' = 'stopped';
+    try {
+      while (!controller.signal.aborted) {
+        const todo = targets.filter((w) => !tried.has(w.id));
+        if (todo.length === 0) { outcome = 'done'; break; }
+        const granted = await claimCellarPassWines(pass.id, Math.min(25, todo.length));
+        if (granted === 0) { outcome = 'allowance'; break; }
+        const batch = todo.slice(0, granted);
+        setProgress({ done: 0, total: batch.length });
+        let finished = 0;
+        await updateCellarIntelBatch(batch, {
+          userId,
+          currency: preferences?.defaultCurrency ?? 'GBP',
+          findLabels: true,
+          cellarPass: true,
+          signal: controller.signal,
+          onProgress: (done, total) => { finished = done; if (!controller.signal.aborted) setProgress({ done, total }); },
+        });
+        // Stopped part-way: wines that never started are tried next time (the
+        // allowance already counted them — the safe side for Wine-Searcher).
+        const doneNow = controller.signal.aborted ? batch.slice(0, finished) : batch;
+        for (const w of doneNow) tried.add(w.id);
+        filledThisRun += doneNow.length;
+        await saveTried(pass.id, tried);
+      }
+      if (outcome === 'done') await finishCellarPass(pass.id);
+    } catch {
+      outcome = 'error';
+    } finally {
+      runningRef.current = false;
+      if (abortRef.current === controller) abortRef.current = null;
+      setProgress(null);
+      await refreshPass();
+      onFinished();
+    }
+    const left = targets.filter((w) => !tried.has(w.id)).length;
+    if (outcome === 'done') {
+      showAlert({ title: 'Cellar Pass complete', body: "Vinster has filled every imported wine it could identify. Wines it couldn't identify are left as they were." });
+    } else if (outcome === 'allowance') {
+      showAlert({
+        title: "Today's Cellar Pass allowance is used",
+        body: `${filledThisRun > 0 ? `Vinster filled ${filledThisRun} ${filledThisRun === 1 ? 'wine' : 'wines'} this time. ` : ''}${left} ${left === 1 ? 'wine is' : 'wines are'} still to go — come back tomorrow and tap Continue Cellar Pass to carry on.`,
+      });
+    } else if (outcome === 'error') {
+      showAlert({ title: 'Your Cellar Pass paused', body: 'Vinster lost its connection. Every wine already filled is saved — tap Continue Cellar Pass to carry on.' });
+    }
+  }
+
+  function stop() {
+    abortRef.current?.abort();
+    setProgress(null);
+  }
+
+  return { pass, refreshPass, acceptTerms, run, stop, progress };
+}

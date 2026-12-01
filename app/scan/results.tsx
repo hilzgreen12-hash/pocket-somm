@@ -10,6 +10,7 @@ import * as Location from 'expo-location';
 import * as Sharing from 'expo-sharing';
 import * as Haptics from 'expo-haptics';
 import { shareResult, sharerNameFrom, vinsterSharedLead } from '../../src/utils/shareCard';
+import { askShareNote, afterNoteRedraw } from '../../src/services/shareNote';
 import { bottleFormatLabel, bottlesIn } from '../../src/utils/bottleFormat';
 import { captureRef } from 'react-native-view-shot';
 import { useScanStore } from '../../src/stores/scanStore';
@@ -920,8 +921,14 @@ export default function ResultsScreen() {
     void ensureReview(i);
   }
 
+  // The sharer's optional note on the share card.
+  const [shareUserNote, setShareUserNote] = useState<string | null>(null);
   async function handleShare() {
     if (!recommendation || sharing) return;
+    const userNote = await askShareNote({ title: 'Wine List Note', name: stampRestaurant || 'Your wine list', detail: [stampDate, stampCity].filter(Boolean).join(' · ') || null });
+    if (userNote === undefined) return;
+    setShareUserNote(userNote);
+    await afterNoteRedraw();
     setSharing(true);
     try {
       // Capture the off-screen branded card as a PNG and hand it to the
@@ -1489,6 +1496,7 @@ export default function ResultsScreen() {
           restaurant={stampRestaurant}
           city={stampCity}
           currency={userPrefs?.defaultCurrency}
+          userNote={shareUserNote}
         />
       </View>
 

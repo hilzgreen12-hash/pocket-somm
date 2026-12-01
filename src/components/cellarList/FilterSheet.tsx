@@ -10,6 +10,7 @@ export interface FilterSheetOption {
   disabled?: boolean;    // a placeholder line, not a choice
   action?: boolean;      // does something (e.g. "+ New Location") rather than filter
   manageable?: boolean;  // long-press opens its management options
+  deletable?: boolean;   // shows an ✕ on the right that deletes it (onDelete)
 }
 
 interface Props {
@@ -20,12 +21,13 @@ interface Props {
   selected: string;
   onSelect: (value: string) => void;
   onLongPress?: (option: FilterSheetOption) => void;
+  onDelete?: (option: FilterSheetOption) => void;
   onClose: () => void;
 }
 
 // The pop-up list behind each filter chip on Your Full Cellar List. Picking an
 // option closes it.
-export function FilterSheet({ visible, title, hint, options, selected, onSelect, onLongPress, onClose }: Props) {
+export function FilterSheet({ visible, title, hint, options, selected, onSelect, onLongPress, onDelete, onClose }: Props) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <TouchableOpacity style={styles.overlay} activeOpacity={1} onPress={onClose}>
@@ -51,8 +53,18 @@ export function FilterSheet({ visible, title, hint, options, selected, onSelect,
                   delayLongPress={400}
                   activeOpacity={0.7}
                 >
-                  <Text style={[styles.optionText, (active || opt.action) && styles.optionTextGold]}>{opt.label}</Text>
+                  <Text style={[styles.optionText, (active || opt.action) && styles.optionTextGold, { flex: 1 }]}>{opt.label}</Text>
                   {active && <Text style={styles.check}>✓</Text>}
+                  {opt.deletable && onDelete ? (
+                    <TouchableOpacity
+                      onPress={() => { onClose(); onDelete(opt); }}
+                      hitSlop={{ top: 10, bottom: 10, left: 12, right: 12 }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Delete ${opt.label}`}
+                    >
+                      <Text style={styles.deleteX}>✕</Text>
+                    </TouchableOpacity>
+                  ) : null}
                 </TouchableOpacity>
               );
             })}
@@ -78,6 +90,7 @@ const styles = StyleSheet.create({
   optionTextGold: { color: colors.gold },
   headerText: { fontFamily: fonts.headingBold, textTransform: 'uppercase', letterSpacing: 0.5, fontSize: 14, color: colors.gold },
   disabledText: { fontFamily: fonts.bodyItalic, fontSize: 14, color: colors.textMuted, textTransform: 'none', letterSpacing: 0 },
+  deleteX: { fontFamily: fonts.bodySemibold, fontSize: 16, color: colors.textMuted, marginLeft: spacing.md },
   check: { fontFamily: fonts.bodyBold, fontSize: 18, color: colors.gold, marginLeft: spacing.sm },
   close: { alignItems: 'center', paddingTop: spacing.md, paddingBottom: 4 },
   closeText: { fontFamily: fonts.bodyRegular, fontSize: 14, color: colors.textMuted },

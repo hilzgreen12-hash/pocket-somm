@@ -22,6 +22,7 @@ import { ErrorBoundary } from '../src/components/ErrorBoundary';
 import { OfflineBanner } from '../src/components/OfflineBanner';
 import { UpdatePromptModal } from '../src/components/UpdatePromptModal';
 import { AppAlertHost, showAlert } from '../src/components/AppAlert';
+import { ShareNoteHost } from '../src/components/ShareNoteHost';
 import { PersistedQueryProvider } from '../src/components/PersistedQueryProvider';
 import { configurePersistedQueries } from '../src/api/queryPersistence';
 import { markRecoveryPending, recoveryLinkState, setRecoveryState } from '../src/services/recoveryLink';
@@ -322,6 +323,8 @@ export default function RootLayout() {
           </View>
           <StatusBar style="light" />
           <AppAlertHost />
+          {/* The optional note asked for before every share. */}
+          <ShareNoteHost />
         </AuthProvider>
       </PersistedQueryProvider>
       </ErrorBoundary>

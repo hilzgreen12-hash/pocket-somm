@@ -3,6 +3,7 @@ import { Modal, View, Text, TouchableOpacity, StyleSheet, Keyboard, Share } from
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import * as Sharing from 'expo-sharing';
 import { shareResult, sharerNameFrom, vinsterSharedLead } from '../utils/shareCard';
+import { askShareNote, afterNoteRedraw } from '../services/shareNote';
 import { captureRef } from 'react-native-view-shot';
 import { useCellar } from '../hooks/useCellar';
 import { useAuth } from '../hooks/useAuth';
@@ -185,10 +186,16 @@ export function EditCellarReviewModal({ wine, visible, onClose, onSaved, editEnt
 
   // Share → the Share pop-up (Share externally / Cancel).
   const [shareSheetOpen, setShareSheetOpen] = useState(false);
+  // The sharer's optional note on the share card.
+  const [shareUserNote, setShareUserNote] = useState<string | null>(null);
   async function handleShare() {
     if (!wine || shareBusy.current) return;
-    shareBusy.current = true;
     Keyboard.dismiss();
+    const userNote = await askShareNote({ title: 'Review Note', name: [wine.producer, wine.wine_name, wine.vintage].filter(Boolean).join(' ') || 'Your review' });
+    if (userNote === undefined) return;
+    setShareUserNote(userNote);
+    await afterNoteRedraw();
+    shareBusy.current = true;
     let labelUri: string | null = null;
     if (wine.label_image_path) { try { labelUri = await getCachedLabelUri(wine.label_image_path); } catch { /* no photo */ } }
     const photoDrawn = labelUri
@@ -321,6 +328,7 @@ export function EditCellarReviewModal({ wine, visible, onClose, onSaved, editEnt
         <View style={styles.shareCardWrap} pointerEvents="none">
           <WineReviewShareCard
             ref={shareCardRef}
+            userNote={shareUserNote}
             producer={wine.producer}
             wineName={wine.wine_name}
             vintage={wine.vintage}

@@ -5,6 +5,7 @@ import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet, Activi
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import * as Sharing from 'expo-sharing';
 import { shareResult, sharerNameFrom, vinsterSharedLead } from '../../../src/utils/shareCard';
+import { askShareNote } from '../../../src/services/shareNote';
 import { captureRef } from 'react-native-view-shot';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -659,7 +660,7 @@ export default function LineupDetailScreen() {
   }
 
   // Branded share (photo + date + note), mirroring Your Lineup Library.
-  const [shareData, setShareData] = useState<{ url: string; date: string; note: string } | null>(null);
+  const [shareData, setShareData] = useState<{ url: string; date: string; note: string; userNote: string | null } | null>(null);
   const [sharing, setSharing] = useState(false);
   const shareCardRef = useRef<View>(null);
   const capturedRef = useRef(false);
@@ -692,7 +693,10 @@ export default function LineupDetailScreen() {
   // Share → the Share pop-up (Share externally / Cancel).
   const [shareSheetOpen, setShareSheetOpen] = useState(false);
   async function handleShare() {
-    if (!lineup || !begin('share')) return;
+    if (!lineup) return;
+    // The optional note for the card first; backing out shares nothing.
+    const userNote = await askShareNote({ title: 'Lineup Note', name: name.trim() || lineup.name || 'Your Lineup', detail: [lineup.venue, lineup.city].filter(Boolean).join(' · ') || null });
+    if (userNote === undefined || !begin('share')) return;
     setSharing(true);
     try {
       // The cached local copy (a signed URL only if it can't be cached).
@@ -703,6 +707,7 @@ export default function LineupDetailScreen() {
         url,
         date: new Date(lineup.archived_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }),
         note: note.trim() || (lineup.note ?? ''),
+        userNote,
       });
       shareTimer.current = setTimeout(() => { void captureAndShare(); }, 5000);
     } catch (err) {
@@ -1162,7 +1167,7 @@ export default function LineupDetailScreen() {
       {/* Off-screen share card. */}
       {shareData ? (
         <View style={styles.offscreen} pointerEvents="none">
-          <LineupShareCard ref={shareCardRef} imageUrl={shareData.url} name={name.trim() || lineup.name} venue={lineup.venue} city={lineup.city} date={shareData.date} note={shareData.note} wines={lineup.wines ?? []} onImageReady={captureAndShare} />
+          <LineupShareCard ref={shareCardRef} imageUrl={shareData.url} name={name.trim() || lineup.name} venue={lineup.venue} city={lineup.city} date={shareData.date} note={shareData.note} userNote={shareData.userNote} wines={lineup.wines ?? []} onImageReady={captureAndShare} />
         </View>
       ) : null}
 

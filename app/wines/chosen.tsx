@@ -34,6 +34,7 @@ import {
 } from '../../src/utils/reviewModel';
 import { drinkingDateTime, entriesOf, latestEntry, withoutEntries } from '../../src/utils/cellarReview';
 import { shareResult, sharerNameFrom, vinsterSharedLead } from '../../src/utils/shareCard';
+import { askShareNote } from '../../src/services/shareNote';
 import { ensureConnectionForUpload } from '../../src/utils/connectionGuard';
 import { ensureMediaPermission } from '../../src/utils/mediaPermissions';
 import { isMonthFirstCurrency } from '../../src/utils/vivinoCsv';
@@ -757,6 +758,7 @@ export default function ChosenWinesScreen() {
     producer: string | null; wineName: string; vintage: string | number | null; region: string | null;
     userScore: number | null; criticScore: number | null; tastingNote: string | null;
     date: string | null; location: string | null; isFavourite: boolean; imageUri: string | null;
+    userNote: string | null;
   } | null>(null);
   // Resolved by the card's onImageReady, so the capture waits for the photo.
   const reviewPhotoReady = useRef<(() => void) | null>(null);
@@ -765,6 +767,9 @@ export default function ChosenWinesScreen() {
 
   async function handleShareReview(card: UnifiedReview) {
     if (reviewShareBusy.current) return;
+    // The optional note for the card first; backing out shares nothing.
+    const userNote = await askShareNote({ title: 'Review Note', name: [card.producer, card.wineName, card.vintage].filter(Boolean).join(' ') || 'Your review' });
+    if (userNote === undefined) return;
     reviewShareBusy.current = true;
     const latest = card.entries[0];
     // Only the shareable "Your Review" — never the private personal note.
@@ -788,6 +793,7 @@ export default function ChosenWinesScreen() {
       location: location || null,
       isFavourite: !!latest?.favourite,
       imageUri,
+      userNote,
     });
     try {
       // Wait for the photo to draw (capped, so a bad image can't hang the

@@ -84,7 +84,7 @@ export default function ScanTab() {
 
       <View style={styles.section}>
         <Text style={styles.topBlurb}>
-          Your Wine and Restaurant reviews live here. Restaurants you save and bottles picked from their lists appear in these tabs automatically.
+          Your Wine and Restaurant reviews live here next to memorable Lineups. Bottles and restaurants you've saved from search results appear here automatically.
         </Text>
       </View>
 

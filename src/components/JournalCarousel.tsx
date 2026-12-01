@@ -44,8 +44,8 @@ export function JournalCarousel() {
         {hasPosts ? (
           <>
             {published.map((p) => (
+              <View key={p.link} style={styles.cardCol}>
               <TouchableOpacity
-                key={p.link}
                 style={styles.card}
                 onPress={() => { WebBrowser.openBrowserAsync(p.link).catch(() => {}); }}
                 activeOpacity={0.85}
@@ -59,6 +59,9 @@ export function JournalCarousel() {
                 <Text style={styles.cardName} numberOfLines={3}>{p.title}</Text>
                 <Text style={styles.cardDate}>{fmtDate(p.publishedAt)}</Text>
               </TouchableOpacity>
+              {/* Who wrote it, in white beneath the tile. */}
+              <Text style={styles.byline} numberOfLines={1}>By: {p.author}</Text>
+              </View>
             ))}
             {/* Two dashed "future" placeholders trail the real posts. */}
             <View style={styles.futureCard}><Text style={styles.futureText}>Future entries appear here</Text></View>
@@ -82,6 +85,8 @@ const styles = StyleSheet.create({
   cardScrim: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: 'rgba(18,11,10,0.45)' },
   cardName: { fontSize: 19, fontFamily: fonts.headingSemibold, color: colors.gold, lineHeight: 24, textAlign: 'center' },
   cardDate: { fontSize: 14, fontFamily: fonts.headingRegular, color: colors.textMuted, textAlign: 'center' },
+  cardCol: { width: 190 },
+  byline: { fontSize: 14, fontFamily: fonts.headingRegular, color: '#FFFFFF', textAlign: 'center', marginTop: 6 },
   futureCard: { width: 190, height: 134, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.gold, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.sm },
   futureText: { fontSize: 15, fontFamily: fonts.headingRegular, color: colors.gold, textAlign: 'center', lineHeight: 19 },
 });

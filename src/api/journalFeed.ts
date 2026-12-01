@@ -8,6 +8,11 @@ interface JournalPost {
   link: string;
   publishedAt: string | null; // ISO date
   imageUrl: string | null;    // the post's featured image (or first inline image)
+  // Who wrote it. Users send their musings to the owner, who publishes them:
+  // a post tagged "By <name>" (e.g. "By She's Vinster", "By Anonymous",
+  // "By winelover22") shows that name; otherwise the website author
+  // (<dc:creator>); blank shows as Anonymous.
+  author: string;
 }
 
 function decodeEntities(s: string): string {
@@ -29,6 +34,15 @@ function tag(item: string, name: string): string {
   return m ? decodeEntities(m[1]) : '';
 }
 
+// The name from a "By <name>" tag or category on the post, if it has one.
+function bylineTag(item: string): string {
+  for (const m of item.matchAll(/<category[^>]*>([\s\S]*?)<\/category>/g)) {
+    const by = decodeEntities(m[1]).match(/^by[:\s]+(.+)$/i);
+    if (by && by[1].trim()) return by[1].trim();
+  }
+  return '';
+}
+
 // Newest first. Squarespace's feed already lists only published posts.
 export async function fetchJournalPosts(): Promise<JournalPost[]> {
   const res = await fetch(JOURNAL_FEED_URL, { headers: { Accept: 'application/rss+xml, application/xml, text/xml' } });
@@ -48,6 +62,7 @@ export async function fetchJournalPosts(): Promise<JournalPost[]> {
       return {
         imageUrl: imageUrl && imageUrl.startsWith('http') ? imageUrl : null,
         title: tag(item, 'title'),
+        author: bylineTag(item) || tag(item, 'dc:creator') || tag(item, 'author') || 'Anonymous',
         link: tag(item, 'link'),
         publishedAt: Number.isNaN(t) ? null : new Date(t).toISOString(),
       };

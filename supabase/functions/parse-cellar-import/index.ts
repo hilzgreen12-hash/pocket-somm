@@ -53,6 +53,12 @@ PACKAGING — preserve the case structure:
 - "mixed" if explicitly a mixed case.
 - "loose" if the holding is loose bottles with no case.
 
+NAMES — split every description into producer / wine name / region; never leave the whole line in one field.
+- Merchant and broker lists often LEAD WITH THE REGION OR COUNTRY: "Bordeaux Palmer", "California Dominus", "Burgundy Rousseau Chambertin", "Bordeaux Canon (Saint Emilion)". That first word is the REGION, not part of the producer: "Bordeaux Palmer" → producer "Château Palmer", region "Margaux, Bordeaux"; "California Dominus" → producer "Dominus Estate", region "Napa Valley, California"; "Bordeaux Canon (Saint Emilion)" → producer "Château Canon", region "Saint-Émilion, Bordeaux".
+- Write the estate's full, proper name (accents, "Château", "Domaine", "Bodegas"…) ONLY when you are certain which estate it is. If you are not certain, keep the words as written (minus the leading region) — never guess a different or more famous wine.
+- Fill region with the appellation and wider region ("Margaux, Bordeaux", "Brunello di Montalcino, Tuscany") whenever the text names one OR the estate is one you are certain of; otherwise null.
+- Classification words ("2ème Cru", "Grand Cru Classé", "Gran Reserva") belong to the wine, not the producer; drop them from the producer.
+
 For each wine return these keys (leave a key out when its value is unknown — never invent data):
 - producer: the maker/estate (split from the description when you can, e.g. "Château Ducru-Beaucaillou").
 - wineName: the specific cuvée/bottling if distinct from the producer, else null.

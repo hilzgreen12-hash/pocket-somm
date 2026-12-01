@@ -1,4 +1,5 @@
 import { forwardRef } from 'react';
+import { ShareNoteBlock } from './ShareNoteBlock';
 import { View, Text, Image, StyleSheet } from 'react-native';
 import { share } from '../constants/theme';
 import { ShareCardHeader } from './ShareCardHeader';
@@ -17,6 +18,8 @@ interface WineRow {
 }
 
 interface Props {
+  // The sharer's own note, added just before sharing.
+  userNote?: string | null;
   restaurantName: string;
   city: string | null;
   date: string | null;                        // pre-formatted "19 May 2026"
@@ -54,7 +57,7 @@ function wineRowLine(w: WineRow): string {
 }
 
 export const RestaurantReviewShareCard = forwardRef<View, Props>(
-  ({ restaurantName, city, date, ratingOverall, ratingFood, ratingService, ratingWineList, ratingAtmosphere, ratingGlassware, ratingValue, note, wines, imageUri, onImageReady }, ref) => {
+  ({ restaurantName, city, date, ratingOverall, ratingFood, ratingService, ratingWineList, ratingAtmosphere, ratingGlassware, ratingValue, note, wines, imageUri, onImageReady, userNote }, ref) => {
     const stampLocation = [restaurantName, city].filter(Boolean).join(' · ');
     const hasAnyRating = ratingOverall != null || ratingFood != null || ratingService != null || ratingWineList != null || ratingAtmosphere != null || ratingGlassware != null || ratingValue != null;
 
@@ -106,6 +109,8 @@ export const RestaurantReviewShareCard = forwardRef<View, Props>(
               ) : null}
             </View>
           ) : null}
+          {/* The sharer's note. */}
+          <ShareNoteBlock note={userNote} label="Review Note" />
         </View>
       </View>
     );

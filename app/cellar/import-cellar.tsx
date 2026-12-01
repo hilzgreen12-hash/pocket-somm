@@ -30,8 +30,14 @@ import { launchCamera, launchImageLibrary } from '../../src/utils/imagePicker';
 import { useCommunityMember } from '../../src/hooks/useCommunityMember';
 import { confirmBulkShare } from '../../src/services/communityShare';
 import { GATHER_LOCKED, GATHER_LOCKED_OPACITY } from '../../src/constants/features';
+import { CellarPassRequestModal } from '../../src/components/cellarList/CellarPassModals';
+import { CELLAR_PASS_MIN_WINES } from '../../src/api/cellarPass';
 
-type Stage = 'capture' | 'sheets' | 'analyzing' | 'review' | 'location' | 'adding' | 'done' | 'reviews-done';
+type Stage = 'capture' | 'sheets' | 'analyzing' | 'review' | 'location' | 'adding' | 'done' | 'reviews-done' | 'prices-review' | 'prices-done';
+
+// Update Purchase Prices: a document line matched to a cellar wine that has no
+// purchase price of the user's own yet.
+type PriceMatch = { wine: CellarWine; price: number; currency: string | null; key: string };
 
 // New cellar lines are written this many at a time.
 const INSERT_BATCH = 200;
@@ -234,8 +240,17 @@ export default function ImportCellarScreen() {
   // Entry source from the "Upload Cellar Document" chooser: camera / library
   // (photo → OCR) or vivino (a Vivino CSV export → parse).
   // 'receipt': Add Wine → Scan a Receipt/Invoice (photo, upload or PDF).
-  const { source } = useLocalSearchParams<{ source?: 'camera' | 'library' | 'vivino' | 'cellartracker' | 'file' | 'vivino-reviews' | 'review-spreadsheet' | 'receipt' }>();
+  const { source } = useLocalSearchParams<{ source?: 'camera' | 'library' | 'vivino' | 'cellartracker' | 'file' | 'vivino-reviews' | 'review-spreadsheet' | 'receipt' | 'prices' }>();
   const isReceipt = source === 'receipt';
+  // 'prices': Update Purchase Prices — read a spreadsheet, document, receipt or
+  // invoice and fill in purchase prices for wines already in the cellar that
+  // don't have one. Nothing else changes; wines not in the cellar are ignored.
+  const isPrices = source === 'prices';
+  const [priceMatches, setPriceMatches] = useState<PriceMatch[]>([]);
+  const [priceKeep, setPriceKeep] = useState<boolean[]>([]);
+  const [priceSummary, setPriceSummary] = useState<{ notInCellar: number; alreadyPriced: number; noPrice: number }>({ notInCellar: 0, alreadyPriced: 0, noPrice: 0 });
+  const [pricesAdded, setPricesAdded] = useState(0);
+  const [savingPrices, setSavingPrices] = useState(false);
   // The invoice date the receipt reader found (becomes each wine's received date).
   const receiptDate = useRef<string | null>(null);
   const isReviewImport = source === 'vivino-reviews' || source === 'review-spreadsheet';
@@ -259,6 +274,9 @@ export default function ImportCellarScreen() {
   // "N of M" while a long list is read or added.
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [addedCount, setAddedCount] = useState(0);
+  // Wine lines brought in by this import (a big one is offered a Cellar Pass).
+  const [importedLines, setImportedLines] = useState(0);
+  const [passFormOpen, setPassFormOpen] = useState(false);
   // How many bottles were merged into wines already in the cellar (for the
   // done-screen summary). Set on a successful import.
   const [mergedBottles, setMergedBottles] = useState(0);
@@ -383,7 +401,84 @@ export default function ImportCellarScreen() {
   // are pre-unticked ('import') so we don't double-count the same row twice.
   // `from`: a file, or photos/screenshots (the alerts are worded to match).
   // `warning`: part of the file couldn't be read.
+  // Update Purchase Prices: match each priced line to a cellar wine (same wine,
+  // vintage and bottle size) whose purchase price is blank or only Vinster's
+  // estimate. A price the user entered is never replaced.
+  async function presentPrices(all: CellarImportWine[], warning: string | null) {
+    const userId = session?.user.id;
+    if (!userId) return;
+    let cellar: CellarWine[] = [];
+    try { cellar = await getCellarWines(userId); } catch (err) {
+      setStage('capture');
+      showAlert({ title: "Couldn't read your cellar", body: err instanceof Error ? err.message : 'Please try again.' });
+      return;
+    }
+    if (cancelled.current) return;
+    const byKey = new Map<string, CellarWine[]>();
+    for (const w of cellar) { const k = wineKey(w); byKey.set(k, [...(byKey.get(k) ?? []), w]); }
+    const matches: PriceMatch[] = [];
+    const taken = new Set<string>();
+    let notInCellar = 0, alreadyPriced = 0, noPrice = 0;
+    for (const row of all) {
+      const price = row.purchasePricePerBottle;
+      if (price == null || !(price > 0)) { noPrice++; continue; }
+      const key = wineKey({ ...row, bottleSizeMl: row.bottleSizeMl ?? 750 });
+      const lines = byKey.get(key);
+      if (!lines?.length) { notInCellar++; continue; }
+      const open = lines.filter((w) => (w.purchase_price == null || w.purchase_price_estimated) && !taken.has(w.id));
+      if (!open.length) { alreadyPriced++; continue; }
+      for (const w of open) { taken.add(w.id); matches.push({ wine: w, price, currency: row.currency ?? null, key }); }
+    }
+    setPriceSummary({ notInCellar, alreadyPriced, noPrice });
+    if (!matches.length) {
+      setStage('capture');
+      showAlert({
+        title: 'No prices to add',
+        body: [
+          notInCellar ? `${notInCellar} priced ${notInCellar === 1 ? 'wine isn’t' : 'wines aren’t'} in your cellar.` : '',
+          alreadyPriced ? `${alreadyPriced} ${alreadyPriced === 1 ? 'wine already has' : 'wines already have'} a purchase price.` : '',
+          noPrice === all.length ? 'Vinster couldn’t find any prices in this document.' : '',
+          warning ?? '',
+        ].filter(Boolean).join('\n\n') || 'Vinster couldn’t match any priced wines to your cellar.',
+      });
+      return;
+    }
+    setPriceMatches(matches);
+    setPriceKeep(matches.map(() => true));
+    setReadWarning(warning);
+    setStage('prices-review');
+  }
+
+  async function savePrices() {
+    if (savingPrices) return;
+    setSavingPrices(true);
+    const now = new Date().toISOString();
+    let added = 0;
+    try {
+      for (let i = 0; i < priceMatches.length; i++) {
+        if (!priceKeep[i] || cancelled.current) continue;
+        const m = priceMatches[i];
+        await updateCellarWine(m.wine.id, {
+          purchase_price: m.price,
+          purchase_price_currency: (m.currency ?? defaultCurrency).toUpperCase(),
+          purchase_price_estimated: false,
+          purchase_price_at: now,
+        });
+        added++;
+      }
+      invalidateCellarViews(qc);
+      setPricesAdded(added);
+      setStage('prices-done');
+    } catch (err) {
+      if (added) invalidateCellarViews(qc);
+      showAlert({ title: added ? `Added ${added}, then hit a snag` : 'Could not save prices', body: err instanceof Error ? err.message : 'Please try again.' });
+    } finally {
+      setSavingPrices(false);
+    }
+  }
+
   async function presentWines(all: CellarImportWine[], from: 'file' | 'photo', warning: string | null = null) {
+    if (isPrices) { await presentPrices(all, warning); return; }
     // Vintage is core identity — a file with NO vintages at all can't be imported
     // reliably. Block and send the user back to fix the file. The stage changes
     // first so closing the alert any way (back, tapping outside) leaves no spinner.
@@ -865,6 +960,7 @@ export default function ImportCellarScreen() {
       setMergedList(Array.from(mergedInfo.values()));
       setUnfiled((prev) => [...prev, ...unfiledRun]);
       setImportedLocationName(location?.name ?? null);
+      setImportedLines((prev) => prev + keptIndices.length);
       setStage('done');
     } catch (err) {
       if (cancelled.current) return;
@@ -988,7 +1084,7 @@ export default function ImportCellarScreen() {
         <TouchableOpacity onPress={() => router.back()} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
           <Text accessibilityLabel="Back" style={[styles.back, { color: colors.gold, fontSize: 22 }]}>←</Text>
         </TouchableOpacity>
-        <Text style={styles.title}>{isReceipt ? 'Scan a Receipt/Invoice' : csv ? `Import from ${csv.name}` : 'Import a Cellar'}</Text>
+        <Text style={styles.title}>{isPrices ? 'Update Purchase Prices' : isReceipt ? 'Scan a Receipt/Invoice' : csv ? `Import from ${csv.name}` : 'Import a Cellar'}</Text>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -999,6 +1095,20 @@ export default function ImportCellarScreen() {
               <Text style={styles.lead}>{source === 'vivino-reviews' ? 'Import your Vivino reviews' : 'Import reviews from a spreadsheet'}. Each rated wine becomes a review in Your Wine Reviews, grouped in a dated Import folder — no bottles are added to your cellar. CSV files only.</Text>
               <TouchableOpacity style={styles.primaryBtn} onPress={() => void pickReviewsFile()} activeOpacity={0.85}>
                 <Text style={styles.primaryBtnText}>Choose your CSV file</Text>
+              </TouchableOpacity>
+            </>
+          ) : isPrices ? (
+            <>
+              <Text style={styles.lead}>Add purchase prices to wines already in your cellar from a spreadsheet, document, receipt or invoice.</Text>
+              <Text style={styles.hint}>Vinster matches each wine to your cellar by name, vintage and bottle size, and only fills in wines that don't have a purchase price yet. Wines that aren't in your cellar are ignored, and no bottles are added or changed.</Text>
+              <TouchableOpacity style={styles.primaryBtn} onPress={() => void pickCsvFile()} activeOpacity={0.85}>
+                <Text style={styles.primaryBtnText}>Upload File</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.secondaryBtn} onPress={() => void pick('library')} activeOpacity={0.85}>
+                <Text style={styles.secondaryBtnText}>Upload Photo or Screenshot</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.secondaryBtn} onPress={() => void pick('camera')} activeOpacity={0.85}>
+                <Text style={styles.secondaryBtnText}>Take Photo</Text>
               </TouchableOpacity>
             </>
           ) : isReceipt ? (
@@ -1071,7 +1181,7 @@ export default function ImportCellarScreen() {
         <View style={styles.centerBlock}>
           <ActivityIndicator color={colors.gold} />
           <Text style={styles.hint}>
-            {isReceipt ? 'Vinster is reading your receipt…' : 'Vinster is reading your cellar list…'}{progress ? `\n${progress.done} of ${progress.total} read` : ''}
+            {isPrices ? 'Vinster is reading your document…' : isReceipt ? 'Vinster is reading your receipt…' : 'Vinster is reading your cellar list…'}{progress ? `\n${progress.done} of ${progress.total} read` : ''}
           </Text>
         </View>
       ) : stage === 'location' ? (
@@ -1164,6 +1274,22 @@ export default function ImportCellarScreen() {
           {isReceipt ? null : <Text style={styles.doneIntelNudge}>
             Please update intel on these wines so that prices and scores are included in your cellar statistics — you can do this from the Full Cellar List screen.
           </Text>}
+          {!isReceipt && importedLines > CELLAR_PASS_MIN_WINES ? (
+            <>
+              <Text style={styles.doneIntelNudge}>
+                With {importedLines} wines in this import, you can ask for a Cellar Pass to fill scores, values, notes and label images for all of them in one go.
+              </Text>
+              <TouchableOpacity style={styles.doneBtn} onPress={() => setPassFormOpen(true)} activeOpacity={0.85}>
+                <Text style={styles.doneBtnText}>Request a Cellar Pass</Text>
+              </TouchableOpacity>
+              <CellarPassRequestModal
+                visible={passFormOpen}
+                defaults={{ cellarName: importedLocationName, wines: importedLines, bottles: addedCount }}
+                onClose={() => setPassFormOpen(false)}
+                onSent={() => {}}
+              />
+            </>
+          ) : null}
           {mergedList.length > 0 ? (
             <View style={styles.mergedBlock}>
               {mergedList.map((m, i) => (
@@ -1205,6 +1331,68 @@ export default function ImportCellarScreen() {
             <Text style={styles.doneBtnText}>Done</Text>
           </TouchableOpacity>
         </View>
+      ) : stage === 'prices-review' ? (
+        <FlatList
+          data={priceMatches}
+          keyExtractor={(m) => m.wine.id}
+          extraData={priceKeep}
+          contentContainerStyle={styles.content}
+          ListHeaderComponent={(
+            <>
+              <Text style={styles.sectionLabel}>Prices for {priceMatches.length} {priceMatches.length === 1 ? 'wine' : 'wines'} in your cellar — tap to include or skip</Text>
+              {readWarning ? <Text style={styles.readWarning}>{readWarning}</Text> : null}
+              <Text style={styles.dedupNote}>
+                {[
+                  priceSummary.notInCellar ? `${priceSummary.notInCellar} priced ${priceSummary.notInCellar === 1 ? 'wine isn’t' : 'wines aren’t'} in your cellar and will be ignored.` : '',
+                  priceSummary.alreadyPriced ? `${priceSummary.alreadyPriced} ${priceSummary.alreadyPriced === 1 ? 'wine already has its' : 'wines already have their'} purchase price, so ${priceSummary.alreadyPriced === 1 ? 'it’s' : 'they’re'} left as ${priceSummary.alreadyPriced === 1 ? 'it is' : 'they are'}.` : '',
+                ].filter(Boolean).join(' ') || 'Only wines without a purchase price are filled in.'}
+              </Text>
+            </>
+          )}
+          renderItem={({ item: m, index: i }) => (
+            <TouchableOpacity style={styles.priceRow} onPress={() => setPriceKeep((k) => k.map((v, j) => (j === i ? !v : v)))} activeOpacity={0.7}>
+              <Text style={[styles.priceTick, !priceKeep[i] && { opacity: 0.25 }]}>✓</Text>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={[styles.priceName, !priceKeep[i] && { opacity: 0.5 }]}>{[m.wine.producer, m.wine.wine_name, m.wine.vintage].filter(Boolean).join(' ')}</Text>
+                <Text style={styles.priceMeta}>{bottleSizeCl(m.wine.bottle_size_ml ?? 750)}cl{m.wine.purchase_price_estimated ? ' · replaces Vinster’s estimate' : ''}</Text>
+              </View>
+              <Text style={[styles.priceValue, !priceKeep[i] && { opacity: 0.5 }]}>{formatCurrency(m.price, (m.currency ?? defaultCurrency).toUpperCase(), { decimals: 2 })}</Text>
+            </TouchableOpacity>
+          )}
+          ListFooterComponent={(
+            <>
+              <TouchableOpacity
+                style={[styles.primaryBtn, (savingPrices || !priceKeep.some(Boolean)) && styles.primaryBtnDisabled]}
+                onPress={() => void savePrices()}
+                disabled={savingPrices || !priceKeep.some(Boolean)}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.primaryBtnText}>
+                  {savingPrices ? 'Saving…' : `Add ${priceKeep.filter(Boolean).length} Purchase ${priceKeep.filter(Boolean).length === 1 ? 'Price' : 'Prices'}`}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.secondaryBtn} onPress={() => setStage('capture')} activeOpacity={0.85}>
+                <Text style={styles.secondaryBtnText}>Choose another document</Text>
+              </TouchableOpacity>
+            </>
+          )}
+        />
+      ) : stage === 'prices-done' ? (
+        <View style={styles.centerBlock}>
+          <Text style={styles.doneTitle}>Purchase prices added</Text>
+          <Text style={styles.hint}>
+            {pricesAdded} {pricesAdded === 1 ? 'wine now has its' : 'wines now have their'} purchase price{pricesAdded === 1 ? '' : 's'}. Your Cellar Statistics include them straight away.
+          </Text>
+          <TouchableOpacity style={styles.doneBtn} onPress={() => router.replace('/cellar/stats')} activeOpacity={0.85}>
+            <Text style={styles.doneBtnText}>View Cellar Statistics</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.doneBtn} onPress={() => setStage('capture')} activeOpacity={0.85}>
+            <Text style={styles.doneBtnText}>Add Prices from Another Document</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.doneBtn} onPress={() => router.replace('/(tabs)/cellar')} activeOpacity={0.85}>
+            <Text style={styles.doneBtnText}>Done</Text>
+          </TouchableOpacity>
+        </View>
       ) : (
         // review — a FlatList, so a list of thousands of wines stays smooth.
         <FlatList
@@ -1231,6 +1419,11 @@ const styles = StyleSheet.create({
   title: { fontSize: 20, fontFamily: fonts.headingSemibold, color: colors.text, letterSpacing: 0.8 },
   content: { padding: spacing.xl, paddingBottom: 60 },
   centerBlock: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl, gap: spacing.md },
+  priceRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border },
+  priceTick: { width: 18, fontFamily: fonts.bodySemibold, fontSize: 16, color: colors.gold },
+  priceName: { fontFamily: fonts.bodyRegular, fontSize: 14, color: colors.text, lineHeight: 20 },
+  priceMeta: { fontFamily: fonts.bodyRegular, fontSize: 12, color: colors.textMuted, marginTop: 2 },
+  priceValue: { fontFamily: fonts.bodySemibold, fontSize: 15, color: colors.gold },
   lead: { fontSize: 17, fontFamily: fonts.headingRegular, color: colors.text, lineHeight: 24, textAlign: 'center', marginBottom: spacing.sm },
   hint: { fontSize: 14, fontFamily: fonts.bodyItalic, color: colors.textMuted, textAlign: 'center', lineHeight: 20, marginBottom: spacing.md },
 

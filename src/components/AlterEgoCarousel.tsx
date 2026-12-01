@@ -62,14 +62,14 @@ export function AlterEgoCarousel() {
 
   const hasSketches = sketches.length > 0;
 
-  // Long-press an alter-ego card: Update Image, Delete or Cancel.
+  // Long-press an alter-ego card: Update Image, Delete Alter-Ego or Cancel.
   function openTileMenu(s: { id: string; text?: string | null; image_path?: string | null }) {
     const { title } = splitPersonality(s.text ?? '');
     showAlert({
       title: title || 'Your Vinster Alter-Ego',
       buttons: [
         { text: 'Update Image', onPress: () => setTimeout(() => openImageMenu(s), 350) },
-        { text: 'Delete', style: 'destructive', onPress: () => setTimeout(() => confirmDelete(s), 350) },
+        { text: 'Delete Alter-Ego', style: 'destructive', onPress: () => setTimeout(() => confirmDelete(s), 350) },
         { text: 'Cancel', style: 'cancel' },
       ],
     });

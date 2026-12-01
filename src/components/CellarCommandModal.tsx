@@ -203,6 +203,10 @@ export function CellarCommandModal({ visible, onClose, locationName, hereWineIds
   const pathname = usePathname();
   const [chooseOpen, setChooseOpen] = useState(false);
   const [chooseShown, setChooseShown] = useState(false);
+  // "Or, Let Vinster help you choose what to open…": the request typed or
+  // spoken here goes straight to the choose-from-my-cellar chat as one prompt.
+  const [chooseText, setChooseText] = useState('');
+  const [choosePrompt, setChoosePrompt] = useState('');
   // Hand over to the chat after the sheet's own dismissal has finished.
   useEffect(() => {
     if (!chooseOpen) return;
@@ -470,6 +474,16 @@ export function CellarCommandModal({ visible, onClose, locationName, hereWineIds
 
   async function runParse() {
     if (!transcript.trim()) return;
+    // "Find my bottle of Lafite 2005" / "Where's my…" — the find flow, with the
+    // wine words only. Works for view-only members too (it changes nothing).
+    const findAsk = transcript.trim().match(/^(?:please\s+)?(?:find|locate|where(?:'s| is| are)?)\s+(?:me\s+)?(?:my\s+|the\s+)?(?:(?:bottles?|wines?)\s+of\s+)?(.+)$/i);
+    if (findAsk && findAsk[1].trim()) {
+      const wine = findAsk[1].replace(/[.?!…]+$/, '').trim();
+      setFindText(wine);
+      setFindResult(null);
+      void runFind(wine);
+      return;
+    }
     // Mood / recommendation — a free description, handled by its own flow. A
     // storage screen doesn't offer recommendations, so say so there.
     if (isMoodCommand(transcript)) {
@@ -844,7 +858,7 @@ export function CellarCommandModal({ visible, onClose, locationName, hereWineIds
   // Storage screens (rack / fridge / bin / alt cellar) offer "Find a bottle in
   // this location" instead of "Choose from my cellar".
   const prompts = scoped
-    ? ['Archive (or Drank) X bottles of...', 'Move X bottles of... to another location', 'Add X bottles of...', 'Delete X bottles of...']
+    ? ['Find my bottle of X...', 'Archive (or Drank) X bottles of...', 'Move X bottles of... to another location', 'Add X bottles of...', 'Delete X bottles of...']
     : ['Archive (or Drank) X bottles of...', 'Move X bottles of...', 'Add X bottles of...', 'Delete X bottles of...'];
 
   function restate() { setTranscript(''); setSentText(''); setPickIntro(null); setNeedText(null); setResult(null); setChosenWineId(null); setPhase('speak'); }
@@ -901,8 +915,8 @@ export function CellarCommandModal({ visible, onClose, locationName, hereWineIds
     return Array.from(out.values());
   }
 
-  async function runFind() {
-    const asked = findText.trim();
+  async function runFind(given?: string) {
+    const asked = (given ?? findText).trim();
     if (!asked) return;
     setPhase('parsing');
     try {
@@ -1014,15 +1028,18 @@ export function CellarCommandModal({ visible, onClose, locationName, hereWineIds
                   // View-only member of a shared cellar: nothing here can change it.
                   <>
                     <Text style={qs.caption}>{scoped ? `${VIEW_ONLY_MESSAGE} You can still find a bottle.` : `${VIEW_ONLY_MESSAGE} I can still suggest a bottle to open.`}</Text>
-                    {scoped ? null : <CommandField value={transcript} onChange={setTranscript} onSend={runParse} placeholder="ie. Something light to go with roast chicken" />}
+                    <CommandField value={transcript} onChange={setTranscript} onSend={runParse} placeholder={scoped ? 'ie. Find my bottle of Lafite 2005' : 'ie. Something light to go with roast chicken'} />
                   </>
                 )}
-                <View style={qs.sep} />
-                <Text style={qs.title}>Or, if you like...</Text>
-                {scoped ? (
-                  <RowLink label="Find a bottle in this location" sub="If it's not here, I'll find where it is" onPress={() => { setFindText(''); setFindResult(null); setPhase('find'); }} />
-                ) : (
-                  <RowLink label="Choose from my cellar" sub="Not sure what to open? Let's talk about it" onPress={() => setChooseOpen(true)} />
+                {/* Storage screens: finding is one of the instructions above. */}
+                {scoped ? null : (
+                  <>
+                    <View style={qs.sep} />
+                    <Text style={qs.title}>Or, Let Vinster help you choose what to open...</Text>
+                    <CommandField value={chooseText} onChange={setChooseText}
+                      onSend={() => { const t = chooseText.trim(); if (!t) return; setChoosePrompt(t); setChooseOpen(true); }}
+                      placeholder="It's cold and I want a full bodied red drink under £40 a bottle" />
+                  </>
                 )}
               </>
             )}
@@ -1118,7 +1135,7 @@ export function CellarCommandModal({ visible, onClose, locationName, hereWineIds
               <>
                 <UserLine text="Find a bottle in this location" />
                 <VinsterLine text="Which bottle are you looking for?" />
-                <CommandField value={findText} onChange={setFindText} onSend={runFind} placeholder="ie. Lafite 2005" />
+                <CommandField value={findText} onChange={setFindText} onSend={() => runFind()} placeholder="ie. Lafite 2005" />
               </>
             )}
 
@@ -1157,7 +1174,7 @@ export function CellarCommandModal({ visible, onClose, locationName, hereWineIds
     </Modal>
     {/* "Choose from my cellar" runs the same chat as Home — opened only once the
         Quick Command sheet has gone, so the two never stack. */}
-    <HomeVoiceModal visible={chooseShown} startWith="cellar" onClose={() => { setChooseShown(false); setChooseOpen(false); handleClose(); }} />
+    <HomeVoiceModal visible={chooseShown} startWith="cellar" prompt={choosePrompt} onClose={() => { setChooseShown(false); setChooseOpen(false); setChooseText(''); setChoosePrompt(''); handleClose(); }} />
     </>
   );
 }

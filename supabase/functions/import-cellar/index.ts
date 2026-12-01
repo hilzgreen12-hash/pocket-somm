@@ -65,6 +65,12 @@ Deno.serve(async (req) => {
               type: 'text',
               text: `You are a wine cellar assistant. This image shows a cellar-related document — most often a SCREENSHOT FROM ANOTHER WINE APP (a scrollable list of wines, each row showing the wine name, producer, vintage, region, and sometimes a quantity, rating or price), but it could also be a spreadsheet, a printed inventory list, handwritten notes, a wine merchant's receipt, or an invoice. In such a list each row is one wine — extract every visible row. Be tolerant of formatting and ignore non-wine UI (ratings out of 5, "in your cellar" labels, prices that are clearly market values rather than what was paid, navigation chrome, delivery fees, taxes).
 
+NAMES — split every description into producer / wine name / region; never leave the whole line in one field.
+- Merchant and broker lists often LEAD WITH THE REGION OR COUNTRY: "Bordeaux Palmer", "California Dominus", "Burgundy Rousseau Chambertin", "Bordeaux Canon (Saint Emilion)". That first word is the REGION, not part of the producer: "Bordeaux Palmer" → producer "Château Palmer", region "Margaux, Bordeaux"; "California Dominus" → producer "Dominus Estate", region "Napa Valley, California"; "Bordeaux Canon (Saint Emilion)" → producer "Château Canon", region "Saint-Émilion, Bordeaux".
+- Write the estate's full, proper name (accents, "Château", "Domaine", "Bodegas"…) ONLY when you are certain which estate it is. If you are not certain, keep the words as written (minus the leading region) — never guess a different or more famous wine.
+- Fill region with the appellation and wider region ("Margaux, Bordeaux", "Brunello di Montalcino, Tuscany") whenever the text names one OR the estate is one you are certain of; otherwise null.
+- Classification words ("2ème Cru", "Grand Cru Classé", "Gran Reserva") belong to the wine, not the producer; drop them from the producer.
+
 Extract every wine entry you can identify. For each wine, extract:
 - wine_name: the wine name (e.g. "Château Margaux", "Barolo", "Chablis Premier Cru")
 - producer: the producer or château name (may be the same as wine_name if not separate)

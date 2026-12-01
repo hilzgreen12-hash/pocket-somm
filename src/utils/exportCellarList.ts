@@ -5,6 +5,7 @@ import { shareResult, sharerNameFrom } from './shareCard';
 import { wineHeaderLine } from './wineHeader';
 import { bottleSizeLabel } from '../components/BottleSizePicker';
 import { VINSTER_TEXT_SHARE_FOOTER } from '../constants/share';
+import { uploadSharedPdf } from '../api/sharedFiles';
 import type { CellarWine } from '../types/wine';
 
 // Share a set of cellar wines as the branded Vinster PDF (with a plain-text
@@ -13,7 +14,10 @@ import type { CellarWine } from '../types/wine';
 // without duplicating the PDF/share machinery.
 export async function shareCellarListPdf(
   wines: CellarWine[],
-  opts: { title: string; session: Session | null; filterSummary?: string | null },
+  // imageUri: the captured Wine Cellar share card. With it, the message is the
+  // card + "<name> has shared their wine cellar with you:" + a link to the PDF
+  // (as recipes are shared); without it, or if the upload fails, the PDF itself.
+  opts: { title: string; session: Session | null; filterSummary?: string | null; imageUri?: string | null },
 ): Promise<void> {
   const items = wines.map((w) => ({
     producer: w.producer,
@@ -37,11 +41,17 @@ export async function shareCellarListPdf(
       }),
     });
     const name = sharerNameFrom(opts.session);
-    await shareResult(uri, {
-      sharerName: name,
-      mimeType: 'application/pdf',
-      message: `${name} has shared a cellar list with you: ${opts.title} (${items.length} ${items.length === 1 ? 'wine' : 'wines'} · ${totalBottles} ${totalBottles === 1 ? 'bottle' : 'bottles'})`,
-    });
+    const lead = `${name} has shared their wine cellar with you:`;
+    let pdfUrl: string | null = null;
+    const userId = opts.session?.user.id;
+    if (opts.imageUri && userId) {
+      try { pdfUrl = await uploadSharedPdf(userId, uri, opts.title, 'cellars'); } catch { /* fall back to the file */ }
+    }
+    if (opts.imageUri && pdfUrl) {
+      await shareResult(opts.imageUri, { sharerName: name, message: `${lead}\n${pdfUrl}`, getVinsterOnNewLine: true });
+    } else {
+      await shareResult(uri, { sharerName: name, mimeType: 'application/pdf', message: lead, getVinsterOnNewLine: true });
+    }
   } catch {
     const lines = items.map((w) => {
       const identity = [wineHeaderLine(w.producer, w.wineName, null), w.region, w.vintage]

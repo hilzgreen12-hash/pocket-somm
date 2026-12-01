@@ -3,6 +3,7 @@ import { ScrollView, View, Text, TextInput, TouchableOpacity, StyleSheet, Modal,
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import * as Sharing from 'expo-sharing';
 import { shareResult, sharerNameFrom, vinsterSharedLead } from '../../src/utils/shareCard';
+import { askShareNote, afterNoteRedraw } from '../../src/services/shareNote';
 import { captureRef } from 'react-native-view-shot';
 import { showAlert } from '../../src/components/AppAlert';
 import { VINSTER_TEXT_SHARE_FOOTER } from '../../src/constants/share';
@@ -212,8 +213,14 @@ export default function PairingResultsScreen() {
   const shareRef = useRef<View>(null);
   const [sharing, setSharing] = useState(false);
 
+  // The sharer's optional note, shown at the foot of the captured results.
+  const [shareUserNote, setShareUserNote] = useState<string | null>(null);
   async function handleSharePage() {
     if (sharing) return;
+    const userNote = await askShareNote({ title: 'Pairing Note', name: titleCase(dish) || 'Your pairing' });
+    if (userNote === undefined) return;
+    setShareUserNote(userNote);
+    await afterNoteRedraw();
     setSharing(true);
     try {
       await new Promise((r) => setTimeout(r, 60)); // one paint before snapshot
@@ -227,6 +234,7 @@ export default function PairingResultsScreen() {
       showAlert({ title: 'Could not share', body: err instanceof Error ? err.message : 'Please try again.' });
     } finally {
       setSharing(false);
+      setShareUserNote(null);
     }
   }
 
@@ -376,6 +384,12 @@ export default function PairingResultsScreen() {
           )}
         </View>
 
+        {shareUserNote ? (
+          <View style={styles.shareNoteBlock}>
+            <Text style={styles.shareNoteLabel}>Pairing Note</Text>
+            <Text style={styles.shareNoteText}>{shareUserNote}</Text>
+          </View>
+        ) : null}
         <Text style={styles.shareFooter}>Paired with Vinster</Text>
       </View>
 
@@ -460,6 +474,10 @@ const styles = StyleSheet.create({
   // Opaque wrapper so the captured PNG has the page's background (not
   // transparent) and includes the full results, not just the visible part.
   shareArea: { backgroundColor: colors.background },
+  // The sharer's note — only in the captured image, while sharing.
+  shareNoteBlock: { marginHorizontal: spacing.xl, marginTop: spacing.lg, borderTopWidth: 1, borderColor: colors.gold, paddingTop: spacing.md, gap: 6 },
+  shareNoteLabel: { fontFamily: fonts.headingSemibold, fontSize: 14, color: colors.gold, textTransform: 'uppercase', letterSpacing: 2, textAlign: 'center' },
+  shareNoteText: { fontFamily: fonts.headingRegular, fontSize: 18, lineHeight: 25, color: colors.text, textAlign: 'center' },
   shareFooter: { fontFamily: fonts.headingItalic, fontSize: 14, color: colors.gold, textAlign: 'center', marginTop: spacing.md, marginBottom: spacing.sm },
   shareButton: { borderWidth: 1, borderColor: colors.gold, borderRadius: 14, padding: spacing.md, alignItems: 'center', marginHorizontal: spacing.xl, marginTop: spacing.lg },
   shareButtonText: { fontFamily: fonts.headingSemibold, fontSize: 16, color: colors.gold },

@@ -392,7 +392,10 @@ export default function CellarStatsScreen() {
         {editorWines.noPurchase.length > 0 ? (
           <MetaLine
             text={`${editorWines.noPurchase.length} Missing Value${editorWines.noPurchase.length === 1 ? '' : 's'}`}
-            links={canEdit ? [{ label: 'View Wines to Update', onPress: openEditor('addPurchasePrices') }] : []}
+            links={canEdit ? [
+              { label: 'View Wines to Update', onPress: openEditor('addPurchasePrices') },
+              { label: 'Add Prices from a Document', onPress: () => router.push('/cellar/import-cellar?source=prices' as any) },
+            ] : []}
           />
         ) : null}
         {editorWines.estimatedPurchase.length > 0 ? (

@@ -1,4 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { captureRef } from 'react-native-view-shot';
+import { RecipeShareCard } from '../../src/components/RecipeShareCard';
+import { askShareNote, afterNoteRedraw } from '../../src/services/shareNote';
+import { uploadSharedPdf } from '../../src/api/sharedFiles';
 import { RecipeNotesModal } from '../../src/components/RecipeNotesModal';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, TextInput, Keyboard, ActivityIndicator, Modal } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
@@ -204,24 +208,42 @@ export default function ChefResultsScreen() {
   // show "Preparing..." without freezing all three.
   const [sharingIndex, setSharingIndex] = useState<number | null>(null);
 
+  // The recipe being shared, drawn off-screen as "The Vinster Kitchen" card.
+  const shareCardRef = useRef<View>(null);
+  const [shareCard, setShareCard] = useState<{ pairing: Pairing; wineLine: string; note: string | null } | null>(null);
+
   async function handleSharePairing(idx: number) {
     const pairing = pairings[idx];
     if (!pairing || sharingIndex !== null) return;
+    const wineLine = wine ? wineHeaderLine(wine.producer, wine.wineName, wine.vintage) : '';
+    // The optional Pairing Note first (as on the full recipe); backing out
+    // shares nothing.
+    const note = await askShareNote({ title: 'Pairing Notes', name: pairing.dishName, detail: wineLine || null });
+    if (note === undefined) return;
+    setShareCard({ pairing, wineLine, note });
+    await afterNoteRedraw();
     setSharingIndex(idx);
     try {
-      const wineLine = wine ? wineHeaderLine(wine.producer, wine.wineName, wine.vintage) : '';
       // Share as a PDF (not a screenshot image) so an emailed recipe arrives
       // as a readable document. expo-print lazy-required for build safety.
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const Print = require('expo-print');
       const { uri } = await Print.printToFileAsync({ html: buildRecipeHtml(pairing, wineLine) });
       if (await Sharing.isAvailableAsync()) {
+        // As the full recipe shares: the card image, "<name> has shared a
+        // recipe pairing with you.", a link to the recipe PDF, then Get Vinster.
+        // If the card or the upload fails, the PDF itself goes instead.
         const name = sharerNameFrom(session);
-        await shareResult(uri, {
-          sharerName: name,
-          mimeType: 'application/pdf',
-          message: `${name} has shared a recipe with you: ${pairing.dishName}${wineLine ? ` paired to ${wineLine}` : ''}`,
-        });
+        const lead = `${name} has shared a recipe pairing with you.`;
+        let pdfUrl: string | null = null;
+        try { if (session?.user.id) pdfUrl = await uploadSharedPdf(session.user.id, uri, pairing.dishName); } catch { /* send the file */ }
+        let imageUri: string | null = null;
+        try { if (shareCardRef.current) imageUri = await captureRef(shareCardRef, { format: 'png', quality: 1, result: 'tmpfile' }); } catch { /* send the file */ }
+        if (imageUri && pdfUrl) {
+          await shareResult(imageUri, { sharerName: name, message: `${lead}\n${pdfUrl}`, getVinsterOnNewLine: true });
+        } else {
+          await shareResult(uri, { sharerName: name, mimeType: 'application/pdf', message: lead, getVinsterOnNewLine: true });
+        }
       } else {
         showAlert({ title: 'Sharing unavailable', body: 'This device cannot open the share sheet.' });
       }
@@ -234,6 +256,7 @@ export default function ChefResultsScreen() {
       }
     } finally {
       setSharingIndex(null);
+      setShareCard(null);
     }
   }
 
@@ -423,6 +446,22 @@ export default function ChefResultsScreen() {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 80 }}>
+      {/* Off-screen share image — "The Vinster Kitchen · Recipe Pairings". */}
+      {shareCard ? (
+        <View style={styles.offscreen} pointerEvents="none">
+          <RecipeShareCard
+            ref={shareCardRef}
+            dishName={shareCard.pairing.dishName}
+            chef={shareCard.pairing.chefInspiration}
+            servings={shareCard.pairing.recipe?.servings}
+            prepTime={shareCard.pairing.recipe?.prepTime}
+            cookTime={shareCard.pairing.recipe?.cookTime}
+            wineLine={shareCard.wineLine}
+            pairingNotes={shareCard.pairing.pairingNotes}
+            userNote={shareCard.note}
+          />
+        </View>
+      ) : null}
       <TouchableOpacity
         onPress={() => {
           // Back routing depends on where the user came from:
@@ -562,6 +601,7 @@ export default function ChefResultsScreen() {
 }
 
 const styles = StyleSheet.create({
+  offscreen: { position: 'absolute', left: -9999, top: -9999 },
   container: { flex: 1, backgroundColor: colors.background },
   backRow: { paddingHorizontal: spacing.xl, paddingTop: 56, paddingBottom: spacing.sm },
   backLink: { fontSize: 16, fontFamily: fonts.bodyRegular, color: colors.textMuted },

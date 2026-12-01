@@ -1,0 +1,69 @@
+# PROTECTED: label scan / upload / search and wine-list scan / upload / search.
+#
+# The owner's rule (2026-11-28): these must be immune to work on other
+# features. Any change to a file below needs the owner's explicit approval
+# first — Claude Code asks before editing one (scripts/protect-scan-guard.py),
+# and the git pre-commit hook (.githooks/pre-commit) refuses a commit that
+# touches one unless SCAN_CHANGE_APPROVED=1 is set for that commit.
+#
+# One pattern per line, relative to the repo root. "**" = everything below.
+
+# --- App: label scan, upload, search (Wine Intel) ---
+app/label/**
+app/(tabs)/index.tsx
+src/api/label.ts
+src/api/labels.ts
+src/api/labelPhotos.ts
+src/services/labelRead.ts
+src/services/pricing.ts
+src/stores/labelStore.ts
+src/stores/lastIntelStore.ts
+src/utils/wineIdentity.ts
+src/utils/wineMatch.ts
+
+# --- App: wine-list scan, upload, search ---
+app/scan/camera.tsx
+app/scan/extracting.tsx
+app/scan/find-online.tsx
+app/scan/preview.tsx
+app/scan/results.tsx
+app/scan/wine-list.tsx
+src/services/recommender.ts
+src/stores/scanStore.ts
+
+# --- App: shared capture / upload / transport used by both ---
+src/components/scan/**
+src/components/SearchProgress.tsx
+src/utils/imagePicker.ts
+src/utils/mediaPermissions.ts
+src/utils/connectionGuard.ts
+src/api/invokeResilient.ts
+src/api/streamEdge.ts
+
+# --- Server: edge functions behind them ---
+supabase/functions/scan-label/**
+supabase/functions/scan-start/**
+supabase/functions/ocr/**
+supabase/functions/recommend/**
+supabase/functions/find-wine-list/**
+supabase/functions/extract-document-text/**
+supabase/functions/wine-intelligence/**
+supabase/functions/resolve-wine/**
+supabase/functions/wine-search/**
+supabase/functions/wine-candidates/**
+supabase/functions/wine-searcher-proxy/**
+supabase/functions/producer-range/**
+supabase/functions/_shared/vintageFacts.ts
+supabase/functions/_shared/intelCache.ts
+supabase/functions/_shared/houseRules.ts
+supabase/functions/_shared/tasteProfile.ts
+supabase/functions/_shared/fx.ts
+supabase/functions/_shared/auth.ts
+supabase/functions/_shared/rateLimit.ts
+
+# --- The safeguards themselves ---
+scripts/recognition-check.mts
+scripts/protected-scan-paths.txt
+scripts/protect-scan-guard.py
+.githooks/pre-commit
+.claude/settings.json

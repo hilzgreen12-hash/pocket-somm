@@ -7,6 +7,7 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Ionicons } from '@expo/vector-icons';
 import * as Sharing from 'expo-sharing';
 import { shareResult, sharerNameFrom, vinsterSharedLead } from '../utils/shareCard';
+import { askShareNote, afterNoteRedraw } from '../services/shareNote';
 import * as ImagePicker from 'expo-image-picker';
 import { captureRef } from 'react-native-view-shot';
 import { useQueryClient, useQuery } from '@tanstack/react-query';
@@ -688,9 +689,15 @@ export function RestaurantReviewModal({
     withMembership(community.member, () => confirmShare(input, community.refreshShares));
   }
 
+  // The sharer's optional note on the share card.
+  const [shareUserNote, setShareUserNote] = useState<string | null>(null);
   async function handleShare() {
     Keyboard.dismiss();
     if (sharing) return;
+    const userNote = await askShareNote({ title: 'Review Note', name: restaurantName || 'Restaurant visit', detail: [displayDate, cityValue.trim()].filter(Boolean).join(' · ') || null });
+    if (userNote === undefined) return;
+    setShareUserNote(userNote);
+    await afterNoteRedraw();
     setSharing(true);
     try {
       // The photo goes into the captured image, so resolve it to a local file
@@ -1183,6 +1190,7 @@ export function RestaurantReviewModal({
         <View style={styles.shareCardWrap} pointerEvents="none">
           <RestaurantReviewShareCard
             ref={shareCardRef}
+            userNote={shareUserNote}
             restaurantName={restaurantName || 'Restaurant visit'}
             city={cityValue.trim() || null}
             date={displayDate}

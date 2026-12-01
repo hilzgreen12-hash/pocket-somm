@@ -1,4 +1,5 @@
 import { forwardRef } from 'react';
+import { ShareNoteBlock } from './ShareNoteBlock';
 import { View, Text, StyleSheet } from 'react-native';
 import { share } from '../constants/theme';
 import { currencySymbol } from '../constants/currency';
@@ -15,6 +16,8 @@ import type { WineRecommendation } from '../types/wine';
 // users can post to WhatsApp / Instagram etc.
 
 interface Props {
+  // The sharer's own note, added just before sharing.
+  userNote?: string | null;
   wines: WineRecommendation[];
   date: string | null;
   restaurant: string | null;
@@ -34,7 +37,7 @@ function detailLine(w: WineRecommendation): string {
   return parts.join(' · ');
 }
 
-export const WineListShareCard = forwardRef<View, Props>(({ wines, date, restaurant, city, currency }, ref) => {
+export const WineListShareCard = forwardRef<View, Props>(({ wines, date, restaurant, city, currency, userNote }, ref) => {
   const stampLocation = [restaurant, city].filter(Boolean).join(' · ');
 
   return (
@@ -83,6 +86,8 @@ export const WineListShareCard = forwardRef<View, Props>(({ wines, date, restaur
             </View>
           ))}
         </View>
+        {/* The sharer's note. */}
+        <ShareNoteBlock note={userNote} label="Wine List Note" />
       </View>
     </View>
   );

@@ -112,9 +112,11 @@ export default function ChefArchiveScreen() {
       : initialFilter && initialFilter !== 'all' && initialFilter !== FILTER_ALL ? initialFilter
       : FILTER_ALL,
   );
+  // Recipes (All or Favourites) is the chip being viewed unless a folder is open.
+  const recipesActive = filter === FILTER_ALL || filter === FILTER_FAVOURITES;
   function openFavouritesFilter() {
     showAlert({
-      title: 'Favourites',
+      title: 'Recipes',
       buttons: [
         { text: `All (${allItems.length})`, onPress: () => setFilter(FILTER_ALL) },
         { text: `★ Favourites (${favouritesCount})`, onPress: () => setFilter(FILTER_FAVOURITES) },
@@ -413,35 +415,38 @@ export default function ChefArchiveScreen() {
         style={styles.filterScroll}
         contentContainerStyle={styles.folderCarousel}
       >
-        {/* Vinster's filter, as on the review screens: FAVOURITES with All
-            beneath — every recipe shows by default; pick Favourites to filter. */}
-        <TouchableOpacity style={styles.filterChip} onPress={openFavouritesFilter} activeOpacity={0.7}>
+        {/* Vinster's filter, as on the review screens: RECIPES with All
+            beneath — every recipe shows by default; pick Favourites to filter.
+            Only the chip being viewed is gold (this one by default); the rest
+            are white. */}
+        <TouchableOpacity style={[styles.filterChip, recipesActive && styles.chipViewing]} onPress={openFavouritesFilter} activeOpacity={0.7}>
           <View style={styles.filterChipHeadingRow}>
-            <Text style={styles.filterChipLabel}>Favourites</Text>
-            <Text style={styles.filterChipChevron}>▾</Text>
+            <Text style={[styles.filterChipLabel, recipesActive && styles.chipViewingText]}>Recipes</Text>
+            <Text style={[styles.filterChipChevron, recipesActive && styles.chipViewingText]}>▾</Text>
           </View>
-          <Text style={[styles.filterChipValue, filter === FILTER_FAVOURITES && { color: colors.gold }]} numberOfLines={1}>
-            {filter === FILTER_FAVOURITES ? `★ ${favouritesCount} ${favouritesCount === 1 ? 'Recipe' : 'Recipes'}` : 'All'}
+          <Text style={[styles.filterChipValue, recipesActive && styles.chipViewingText]} numberOfLines={1}>
+            {filter === FILTER_FAVOURITES ? '★ Favourites' : 'All'}
           </Text>
         </TouchableOpacity>
-        {/* The user's own folders, in gold: the folder name as the heading and
-            how many recipes it holds beneath. Long-press to manage. */}
+        {/* The user's own folders, white unless being viewed (then gold): the
+            folder name as the heading and how many recipes it holds beneath.
+            Long-press to manage. */}
         {collections.map((c) => {
           const active = filter === c.id;
           return (
             <TouchableOpacity
               key={c.id}
-              style={[styles.filterChip, styles.userFolderChip, active && styles.userFolderChipActive]}
+              style={[styles.filterChip, active && styles.chipViewing]}
               onPress={() => setFilter(active ? FILTER_ALL : c.id)}
               onLongPress={() => { setManageFolder(c); setRenameDraft(c.name); }}
               delayLongPress={400}
               activeOpacity={0.7}
             >
               <View style={styles.filterChipHeadingRow}>
-                <Text style={[styles.filterChipLabel, styles.userFolderText]} numberOfLines={1} ellipsizeMode="tail">{c.name}</Text>
-                <Text style={[styles.filterChipChevron, styles.userFolderText]}>▾</Text>
+                <Text style={[styles.filterChipLabel, styles.userFolderText, active && styles.chipViewingText]} numberOfLines={1} ellipsizeMode="tail">{c.name}</Text>
+                <Text style={[styles.filterChipChevron, active && styles.chipViewingText]}>▾</Text>
               </View>
-              <Text style={[styles.filterChipValue, styles.userFolderText]} numberOfLines={1}>
+              <Text style={[styles.filterChipValue, active && styles.chipViewingText]} numberOfLines={1}>
                 {`${c.item_count} ${c.item_count === 1 ? 'Recipe' : 'Recipes'}`}
               </Text>
             </TouchableOpacity>
@@ -750,9 +755,10 @@ const styles = StyleSheet.create({
   filterChipChevron: { fontFamily: fonts.bodySemibold, fontSize: 10, color: colors.textMuted, marginLeft: 4 },
   filterChipValue: { fontFamily: fonts.bodySemibold, fontSize: 13, color: colors.text, marginTop: 3, alignSelf: 'stretch' },
   // The user's own folders: gold outline and type; selected = thicker + tint.
-  userFolderChip: { borderColor: colors.gold },
-  userFolderChipActive: { borderColor: colors.gold, borderWidth: 2, backgroundColor: 'rgba(224,184,74,0.12)' },
-  userFolderText: { color: colors.gold, flexShrink: 1 },
+  // The chip being viewed (Recipes by default, or the open folder).
+  chipViewing: { borderColor: colors.gold, borderWidth: 2, backgroundColor: 'rgba(224,184,74,0.12)' },
+  chipViewingText: { color: colors.gold },
+  userFolderText: { flexShrink: 1 },
   folderChip: { height: 56, justifyContent: 'center', borderWidth: 1, borderColor: colors.borderLight, borderRadius: 12, paddingHorizontal: spacing.md, marginRight: spacing.sm, maxWidth: 200 },
   folderChipActive: { borderColor: colors.gold, backgroundColor: 'rgba(212,176,96,0.12)' },
   folderChipText: { fontFamily: fonts.bodySemibold, fontSize: 13, color: colors.text, letterSpacing: 0.3 },

@@ -4,6 +4,7 @@ import { searchLabelImages } from '../api/label';
 import { uploadLabelImageFromUrl } from '../api/labelPhotos';
 import { updateCellarWine } from '../api/cellar';
 import { canEditCellar } from '../api/cellarContext';
+import { catalogueIdentityFor } from '../api/catalogRegion';
 import type { CellarWine, WineIntelligence } from '../types/wine';
 
 // The one bulk "critic score + market value" update, used by Cellar Statistics
@@ -164,7 +165,38 @@ async function findLabelPhoto(w: CellarWine): Promise<Partial<CellarWine>> {
 // `filled`: the wine has a critic score or a value after the lookup.
 type Outcome = { result: 'updated' | 'not-valued' | 'failed'; filled: boolean };
 
-async function updateOne(w: CellarWine, currency: string, findLabels: boolean): Promise<Outcome> {
+// A Cellar Pass fills the whole card, not just score and value — blanks only,
+// as the wine card would on open.
+function fullCardPatch(w: CellarWine, intel: WineIntelligence): Partial<CellarWine> {
+  const out: Partial<CellarWine> = {};
+  if (!w.tasting_notes?.trim() && intel.tastingNotes?.trim()) out.tasting_notes = intel.tastingNotes.trim();
+  if (!w.insider_note?.trim() && intel.insiderNote?.trim()) out.insider_note = intel.insiderNote.trim();
+  if (w.drinking_window_from == null && w.drinking_window_to == null && (intel.drinkingWindowFrom != null || intel.drinkingWindowTo != null)) {
+    out.drinking_window_from = intel.drinkingWindowFrom ?? null;
+    out.drinking_window_to = intel.drinkingWindowTo ?? null;
+    out.drinking_window_status = intel.drinkingWindowStatus ?? 'unknown';
+  }
+  // An imported merchant line with no producer: name it once Wine Intel has
+  // positively identified it (blanks only).
+  if (!w.producer?.trim() && intel.identified && intel.canonicalProducer?.trim()) {
+    out.producer = intel.canonicalProducer.trim();
+    out.wine_name = intel.canonicalWineName?.trim() || intel.canonicalProducer.trim();
+  }
+  return out;
+}
+
+async function updateOne(w0: CellarWine, currency: string, findLabels: boolean, full = false): Promise<Outcome> {
+  let w = w0;
+  // Cellar Pass: an imported line with no producer ("Bordeaux Palmer") is first
+  // named from Vinster's verified catalogue, so the lookup asks for the right wine.
+  if (full && isImported(w) && !w.producer?.trim() && w.wine_name?.trim()) {
+    const found = await catalogueIdentityFor(w.wine_name);
+    if (found) {
+      const named = { producer: found.producer, wine_name: found.wine_name, ...(!w.region?.trim() ? { region: found.region } : {}) };
+      await updateCellarWine(w.id, named);
+      w = { ...w, ...named };
+    }
+  }
   const hadIntel = w.critic_score != null || w.estimated_value != null;
   const asked = {
     producer: w.producer ?? '',
@@ -189,7 +221,11 @@ async function updateOne(w: CellarWine, currency: string, findLabels: boolean): 
     if (w.estimated_value == null) await updateCellarWine(w.id, { estimated_value_at: new Date().toISOString() });
     return { result: 'not-valued', filled: hadIntel };
   }
-  const patch = { ...intelPatch(w, intel, currency), ...(findLabels ? await findLabelPhoto(w) : {}) };
+  const patch = {
+    ...intelPatch(w, intel, currency),
+    ...(full ? fullCardPatch(w, intel) : {}),
+    ...(findLabels ? await findLabelPhoto(w) : {}),
+  };
   await updateCellarWine(w.id, patch);
   const score = patch.critic_score ?? w.critic_score;
   const filled = score != null || (patch.estimated_value ?? w.estimated_value) != null;
@@ -212,12 +248,15 @@ export async function updateCellarIntelBatch(
     currency: string;
     // Also find a label photo for photo-less wines (Your Full Cellar List's run).
     findLabels?: boolean;
+    // An approved Cellar Pass: imported wines are included (the Pass's daily
+    // allowance replaces the import rule) and the whole card is filled.
+    cellarPass?: boolean;
     onProgress?: (done: number, total: number) => void;
     signal?: AbortSignal;
   },
 ): Promise<CellarWine[]> {
   if (!canEditCellar()) return [];
-  const todo = wines.filter((w) => !isImported(w));
+  const todo = opts.cellarPass ? wines.filter((w) => !w.archived_at) : wines.filter((w) => !isImported(w));
   const notValued: string[] = [];
   const unfilled: CellarWine[] = [];
   let done = 0;
@@ -227,7 +266,7 @@ export async function updateCellarIntelBatch(
     while (cursor < todo.length && !opts.signal?.aborted) {
       const w = todo[cursor++];
       try {
-        const { result, filled } = await updateOne(w, opts.currency, !!opts.findLabels);
+        const { result, filled } = await updateOne(w, opts.currency, !!opts.findLabels, !!opts.cellarPass);
         if (result === 'not-valued') notValued.push(w.id);
         if (!filled) unfilled.push(w);
       } catch {

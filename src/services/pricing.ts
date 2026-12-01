@@ -264,6 +264,11 @@ interface WineValuation {
   priceScope?: 'vintage' | 'all-vintage' | null;
   // Wine-Searcher couldn't be asked, so the value is a stand-in Vinster estimate.
   wsUnavailable?: boolean;
+  // Passed through from Wine Intel for the cellar card, which fills a blank
+  // producer / wine name on an imported wine. Read-only: nothing here uses them.
+  identified?: boolean;
+  canonicalProducer?: string | null;
+  canonicalWineName?: string | null;
 }
 
 export async function valueWine(
@@ -326,6 +331,9 @@ export async function valueWine(
     // Only meaningful when the headline value is the real WS price.
     priceScope: useWs ? (pricing.priceScope ?? 'vintage') : null,
     wsUnavailable: !wsMatched && isDown(pricing),
+    identified: intel.identified === true,
+    canonicalProducer: intel.canonicalProducer ?? null,
+    canonicalWineName: intel.canonicalWineName ?? null,
   };
 }
 
