@@ -6,7 +6,28 @@ import { useCellarContext } from './useCellarContext';
 import { showAlert } from '../components/AppAlert';
 import { BULK_BATCH_SIZE, isBulkEligible, loadTriedWines, updateCellarIntelBatch } from '../services/bulkIntel';
 import { wineHeaderLine } from '../utils/wineHeader';
+import { supabase } from '../api/supabase';
 import type { CellarWine } from '../types/wine';
+
+// How many more wines a bulk update may start now: none once 300 of the
+// app-wide 500 daily Wine-Searcher calls are used (migration 161), so scans and
+// wine cards come first. If the check itself can't be made, a full bunch runs.
+async function bulkAllowance(): Promise<number> {
+  try {
+    const { data, error } = await supabase.rpc('bulk_value_allowance');
+    if (error) return BULK_BATCH_SIZE;
+    return Math.max(0, Number(data) || 0);
+  } catch {
+    return BULK_BATCH_SIZE;
+  }
+}
+
+function showAllowanceUsed() {
+  showAlert({
+    title: 'Vinster has done all it can for today',
+    body: 'Vinster shares a daily allowance of value lookups across everyone, and keeps enough back for scans and wine cards. Press again tomorrow to carry on — every wine already updated is saved.',
+  });
+}
 
 const NO_TRIED = new Map<string, number>();
 
@@ -80,9 +101,11 @@ export function useBulkIntel(onFinished: () => void, opts?: { findLabels?: boole
 
   // Confirm, then update the next bunch of `targets`. `action` names the
   // button pressed, for "press it again for the next bunch".
-  function start(targets: CellarWine[], what: 'values' | 'intel', action: string) {
+  async function start(targets: CellarWine[], what: 'values' | 'intel', action: string) {
     if (!canRun || inFlightRef.current || targets.length === 0) return;
-    const batch = targets.slice(0, BULK_BATCH_SIZE);
+    const allowance = await bulkAllowance();
+    if (allowance <= 0) { showAllowanceUsed(); return; }
+    const batch = targets.slice(0, Math.min(BULK_BATCH_SIZE, allowance));
     const n = batch.length;
     showAlert({
       title: `Update ${what} for ${n} ${n === 1 ? 'wine' : 'wines'}?`,
@@ -99,9 +122,11 @@ export function useBulkIntel(onFinished: () => void, opts?: { findLabels?: boole
   // Update these wines now, no confirmation: the screen has already shown the
   // person exactly which wines (the Cellar List's "View and update" list).
   // At most one bunch of BULK_BATCH_SIZE per run.
-  function runNow(targets: CellarWine[]) {
+  async function runNow(targets: CellarWine[]) {
     if (!canRun || inFlightRef.current || targets.length === 0) return;
-    void run(targets.slice(0, BULK_BATCH_SIZE));
+    const allowance = await bulkAllowance();
+    if (allowance <= 0) { showAllowanceUsed(); return; }
+    void run(targets.slice(0, Math.min(BULK_BATCH_SIZE, allowance)));
   }
 
   // "Save Progress and Exit Update": no further wines start; each wine already

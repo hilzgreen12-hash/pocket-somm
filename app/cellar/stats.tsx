@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { View, Text, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, RefreshControl, type StyleProp, type ViewStyle } from 'react-native';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useCellar, invalidateCellarViews } from '../../src/hooks/useCellar';
 import { useAuth } from '../../src/hooks/useAuth';
@@ -21,6 +21,8 @@ import { WineValueEditorModal } from '../../src/components/WineValueEditorModal'
 import { BulkIntelProgress } from '../../src/components/BulkIntelProgress';
 import { holdingValue } from '../../src/utils/bottleValue';
 import type { CellarWine } from '../../src/types/wine';
+import { CellarPassRequestModal } from '../../src/components/cellarList/CellarPassModals';
+import { fetchMyCellarPass, CELLAR_PASS_MIN_WINES } from '../../src/api/cellarPass';
 
 // Cellar Statistics: bottle and region summary, purchase vs current value (with
 // the bulk valuation and the sheets for filling in missing values), the
@@ -65,12 +67,13 @@ type StyleBucket = typeof STYLE_BUCKETS[number];
 // ---- The value-editor sheets ----
 
 // Which wines a sheet lists.
-type EditorWines = 'noPurchase' | 'estimatedPurchase' | 'unvaluable';
+type EditorWines = 'noPurchase' | 'estimatedPurchase' | 'unvaluable' | 'notYetValued';
 type EditorMode =
   | 'addPurchasePrices'          // wines with no purchase price
   | 'purchaseFromCurrentValues'  // the same wines, pre-filled from their current value
   | 'reviewEstimatedPurchases'   // purchase prices Vinster estimated
   | 'addCurrentValues'           // wines Vinster couldn't value
+  | 'addValuesNotYetValued'      // wines Vinster hasn't valued yet
   | 'addPurchaseForUnvalued';    // the same wines, entering what was paid instead
 type EditorSpec = {
   field: 'purchase_price' | 'estimated_value';
@@ -101,6 +104,10 @@ const EDITORS: Record<EditorMode, EditorSpec> = {
     field: 'estimated_value', wines: 'unvaluable', title: 'Add Current Values',
     subtitle: "Enter your estimate per bottle, at its size — this adds to your Total Current Value.",
     alt: { label: 'Input Purchase Values', mode: 'addPurchaseForUnvalued' },
+  },
+  addValuesNotYetValued: {
+    field: 'estimated_value', wines: 'notYetValued', title: 'Add Current Values',
+    subtitle: "Enter your estimate per bottle, at its size — this adds to your Total Current Value.",
   },
   addPurchaseForUnvalued: {
     field: 'purchase_price', wines: 'unvaluable', title: 'Input Purchase Values',
@@ -178,6 +185,7 @@ function cellarStats(wines: CellarWine[]) {
       unvaluable: unvalued.filter((w) => !!w.estimated_value_at),
       noPurchase: wines.filter((w) => w.purchase_price == null),
       estimatedPurchase: wines.filter((w) => w.purchase_price != null && w.purchase_price_estimated),
+      notYetValued,
     } satisfies Record<EditorWines, CellarWine[]>,
     // Regional shares are of bottles with a KNOWN region, so region-less wines
     // don't dilute every share.
@@ -298,6 +306,19 @@ export default function CellarStatsScreen() {
     };
   }, [wines, stats, eligible, ownCellar, defaultCurrency]);
 
+  // "Request a Cellar Pass" beside the not-yet-valued note: the user's own
+  // cellar, big enough for a Pass (as on Your Full Cellar List), and no Pass
+  // already requested or running.
+  const passQuery = useQuery({
+    queryKey: ['cellar-pass', userId],
+    queryFn: () => fetchMyCellarPass(userId!),
+    enabled: !!userId && ownCellar,
+  });
+  const passOpen = passQuery.data?.status === 'requested' || passQuery.data?.status === 'approved';
+  const importedWines = useMemo(() => wines.filter((w) => w.added_via === 'import' && !w.archived_at), [wines]);
+  const canRequestPass = canEdit && ownCellar && passQuery.isSuccess && !passOpen && importedWines.length > CELLAR_PASS_MIN_WINES;
+  const [passFormOpen, setPassFormOpen] = useState(false);
+
   const windowRows = useMemo(() => {
     const rows: WindowRow[] = [];
     for (const b of WINDOW_BUCKETS) {
@@ -386,7 +407,7 @@ export default function CellarStatsScreen() {
         <Text style={styles.sectionTitle}>Cellar Value</Text>
 
         <View style={styles.valueRow}>
-          <Text style={styles.valueLabel}>Total Purchase Value</Text>
+          <Text style={[styles.valueLabel, styles.valueLabelUnderlined]}>Total Purchase Value</Text>
           <Text style={[styles.valueAmount, !stats.purchaseTotal && styles.valueAmountMuted]}>{stats.purchaseTotal || '—'}</Text>
         </View>
         {editorWines.noPurchase.length > 0 ? (
@@ -406,13 +427,29 @@ export default function CellarStatsScreen() {
         ) : null}
 
         <View style={styles.valueRow}>
-          <Text style={styles.valueLabel}>Total Current Value</Text>
+          <Text style={[styles.valueLabel, styles.valueLabelUnderlined]}>Total Current Value</Text>
           <Text style={[styles.valueAmount, !stats.valueTotal && styles.valueAmountMuted]}>{stats.valueTotal || '—'}</Text>
         </View>
         {totalWines > 0 ? (
           <View style={styles.estimateMetaStack}>
             {notYetValued.length > 0 ? (
-              <MetaLine text={`${winesLabel(notYetValued.length)} not yet valued${stats.importedNotYetValued > 0 ? ' (imported wines are valued when you open them)' : ''}`} />
+              <View style={styles.metaRow}>
+                <Text style={styles.metaText}>
+                  {`${notYetValued.length} ${notYetValued.length === 1 ? 'Wine is' : 'Wines are'} not yet valued`}
+                  {stats.importedNotYetValued > 0 ? ' - Imported Cellar wines are valued when you open them' : ''}
+                  {stats.importedNotYetValued > 0 && canRequestPass ? (
+                    <> or <Text style={styles.metaLink} onPress={() => setPassFormOpen(true)}>Request a Cellar Pass</Text> to update large imports</>
+                  ) : null}
+                </Text>
+              </View>
+            ) : null}
+            {canEdit ? (
+              <MetaLine
+                links={[
+                  ...(notYetValued.length > 0 ? [{ label: 'View Wines to Update', onPress: openEditor('addValuesNotYetValued') }] : []),
+                  { label: 'Add Prices from a Document', onPress: () => router.push('/cellar/import-cellar?source=values' as any) },
+                ]}
+              />
             ) : null}
             {/* Wines Vinster tried but couldn't value. */}
             {editorWines.unvaluable.length > 0 ? (
@@ -573,6 +610,12 @@ export default function CellarStatsScreen() {
         body={bulkWhat === 'intel' ? 'Vinster is fetching drinking windows, critic scores and market values for your wines.' : undefined}
         onStop={bulk.stop}
       />
+      <CellarPassRequestModal
+        visible={passFormOpen}
+        defaults={{ cellarName: null, wines: importedWines.length, bottles: importedWines.reduce((n, w) => n + (w.quantity ?? 0), 0) }}
+        onClose={() => setPassFormOpen(false)}
+        onSent={() => void qc.invalidateQueries({ queryKey: ['cellar-pass', userId] })}
+      />
     </View>
   );
 }
@@ -601,6 +644,7 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 13, fontFamily: fonts.headingSemibold, color: colors.gold, textTransform: 'uppercase', letterSpacing: 1, marginBottom: spacing.md },
   valueRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4 },
   valueLabel: { fontSize: 15, fontFamily: fonts.bodyRegular, color: colors.text, flexShrink: 1 },
+  valueLabelUnderlined: { textDecorationLine: 'underline' },
   valueAmount: { fontSize: 17, fontFamily: fonts.bodyBold, color: colors.text, marginLeft: spacing.md },
   valueAmountMuted: { color: colors.textMuted, fontFamily: fonts.bodyItalic },
   estimateMetaStack: { marginTop: spacing.sm, gap: 4 },

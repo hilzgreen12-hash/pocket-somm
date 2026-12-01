@@ -38,6 +38,7 @@ import { PackagingPrompt } from '../../src/components/PackagingPrompt';
 import { BulkIntelProgress } from '../../src/components/BulkIntelProgress';
 import { CellarPassRequestModal, CellarPassTermsModal } from '../../src/components/cellarList/CellarPassModals';
 import { useCellarPass } from '../../src/hooks/useCellarPass';
+import { explainImportIntel } from '../../src/components/cellarList/explainImportIntel';
 import { CELLAR_PASS_MIN_WINES } from '../../src/api/cellarPass';
 import { RenameModal } from '../../src/components/RenameModal';
 import { LibraryFilterModal } from '../../src/components/LibraryFilterModal';
@@ -65,13 +66,6 @@ const NO_BINS: WineRack[] = [];
 const NO_CELLS = new Map<string, string>();
 
 // Why imported wines aren't in "Update all".
-function explainImportIntel() {
-  showAlert({
-    title: 'Why imported wines are filled one at a time',
-    body: "Every wine Vinster values needs a paid lookup with Wine-Searcher. To keep Vinster free, each account has a daily allowance of lookups, and a large import could use several days' worth in one go. So each imported wine gets its intel when you open its wine card.",
-  });
-}
-
 // The two self-heal scans below read the whole cellar, so each runs once per
 // app session per cellar rather than on every visit.
 const healedThisSession = new Set<string>();

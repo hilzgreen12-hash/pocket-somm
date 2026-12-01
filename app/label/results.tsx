@@ -1849,7 +1849,9 @@ export default function LabelResultsScreen() {
     //    held externally or not filed anywhere open the Full Cellar List
     //    filtered to this wine.
     // One set of lines per format (each format is its own cellar line):
-    // "6x75cl in your external cellar, HILGRE", "1x600cl in your Under the Stairs".
+    // "6x75cl in HILGRE (external)", "1x600cl in your Under the Stairs" (same
+    // wording as the cellar card).
+    const your = (name: string) => (/^(your|my|the)\b/i.test(name) ? name : `your ${name}`);
     const rowsBySize = [...cellarMatches].filter((w) => (w.quantity ?? 0) > 0).sort((x, y) => sizeOf(x) - sizeOf(y));
     for (const row of rowsBySize) {
       const wineId = row.id;
@@ -1867,7 +1869,7 @@ export default function LabelResultsScreen() {
         if (n <= 0) continue;
         if (p.kind === 'rack' && p.rack_id) {
           const rack = racks.find((r) => r.id === p.rack_id);
-          addTo(`rack-${p.rack_id}`, `in your ${rack?.name ?? 'rack'}`, n, () => router.push(`/cellar/rack/${p.rack_id}?highlight=${wineId}` as any));
+          addTo(`rack-${p.rack_id}`, `in ${your(rack?.name ?? 'rack')}`, n, () => router.push(`/cellar/rack/${p.rack_id}?highlight=${wineId}` as any));
         } else if (p.kind === 'bin' && p.bin_cell_id) {
           const cellId = p.bin_cell_id;
           addTo(`bin-${cellId}`, 'in your wine bin', n, () => {
@@ -1879,9 +1881,9 @@ export default function LabelResultsScreen() {
           const loc = allStorageLocations.find((l) => l.id === p.storage_location_id);
           if (loc?.is_external) {
             // External storage: the Full Cellar List, filtered to this wine.
-            addTo(`loc-${p.storage_location_id}`, `in your external cellar, ${loc.name}`, n, () => router.push(`/cellar/list?wine=${wineId}` as any));
+            addTo(`loc-${p.storage_location_id}`, `in ${loc.name} (external)`, n, () => router.push(`/cellar/list?wine=${wineId}` as any));
           } else {
-            addTo(`loc-${p.storage_location_id}`, `in your ${loc?.name ?? 'alt cellar'}`, n, () => router.push(`/cellar/storage-location/${p.storage_location_id}?highlight=${wineId}` as any));
+            addTo(`loc-${p.storage_location_id}`, `in ${your(loc?.name ?? 'alt cellar')}`, n, () => router.push(`/cellar/storage-location/${p.storage_location_id}?highlight=${wineId}` as any));
           }
         }
       }

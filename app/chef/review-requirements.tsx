@@ -36,14 +36,15 @@ type DropdownField = 'dietary' | 'allergy' | 'course' | 'difficulty' | 'time' | 
 
 export default function ReviewRequirementsScreen() {
   useKeepAwake();
-  const { from, wineId, backTo } = useLocalSearchParams<{ from?: string; wineId?: string; backTo?: string }>();
-  // Two entry modes:
+  const { from, wineId, backTo, wine: wineParam } = useLocalSearchParams<{ from?: string; wineId?: string; backTo?: string; wine?: string }>();
+  // The wine always comes first:
   //  - from === 'cellar': the bottle is already known (came from a cellar
-  //    wine card). We generate pairings immediately ("Get Pairings").
-  //  - otherwise (Chef tab "Find Me a Recipe"): no bottle yet. We capture the
-  //    requirements here, then scan/upload the label; pairings are generated
-  //    after the wine is confirmed.
+  //    wine card), so this screen asks about the recipe straight away.
+  //  - otherwise (Pair tab "I've got a wine, find me a recipe"): this screen
+  //    first asks for the wine — scan, upload, cellar or search. Once it's
+  //    confirmed it opens again with wine=chosen and asks about the recipe.
   const isFromCellar = from === 'cellar';
+  const wineKnown = isFromCellar || wineParam === 'chosen';
   // When the user arrived from the cellar wine card, thread the source
   // through to /chef/results so its Back button can route home properly.
   const resultsQuery = (() => {
@@ -95,8 +96,6 @@ export default function ReviewRequirementsScreen() {
   const [cellarPickerOpen, setCellarPickerOpen] = useState(false);
   // Free-text filter for the "Select a Wine From Your Cellar" list.
   const [cellarSearch, setCellarSearch] = useState('');
-  // "Choose Your Wine" chooser — Scan / Upload / Cellar / Search.
-  const [wineChooserOpen, setWineChooserOpen] = useState(false);
   // Catalog Search (replaces free-text Manual Input).
   const [wineSearchOpen, setWineSearchOpen] = useState(false);
   // Ask Vinster — the "A dish for my wine" conversation instead of the form.
@@ -182,15 +181,13 @@ export default function ReviewRequirementsScreen() {
     }
   }
 
-  // Mode B (from the Chef tab) — stash the requirements, then capture the wine
-  // label. Pairings are generated once the wine is confirmed (chef/confirm).
+  // Choosing the wine (Pair tab flow) — scan, upload or search lead to
+  // Confirm Wine Details, which brings the person back here with wine=chosen.
   function handleScan() {
-    setFilters(buildFilters() as unknown as Record<string, unknown>);
     router.push('/chef/camera');
   }
 
   async function handleUpload() {
-    setFilters(buildFilters() as unknown as Record<string, unknown>);
     if (!(await ensureMediaPermission('library'))) return;
     const result = await launchImageLibrary({ mediaTypes: ['images'], quality: 1 });
     if (result.canceled || !result.assets[0]) return;
@@ -218,36 +215,21 @@ export default function ReviewRequirementsScreen() {
   // still tweak fields, and WineSearchInput's own "Use '<typed>'" fallback
   // covers a wine genuinely not in the catalog.
   function handleSearchSelect(r: { producer: string; wineName: string | null; region: string | null; style: string | null; vintage: string | null }) {
-    setFilters(buildFilters() as unknown as Record<string, unknown>);
     setWineDetails({ producer: r.producer ?? '', region: r.region ?? '', wineName: r.wineName ?? null, vintage: r.vintage ?? '', style: r.style ?? null } as any);
     router.push('/chef/confirm');
   }
 
-  // Mode B alternative — pick a wine already in the cellar, skip scanning,
-  // and generate pairings straight away (reuses the Mode A generate path).
-  async function handleSelectCellarWine(cw: CellarWine) {
+  // A wine already in the cellar is known, so it skips Confirm Wine Details.
+  function handleSelectCellarWine(cw: CellarWine) {
     closeCellarPicker();
-    setLoading(true);
-    try {
-      const filters = buildFilters();
-      const wineDetails = {
-        producer: cw.producer ?? '',
-        region: cw.region ?? '',
-        wineName: cw.wine_name || null,
-        vintage: cw.vintage != null ? String(cw.vintage) : 'NV',
-        style: null,
-      };
-      const pairings = await generatePairings(wineDetails as any, filters);
-      setWineDetailsConfirmed(wineDetails);
-      setPairings(pairings);
-      setFilters(filters as unknown as Record<string, unknown>);
-      router.replace('/chef/results');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to generate pairings');
-      showAlert({ title: 'Error', body: 'Could not generate pairings. Please try again.' });
-    } finally {
-      setLoading(false);
-    }
+    setWineDetailsConfirmed({
+      producer: cw.producer ?? '',
+      region: cw.region ?? '',
+      wineName: cw.wine_name || null,
+      vintage: cw.vintage != null ? String(cw.vintage) : 'NV',
+      style: null,
+    } as any);
+    router.push('/chef/review-requirements?wine=chosen');
   }
 
   if (loading) {
@@ -315,6 +297,125 @@ export default function ReviewRequirementsScreen() {
 
   const activeDropdown = dropdownConfig(openDropdown);
 
+  // Upload-in-progress overlay and the cellar picker, shared by both steps.
+  const uploadModal = (
+    <>
+      {/* Upload-in-progress overlay — shows the picked screenshot
+          with a spinner while it's being read. */}
+      <Modal visible={!!uploadingImage} transparent animationType="fade">
+        <View style={styles.uploadOverlay}>
+          {uploadingImage ? (
+            <Image source={{ uri: uploadingImage }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+          ) : null}
+          <View style={styles.uploadScrim} />
+          <View style={styles.uploadStatus}>
+            <ActivityIndicator size="large" color={colors.gold} />
+            <Text style={styles.uploadStatusText}>Reading the label…</Text>
+          </View>
+        </View>
+      </Modal>
+    </>
+  );
+  const cellarPickerModal = (
+    <>
+      {/* Select a wine from the cellar — a known bottle, so no confirm step. */}
+      <Modal visible={cellarPickerOpen} transparent animationType="fade" onRequestClose={closeCellarPicker}>
+        <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={closeCellarPicker}>
+          <TouchableOpacity activeOpacity={1} style={styles.modalSheet} onPress={() => {}}>
+            <Text style={styles.cellarPickerTitle}>Select a Wine From Your Cellar</Text>
+            <View style={styles.cellarPickerDivider} />
+            {wines.length === 0 ? (
+              <Text style={styles.pickerEmpty}>Your cellar is empty — add wines to your cellar first, or scan/upload a label above.</Text>
+            ) : (
+              <>
+                <TextInput
+                  style={styles.cellarSearch}
+                  placeholder="Search your cellar…"
+                  placeholderTextColor={colors.textMuted}
+                  value={cellarSearch}
+                  onChangeText={setCellarSearch}
+                  autoCorrect={false}
+                  returnKeyType="search"
+                  clearButtonMode="while-editing"
+                />
+                {cellarResults.length === 0 ? (
+                  <Text style={styles.pickerEmpty}>No wines match “{cellarSearch.trim()}”.</Text>
+                ) : (
+                  <ScrollView style={{ maxHeight: 360 }} keyboardShouldPersistTaps="handled">
+                    {cellarResults.map((cw) => (
+                      <TouchableOpacity key={cw.id} style={styles.pickerRow} onPress={() => handleSelectCellarWine(cw)} activeOpacity={0.7}>
+                        <Text style={styles.pickerWine} numberOfLines={2}>{[cw.producer, cw.wine_name, cw.vintage].filter(Boolean).join(' · ')}</Text>
+                        {cw.region ? <Text style={styles.pickerRegion} numberOfLines={1}>{cw.region}</Text> : null}
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                )}
+              </>
+            )}
+            <TouchableOpacity style={styles.modalCancel} onPress={closeCellarPicker}>
+              <Text style={styles.modalCancelText}>Cancel</Text>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
+    </>
+  );
+
+  // The wine's modals, shared by both steps.
+  const wineModals = (
+    <>
+      {/* Catalog Search — replaces free-text Manual Input. */}
+      <WineSearchModal visible={wineSearchOpen} onClose={() => setWineSearchOpen(false)} onSelect={handleSearchSelect} />
+      {cellarPickerModal}
+      {uploadModal}
+    </>
+  );
+
+  // Step 1 (Pair tab flow): which wine?
+  if (!wineKnown) {
+    return (
+      <KeyboardAwareScrollView style={styles.container} contentContainerStyle={styles.content} bottomOffset={24}>
+        <View style={styles.headerBar}>
+          <TouchableOpacity onPress={() => router.back()} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={{ width: 44 }}>
+            <Text accessibilityLabel="Back" style={[styles.backTopText, { color: colors.gold, fontSize: 22 }]}>←</Text>
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>Choose Your Wine</Text>
+          <View style={{ width: 44 }} />
+        </View>
+
+        <TouchableOpacity style={styles.askBtn} onPress={() => setAskOpen(true)} activeOpacity={0.8} accessibilityRole="button">
+          <Text style={styles.askBtnText}>Voice Command</Text>
+        </TouchableOpacity>
+        <PairVoiceModal visible={askOpen} onClose={() => setAskOpen(false)} startWith="dishForWine" presetWine={null} />
+
+        <View style={styles.divider} />
+
+        <TouchableOpacity style={styles.chooserOption} onPress={handleScan} activeOpacity={0.8}>
+          <Text style={styles.chooserOptionText}>Scan a Wine Label</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.chooserOption} onPress={() => void handleUpload()} activeOpacity={0.8}>
+          <Text style={styles.chooserOptionText}>Upload Wine Label</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.chooserOption} onPress={() => setCellarPickerOpen(true)} activeOpacity={0.8}>
+          <Text style={styles.chooserOptionText}>Select From Your Cellar</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.chooserOption} onPress={() => setWineSearchOpen(true)} activeOpacity={0.8}>
+          <Text style={styles.chooserOptionText}>Search a Wine</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity style={styles.lastResultBtn} onPress={handleViewLastResult}>
+          <Text style={styles.lastResultBtnText}>View Last Result</Text>
+        </TouchableOpacity>
+
+        {wineModals}
+      </KeyboardAwareScrollView>
+    );
+  }
+
+  const chosenWineLine = wineDetailsConfirmed
+    ? [wineDetailsConfirmed.producer, wineDetailsConfirmed.wineName, wineDetailsConfirmed.vintage].filter(Boolean).join(' ')
+    : '';
+
   return (
     <KeyboardAwareScrollView style={styles.container} contentContainerStyle={styles.content} bottomOffset={24}>
       {/* Standard header bar (matches Find a Wine Pairing): Back / 20pt
@@ -330,9 +431,11 @@ export default function ReviewRequirementsScreen() {
       <TouchableOpacity style={styles.askBtn} onPress={() => setAskOpen(true)} activeOpacity={0.8} accessibilityRole="button">
         <Text style={styles.askBtnText}>Voice Command</Text>
       </TouchableOpacity>
-      <PairVoiceModal visible={askOpen} onClose={() => setAskOpen(false)} startWith="dishForWine" presetWine={isFromCellar ? wineDetailsConfirmed : null} />
+      <PairVoiceModal visible={askOpen} onClose={() => setAskOpen(false)} startWith="dishForWine" presetWine={wineDetailsConfirmed} />
 
       <View style={styles.divider} />
+
+      {chosenWineLine ? <Text style={styles.chosenWine}>{chosenWineLine}</Text> : null}
 
       <Text style={styles.label}>Dietary Concerns <Text style={styles.labelHint}>(additional to your settings)</Text></Text>
       <TouchableOpacity style={styles.select} activeOpacity={0.7} onPress={() => setOpenDropdown('dietary')}>
@@ -402,15 +505,9 @@ export default function ReviewRequirementsScreen() {
         <Text style={styles.selectArrow}>▾</Text>
       </TouchableOpacity>
 
-      {isFromCellar ? (
-        <TouchableOpacity style={[styles.continueButton, loading && styles.buttonDisabled]} onPress={handleContinue} disabled={loading}>
-          <Text style={styles.continueButtonText}>{loading ? 'Crafting pairings…' : 'Get Pairings'}</Text>
-        </TouchableOpacity>
-      ) : (
-        <TouchableOpacity style={styles.chooseWineButton} onPress={() => setWineChooserOpen(true)}>
-          <Text style={styles.chooseWineButtonText}>Choose Your Wine</Text>
-        </TouchableOpacity>
-      )}
+      <TouchableOpacity style={[styles.continueButton, loading && styles.buttonDisabled]} onPress={handleContinue} disabled={loading}>
+        <Text style={styles.continueButtonText}>{loading ? 'Crafting pairings…' : 'Get Pairings'}</Text>
+      </TouchableOpacity>
 
       <TouchableOpacity style={styles.lastResultBtn} onPress={handleViewLastResult}>
         <Text style={styles.lastResultBtnText}>View Last Result</Text>
@@ -453,89 +550,7 @@ export default function ReviewRequirementsScreen() {
         </TouchableOpacity>
       </Modal>
 
-      {/* Upload-in-progress overlay (Mode B) — shows the picked screenshot
-          with a spinner while it's being read. */}
-      <Modal visible={!!uploadingImage} transparent animationType="fade">
-        <View style={styles.uploadOverlay}>
-          {uploadingImage ? (
-            <Image source={{ uri: uploadingImage }} style={StyleSheet.absoluteFill} resizeMode="cover" />
-          ) : null}
-          <View style={styles.uploadScrim} />
-          <View style={styles.uploadStatus}>
-            <ActivityIndicator size="large" color={colors.gold} />
-            <Text style={styles.uploadStatusText}>Reading the label…</Text>
-          </View>
-        </View>
-      </Modal>
-
-      {/* "Choose Your Wine" — the four ways to hand Vinster the bottle. */}
-      <Modal visible={wineChooserOpen} transparent animationType="fade" onRequestClose={() => setWineChooserOpen(false)}>
-        <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setWineChooserOpen(false)}>
-          <TouchableOpacity activeOpacity={1} style={styles.modalSheet} onPress={() => {}}>
-            <Text style={styles.modalTitle}>Choose Your Wine</Text>
-            <TouchableOpacity style={styles.chooserOption} onPress={() => { setWineChooserOpen(false); handleScan(); }} activeOpacity={0.8}>
-              <Text style={styles.chooserOptionText}>Scan a Wine Label</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.chooserOption} onPress={() => { setWineChooserOpen(false); handleUpload(); }} activeOpacity={0.8}>
-              <Text style={styles.chooserOptionText}>Upload Wine Label</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.chooserOption} onPress={() => { setWineChooserOpen(false); setCellarPickerOpen(true); }} activeOpacity={0.8}>
-              <Text style={styles.chooserOptionText}>Select From Your Cellar</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.chooserOption} onPress={() => { setWineChooserOpen(false); setWineSearchOpen(true); }} activeOpacity={0.8}>
-              <Text style={styles.chooserOptionText}>Search a Wine</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.modalCancel} onPress={() => setWineChooserOpen(false)}>
-              <Text style={styles.modalCancelText}>Cancel</Text>
-            </TouchableOpacity>
-          </TouchableOpacity>
-        </TouchableOpacity>
-      </Modal>
-
-      {/* Catalog Search — replaces free-text Manual Input. */}
-      <WineSearchModal visible={wineSearchOpen} onClose={() => setWineSearchOpen(false)} onSelect={handleSearchSelect} />
-
-      {/* Select a wine from the cellar — picks a known bottle and generates
-          pairings straight away, no scanning. */}
-      <Modal visible={cellarPickerOpen} transparent animationType="fade" onRequestClose={closeCellarPicker}>
-        <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={closeCellarPicker}>
-          <TouchableOpacity activeOpacity={1} style={styles.modalSheet} onPress={() => {}}>
-            <Text style={styles.cellarPickerTitle}>Select a Wine From Your Cellar</Text>
-            <View style={styles.cellarPickerDivider} />
-            {wines.length === 0 ? (
-              <Text style={styles.pickerEmpty}>Your cellar is empty — add wines to your cellar first, or scan/upload a label above.</Text>
-            ) : (
-              <>
-                <TextInput
-                  style={styles.cellarSearch}
-                  placeholder="Search your cellar…"
-                  placeholderTextColor={colors.textMuted}
-                  value={cellarSearch}
-                  onChangeText={setCellarSearch}
-                  autoCorrect={false}
-                  returnKeyType="search"
-                  clearButtonMode="while-editing"
-                />
-                {cellarResults.length === 0 ? (
-                  <Text style={styles.pickerEmpty}>No wines match “{cellarSearch.trim()}”.</Text>
-                ) : (
-                  <ScrollView style={{ maxHeight: 360 }} keyboardShouldPersistTaps="handled">
-                    {cellarResults.map((cw) => (
-                      <TouchableOpacity key={cw.id} style={styles.pickerRow} onPress={() => handleSelectCellarWine(cw)} activeOpacity={0.7}>
-                        <Text style={styles.pickerWine} numberOfLines={2}>{[cw.producer, cw.wine_name, cw.vintage].filter(Boolean).join(' · ')}</Text>
-                        {cw.region ? <Text style={styles.pickerRegion} numberOfLines={1}>{cw.region}</Text> : null}
-                      </TouchableOpacity>
-                    ))}
-                  </ScrollView>
-                )}
-              </>
-            )}
-            <TouchableOpacity style={styles.modalCancel} onPress={closeCellarPicker}>
-              <Text style={styles.modalCancelText}>Cancel</Text>
-            </TouchableOpacity>
-          </TouchableOpacity>
-        </TouchableOpacity>
-      </Modal>
+      {wineModals}
     </KeyboardAwareScrollView>
   );
 }
@@ -563,9 +578,8 @@ const styles = StyleSheet.create({
   continueButton: { borderWidth: 1, borderColor: colors.gold, borderRadius: 12, padding: spacing.sm, alignItems: 'center', width: '100%', marginTop: spacing.xs },
   buttonDisabled: { opacity: 0.6 },
   continueButtonText: { color: colors.gold, fontFamily: fonts.headingSemibold, fontSize: 15 },
-  // "Choose Your Wine" — the single white primary button (Mode B).
-  chooseWineButton: { borderWidth: 1, borderColor: '#FFFFFF', borderRadius: 12, padding: spacing.sm, alignItems: 'center', width: '100%', marginTop: spacing.sm },
-  chooseWineButtonText: { color: '#FFFFFF', fontFamily: fonts.headingSemibold, fontSize: 15, letterSpacing: 0.3 },
+  // The chosen wine, above the recipe questions.
+  chosenWine: { fontFamily: fonts.headingSemibold, fontSize: 17, color: colors.gold, textAlign: 'center', marginBottom: spacing.md },
   // Yellow "View Last Result" bubble — same footprint, gold outline + text.
   lastResultBtn: { borderWidth: 1, borderColor: colors.gold, borderRadius: 12, padding: spacing.sm, alignItems: 'center', width: '100%', marginTop: spacing.sm },
   lastResultBtnText: { color: colors.gold, fontFamily: fonts.headingSemibold, fontSize: 15 },

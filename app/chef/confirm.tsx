@@ -2,18 +2,14 @@ import { useState } from 'react';
 import { Text, TextInput, TouchableOpacity, StyleSheet, View, Image } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { showAlert } from '../../src/components/AppAlert';
-import { useKeepAwake } from 'expo-keep-awake';
 import { router } from 'expo-router';
-import { SearchProgress } from '../../src/components/SearchProgress';
 import { useLabelStore } from '../../src/stores/labelStore';
-import { generatePairings } from '../../src/api/label';
 import { colors, spacing } from '../../src/constants/theme';
 import { fonts } from '../../src/constants/fonts';
 import type { WineDetailsComplete } from '../../src/types/wine';
 
 export default function ChefConfirmScreen() {
-  useKeepAwake();
-  const { wineDetails, imageUri, filters, setWineDetailsConfirmed, setPairings, setError } = useLabelStore();
+  const { wineDetails, imageUri, setWineDetailsConfirmed } = useLabelStore();
 
   const [producer, setProducer] = useState(wineDetails?.producer ?? '');
   const [region, setRegion] = useState(wineDetails?.region ?? '');
@@ -21,9 +17,8 @@ export default function ChefConfirmScreen() {
   const [grape, setGrape] = useState(wineDetails?.grape ?? '');
   const [vintage, setVintage] = useState(wineDetails?.vintage ?? '');
   const [style, setStyle] = useState(wineDetails?.style ?? '');
-  const [loading, setLoading] = useState(false);
 
-  async function handleConfirm() {
+  function handleConfirm() {
     if (!producer.trim() || !region.trim()) {
       showAlert({ title: 'Missing details', body: 'Producer and region are required.' });
       return;
@@ -43,36 +38,9 @@ export default function ChefConfirmScreen() {
     };
 
     setWineDetailsConfirmed(confirmed);
-
-    // The recipe requirements were captured before scanning (Chef tab flow),
-    // so generate the pairings now and go straight to the results. If we
-    // somehow arrived without requirements, fall back to collecting them.
-    if (!filters) {
-      router.push('/chef/review-requirements');
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const pairings = await generatePairings(confirmed, filters as any);
-      setPairings(pairings);
-      router.replace('/chef/results');
-    } catch (err) {
-      setLoading(false);
-      setError(err instanceof Error ? err.message : 'Failed to generate pairings');
-      showAlert({ title: 'Error', body: 'Could not generate pairings. Please try again.' });
-    }
-  }
-
-  if (loading) {
-    return (
-      <SearchProgress
-        title="Crafting your pairings…"
-        subtitle="Vinster needs up to a minute for your result"
-        body="Vinster is selecting three chef-inspired dishes to complement your wine"
-        durationMs={65000}
-      />
-    );
+    // The wine comes first: with it confirmed, the Recipe Requirements screen
+    // asks about the recipe, then generates the pairings.
+    router.replace('/chef/review-requirements?wine=chosen');
   }
 
   return (
