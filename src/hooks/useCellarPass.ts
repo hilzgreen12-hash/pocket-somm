@@ -77,7 +77,9 @@ export function useCellarPass(targets: CellarWine[], onFinished: () => void) {
         const granted = await claimCellarPassWines(pass.id, Math.min(25, todo.length));
         if (granted === 0) { outcome = 'allowance'; break; }
         const batch = todo.slice(0, granted);
-        setProgress({ done: 0, total: batch.length });
+        // Progress across the whole Pass, not just this bunch.
+        const before = targets.length - todo.length;
+        setProgress({ done: before, total: targets.length });
         let finished = 0;
         await updateCellarIntelBatch(batch, {
           userId,
@@ -85,7 +87,7 @@ export function useCellarPass(targets: CellarWine[], onFinished: () => void) {
           findLabels: true,
           cellarPass: true,
           signal: controller.signal,
-          onProgress: (done, total) => { finished = done; if (!controller.signal.aborted) setProgress({ done, total }); },
+          onProgress: (done) => { finished = done; if (!controller.signal.aborted) setProgress({ done: before + done, total: targets.length }); },
         });
         // Stopped part-way: wines that never started are tried next time (the
         // allowance already counted them — the safe side for Wine-Searcher).

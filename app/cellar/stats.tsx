@@ -9,7 +9,7 @@ import { useCellarContext } from '../../src/hooks/useCellarContext';
 import { useBulkIntel } from '../../src/hooks/useBulkIntel';
 import { DrinkingWindowEditorModal } from '../../src/components/DrinkingWindowEditorModal';
 import { repairRackedWines } from '../../src/api/cellar';
-import { isValueStale } from '../../src/services/bulkIntel';
+import { isMissingIntel, isValueStale } from '../../src/services/bulkIntel';
 import { colors, spacing } from '../../src/constants/theme';
 import { fontsSpectral as fonts } from '../../src/constants/fonts';
 import { formatCurrency } from '../../src/constants/currency';
@@ -37,6 +37,8 @@ function fmtMultiCurrency(totals: Record<string, number>): string {
     .map(([code, amt]) => formatCurrency(amt, code, { decimals: 0 }))
     .join(' · ');
 }
+
+const fmt0 = (amount: number, code: string) => formatCurrency(Math.round(amount), code, { decimals: 0 });
 
 function pct(n: number, total: number): string {
   if (total === 0) return '0%';
@@ -161,9 +163,15 @@ function cellarStats(wines: CellarWine[]) {
   }
 
   // Compared on whole-unit totals, as the app shows currency to zero decimals.
+  const pctChange = (paid: number, worth: number) => ((Math.round(worth) - Math.round(paid)) / Math.round(paid)) * 100;
+  // Like for like: only wines with both a purchase price and a current value.
   const change = Object.entries(paired)
     .filter(([, p]) => Math.round(p.paid) > 0)
-    .map(([code, p]) => ({ code, pct: ((Math.round(p.worth) - Math.round(p.paid)) / Math.round(p.paid)) * 100 }));
+    .map(([code, p]) => ({ code, pct: pctChange(p.paid, p.worth), paid: p.paid, worth: p.worth }));
+  // The simple sum: Total Current Value against Total Purchase Value.
+  const totalChange = Object.entries(purchaseByCurrency)
+    .filter(([code, paid]) => Math.round(paid) > 0 && valueByCurrency[code] != null)
+    .map(([code, paid]) => ({ code, pct: pctChange(paid, valueByCurrency[code]), paid, worth: valueByCurrency[code] }));
 
   const unvalued = wines.filter((w) => w.estimated_value == null);
   // "Not yet valued" (never attempted) vs "unvaluable" (Vinster tried — the
@@ -177,6 +185,7 @@ function cellarStats(wines: CellarWine[]) {
     purchaseTotal: fmtMultiCurrency(purchaseByCurrency),
     valueTotal: fmtMultiCurrency(valueByCurrency),
     change,
+    totalChange,
     pairedWines,
     lastEstimateAt,
     notYetValued,
@@ -317,6 +326,9 @@ export default function CellarStatsScreen() {
   const passOpen = passQuery.data?.status === 'requested' || passQuery.data?.status === 'approved';
   const importedWines = useMemo(() => wines.filter((w) => w.added_via === 'import' && !w.archived_at), [wines]);
   const canRequestPass = canEdit && ownCellar && passQuery.isSuccess && !passOpen && importedWines.length > CELLAR_PASS_MIN_WINES;
+  // A Cellar Pass that has started: imported wines still waiting for it.
+  const passRunning = ownCellar && passQuery.data?.status === 'approved' && !!passQuery.data.terms_accepted_at;
+  const passToGo = useMemo(() => (passRunning ? importedWines.filter(isMissingIntel).length : 0), [passRunning, importedWines]);
   const [passFormOpen, setPassFormOpen] = useState(false);
 
   const windowRows = useMemo(() => {
@@ -481,19 +493,50 @@ export default function CellarStatsScreen() {
           </View>
         ) : null}
 
-        {stats.change.length > 0 ? (
+        {stats.totalChange.length > 0 || stats.change.length > 0 ? (
           <>
+            {/* The simple sum: the two totals above, compared. */}
             <View style={styles.valueRow}>
-              <Text style={styles.valueLabel}>Change Since Purchase</Text>
+              <Text style={[styles.valueLabel, styles.valueLabelUnderlined]}>Change Since Purchase</Text>
               <View style={styles.changeStack}>
-                {stats.change.map((e) => (
+                {stats.totalChange.map((e) => (
                   <Text key={e.code} style={styles.changePct}>
-                    {e.pct >= 0 ? '▲' : '▼'} {Math.abs(e.pct).toFixed(1)}%{stats.change.length > 1 ? ` ${e.code}` : ''}
+                    {e.pct >= 0 ? '▲' : '▼'} {Math.abs(e.pct).toFixed(1)}%{stats.totalChange.length > 1 ? ` ${e.code}` : ''}
                   </Text>
                 ))}
               </View>
             </View>
-            <MetaLine text={`Across the ${winesLabel(stats.pairedWines)} with both a purchase price and a current value`} />
+            {stats.totalChange.map((e) => (
+              <MetaLine
+                key={`total-${e.code}`}
+                text={`Total Current Value ${fmt0(e.worth, e.code)} against Total Purchase Value ${fmt0(e.paid, e.code)}. Wines not yet valued count as nothing here, so this changes as they are valued.`}
+              />
+            ))}
+
+            {/* Like for like: only wines with both figures. */}
+            {stats.change.length > 0 ? (
+              <>
+                <View style={[styles.valueRow, styles.likeForLikeRow]}>
+                  <Text style={styles.valueLabel}>Like for Like</Text>
+                  <View style={styles.changeStack}>
+                    {stats.change.map((e) => (
+                      <Text key={e.code} style={styles.changePct}>
+                        {e.pct >= 0 ? '▲' : '▼'} {Math.abs(e.pct).toFixed(1)}%{stats.change.length > 1 ? ` ${e.code}` : ''}
+                      </Text>
+                    ))}
+                  </View>
+                </View>
+                {stats.change.map((e) => (
+                  <MetaLine
+                    key={`pair-${e.code}`}
+                    text={`${fmt0(e.paid, e.code)} paid, now worth ${fmt0(e.worth, e.code)}, across the ${winesLabel(stats.pairedWines)} with both a purchase price and a current value`}
+                  />
+                ))}
+              </>
+            ) : null}
+            {passRunning && passToGo > 0 ? (
+              <MetaLine text={`Cellar Pass underway, ${passToGo} ${passToGo === 1 ? 'wine' : 'wines'} to go`} />
+            ) : null}
           </>
         ) : null}
       </View>
@@ -649,6 +692,7 @@ const styles = StyleSheet.create({
   valueAmountMuted: { color: colors.textMuted, fontFamily: fonts.bodyItalic },
   estimateMetaStack: { marginTop: spacing.sm, gap: 4 },
   changeStack: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap', justifyContent: 'flex-end' },
+  likeForLikeRow: { marginTop: spacing.sm },
   changePct: { fontSize: 15, fontFamily: fonts.bodySemibold, color: colors.gold },
 
   // The Drinking Window section is split across the list's header, rows and

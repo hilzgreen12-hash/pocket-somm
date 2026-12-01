@@ -18,7 +18,9 @@ export function BulkIntelProgress({ progress, title, body, onStop }: {
           title={title}
           subtitle="Vinster needs a moment"
           body={body ?? 'Vinster is fetching critic scores and market values for your wines.'}
-          durationMs={Math.max(15000, (progress?.total ?? 0) * 2500)}
+          // A bunch of 25 takes about four minutes (roughly ten seconds a
+          // wine), so the bar is paced to that rather than racing to 99%.
+          durationMs={Math.max(15000, (progress?.total ?? 0) * 10000)}
         />
         <TouchableOpacity style={styles.exitBtn} onPress={onStop} activeOpacity={0.85}>
           <Text style={styles.exitText}>Save Progress and Exit Update</Text>
