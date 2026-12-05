@@ -30,7 +30,11 @@ Record and/or review the bottle you ordered, as well as the restaurant you enjoy
 
 export default function WineListScreen() {
   // upload=1 / online=1 / shared=1 say how the list will arrive (see `mode`).
-  const { upload: uploadParam, online: onlineParam, shared: sharedParam } = useLocalSearchParams<{ upload?: string; online?: string; shared?: string }>();
+  // alternative=1: changing preferences for "Generate An Alternative List" —
+  // the list is already read; the button sends the new preferences back.
+  // last=1: "Use The Last List" from Home — picks from the last list read.
+  const { upload: uploadParam, online: onlineParam, shared: sharedParam, alternative: alternativeParam, last: lastParam } = useLocalSearchParams<{ upload?: string; online?: string; shared?: string; alternative?: string; last?: string }>();
+  const forAlternative = alternativeParam === '1';
   const { setPreferences, setImage, setImageUris, needsReset, clearNeedsReset } = useScanStore();
   const { preferences: savedPreferences, prefsLoading } = usePreferences();
 
@@ -41,9 +45,9 @@ export default function WineListScreen() {
   // resets instead (handled by the needsReset effect below).
   const restored = useRef(useScanStore.getState().preferences).current;
   const isRestoring = useRef(
-    !useScanStore.getState().needsReset && (
+    forAlternative || !useScanStore.getState().needsReset && (
       restored.wineTypes.length > 0 || restored.styleProfiles.length > 0 ||
-      !!restored.foodPairing || restored.budget != null || restored.budgetMin != null || !!restored.preferredCountry
+      !!restored.foodPairing || restored.budget != null || restored.budgetMin != null || !!restored.preferredCountry || !!restored.preferredGrape
     )
   ).current;
 
@@ -53,12 +57,13 @@ export default function WineListScreen() {
   const [budgetMin, setBudgetMin] = useState<number | null>(isRestoring ? (restored.budgetMin ?? null) : null);
   const [foodPairing, setFoodPairing] = useState(isRestoring ? restored.foodPairing : '');
   const [preferredCountry, setPreferredCountry] = useState(isRestoring ? (restored.preferredCountry ?? '') : '');
+  const [preferredGrape, setPreferredGrape] = useState(isRestoring ? (restored.preferredGrape ?? '') : '');
   const [wineTypeOpen, setWineTypeOpen] = useState(false);
   const [styleOpen, setStyleOpen] = useState(false);
   // Top-scoring is now the DEFAULT search (no manual toggle): with no preferences
   // entered, Vinster returns the three highest quality + value wines. Entering any
   // preference (wine type, style, food, budget) switches to tailored picks.
-  const topScoringMode = wineTypes.length === 0 && styleProfiles.length === 0 && !foodPairing.trim() && budget == null && budgetMin == null && !preferredCountry.trim();
+  const topScoringMode = wineTypes.length === 0 && styleProfiles.length === 0 && !foodPairing.trim() && budget == null && budgetMin == null && !preferredCountry.trim() && !preferredGrape.trim();
 
   function toggleSection(section: 'wineType' | 'style') {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
@@ -87,7 +92,7 @@ export default function WineListScreen() {
 
   // Arriving straight through to Upload / Find Online: skip the intro on that
   // first visit so it can't pop up over the next screen.
-  const skipFirstIntroRef = useRef(uploadParam === '1' || onlineParam === '1' || sharedParam === '1');
+  const skipFirstIntroRef = useRef(uploadParam === '1' || onlineParam === '1' || sharedParam === '1' || lastParam === '1' || forAlternative);
   useFocusEffect(useCallback(() => {
     if (skipFirstIntroRef.current) { skipFirstIntroRef.current = false; return; }
     // Show the welcome popup every time the page gains focus, until the
@@ -131,6 +136,7 @@ export default function WineListScreen() {
       setBudgetMin(null);
       setFoodPairing('');
       setPreferredCountry('');
+      setPreferredGrape('');
       clearNeedsReset();
     }
   }, [needsReset]);
@@ -143,6 +149,7 @@ export default function WineListScreen() {
       budgetMin,
       foodPairing,
       preferredCountry,
+      preferredGrape,
       favouriteRegions: savedPreferences?.favouriteRegions ?? [],
       favouriteGrapes: savedPreferences?.favouriteGrapes ?? [],
       dislikedRegions: savedPreferences?.dislikedRegions ?? [],
@@ -216,9 +223,20 @@ export default function WineListScreen() {
   // shared: a screenshot of a list shared into Vinster — the photo is already in hand.
   const sharedImage = useScanStore((st) => st.imageUri);
   const readingShared = sharedParam === '1' && !!sharedImage;
-  const mode: 'scan' | 'upload' | 'online' | 'shared' = readingOnline ? 'online' : readingShared ? 'shared' : uploadParam === '1' ? 'upload' : 'scan';
+  const lastList = useScanStore((st) => st.lastList);
+  const readingLast = lastParam === '1' && !!lastList;
+  const mode: 'scan' | 'upload' | 'online' | 'shared' | 'last' = readingLast ? 'last' : readingOnline ? 'online' : readingShared ? 'shared' : uploadParam === '1' ? 'upload' : 'scan';
   function handleFindMyPicks() {
     if (!startOnce()) return;
+    if (forAlternative) {
+      // Back to the results with the new preferences: a fresh set from the
+      // same list, no reading again.
+      setPreferences(buildPreferences());
+      useScanStore.getState().setPendingAlternative(true);
+      router.back();
+      return;
+    }
+    if (mode === 'last') { setPreferences(buildPreferences()); router.push('/scan/extracting?last=1' as any); return; }
     if (mode === 'online' || mode === 'shared') readListInHand();
     else if (mode === 'upload') void handleScreenshot();
     else handleScan();
@@ -271,7 +289,7 @@ export default function WineListScreen() {
         <View style={styles.section}>
           <TouchableOpacity onPress={() => toggleSection('style')} activeOpacity={0.7} style={styles.accordionRow}>
             <View style={styles.accordionLeft}>
-              <Text style={styles.question}>Let's refine that further</Text>
+              <Text style={styles.question}>Let's Refine That Further</Text>
               {!styleOpen && <Text style={[styles.selectionSummary, styles.selectionSummaryActive]}>{styleLabel}</Text>}
             </View>
             <Text style={styles.chevron}>{styleOpen ? '▴' : '▾'}</Text>
@@ -285,15 +303,15 @@ export default function WineListScreen() {
 
         <View style={styles.section}>
           <View style={styles.bubbleWrap}>
-            <Text style={styles.question}>What are you dining on?</Text>
-            <FoodPairingInput value={foodPairing} onChange={setFoodPairing} />
+            <Text style={styles.question}>Preferred country or region of origin?</Text>
+            <PreferredCountryInput value={preferredCountry} onChange={setPreferredCountry} />
           </View>
         </View>
 
         <View style={styles.section}>
           <View style={styles.bubbleWrap}>
-            <Text style={styles.question}>Preferred country of origin?</Text>
-            <PreferredCountryInput value={preferredCountry} onChange={setPreferredCountry} />
+            <Text style={styles.question}>Preferred Grape Variety?</Text>
+            <PreferredCountryInput value={preferredGrape} onChange={setPreferredGrape} placeholder="e.g. Pinot Noir, Nebbiolo, Riesling…" />
           </View>
         </View>
 
@@ -305,7 +323,27 @@ export default function WineListScreen() {
           </View>
         </View>
 
-        {readingShared ? (
+        <View style={styles.section}>
+          <View style={styles.bubbleWrap}>
+            <Text style={styles.question}>What are you dining on?</Text>
+            <FoodPairingInput value={foodPairing} onChange={setFoodPairing} />
+          </View>
+        </View>
+
+        {forAlternative ? (
+          <View style={styles.onlineCard}>
+            <Text style={styles.onlineLabel}>Same wine list</Text>
+            <Text style={styles.onlineTitle}>Vinster will pick a fresh set from it</Text>
+          </View>
+        ) : readingLast ? (
+          <View style={styles.onlineCard}>
+            <Text style={styles.onlineLabel}>Your last wine list</Text>
+            <Text style={styles.onlineTitle} numberOfLines={2}>{lastList!.restaurantName || 'Wine list'}</Text>
+            <Text style={styles.onlineDomain} numberOfLines={1}>
+              {`${lastList!.wines.length} ${lastList!.wines.length === 1 ? 'wine' : 'wines'}${lastList!.savedAt ? ` · read ${new Date(lastList!.savedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}`}
+            </Text>
+          </View>
+        ) : readingShared ? (
           <View style={styles.onlineCard}>
             <Text style={styles.onlineLabel}>Wine list from your photo</Text>
             <Text style={styles.onlineTitle}>Ready to read</Text>
@@ -324,7 +362,7 @@ export default function WineListScreen() {
         {/* One button: opens the camera, the photo library, or reads the online
             list — whichever way the user chose on Home. */}
         <TouchableOpacity style={[styles.buttonFullOnline, isUploading && { opacity: 0.5 }]} onPress={handleFindMyPicks} disabled={isUploading} activeOpacity={0.85}>
-          <Text style={styles.buttonHalfText}>{isUploading ? 'Opening…' : 'Read Wine List'}</Text>
+          <Text style={styles.buttonHalfText}>{isUploading ? 'Opening…' : forAlternative ? 'Generate Alternative List' : 'Read Wine List'}</Text>
         </TouchableOpacity>
 
       </View>

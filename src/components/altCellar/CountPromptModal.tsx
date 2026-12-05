@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Modal, View, Text, TextInput, TouchableOpacity } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { sheet } from './styles';
 import { colors, spacing } from '../../constants/theme';
 
@@ -22,7 +23,7 @@ export function CountPromptModal({ visible, title, body, max, initial, confirmTe
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={sheet.overlay}>
+      <KeyboardAvoidingView behavior="padding" style={sheet.overlay}>
         <View style={[sheet.sheet, { marginHorizontal: spacing.xl }]}>
           <Text style={sheet.title}>{title}</Text>
           <Text style={[sheet.hint, { textAlign: 'center' }]}>{body}</Text>
@@ -48,7 +49,7 @@ export function CountPromptModal({ visible, title, body, max, initial, confirmTe
             <Text style={sheet.cancelText}>Cancel</Text>
           </TouchableOpacity>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

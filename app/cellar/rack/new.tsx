@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator, Animated } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useRackStore } from '../../../src/stores/rackStore';
 import { useRacks } from '../../../src/hooks/useRacks';
 import { showAlert } from '../../../src/components/AppAlert';
@@ -25,6 +25,9 @@ const HANDLE = 44;
 
 export default function NewRackScreen() {
   const { pendingStorageType, reset } = useRackStore();
+  // ?lineup=1: built from Add a Lineup — the new rack/fridge opens straight
+  // into the lineup scan.
+  const { lineup } = useLocalSearchParams<{ lineup?: string }>();
   const isFridge = pendingStorageType === 'fridge';
   const { create } = useRacks();
 
@@ -75,7 +78,7 @@ export default function NewRackScreen() {
     try {
       const rack = await create.mutateAsync({ name: name.trim(), rows, cols, storageType: pendingStorageType, largeFormat: null });
       reset();
-      router.replace(`/cellar/rack/${rack.id}`);
+      router.replace(lineup === '1' ? `/cellar/rack/${rack.id}?lineup=1` : `/cellar/rack/${rack.id}`);
     } catch (err) {
       showAlert({ title: 'Error', body: err instanceof Error ? err.message : String(err) });
       setSaving(false);

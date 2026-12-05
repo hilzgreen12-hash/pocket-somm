@@ -13,6 +13,8 @@ interface ScanPreferences {
   // Free-text "preferred country of origin" for the wine picks — a soft
   // preference (weights, never excludes). Empty string = no preference.
   preferredCountry: string;
+  // Free-text preferred grape variety — a soft preference, like the country.
+  preferredGrape?: string;
   favouriteRegions: string[];
   favouriteGrapes: string[];
   dislikedRegions: string[];
@@ -52,6 +54,14 @@ interface ScanState {
   // read the list?" when it next comes into view, to start again from scratch.
   restartListChoice: boolean;
   setRestartListChoice: (v: boolean) => void;
+  // Set when the diner changes preferences for "Generate An Alternative List":
+  // the results screen picks a fresh set from the same list when it's back in view.
+  pendingAlternative: boolean;
+  setPendingAlternative: (v: boolean) => void;
+  // "Use The Last List" (Home): the last list read, from scan history, so new
+  // picks come from it with new preferences and no reading again.
+  lastList: { wines: ExtractedWine[]; restaurantName: string | null; savedAt: string | null } | null;
+  setLastList: (list: { wines: ExtractedWine[]; restaurantName: string | null; savedAt: string | null } | null) => void;
   // Camera pages already taken in a multi-page capture ("Add Another Page");
   // the current page is imageUri until the user is done.
   cameraPages: string[];
@@ -78,6 +88,7 @@ const DEFAULT_PREFERENCES: ScanPreferences = {
   budgetMin: null,
   foodPairing: '',
   preferredCountry: '',
+  preferredGrape: '',
   favouriteRegions: [],
   favouriteGrapes: [],
   dislikedRegions: [],
@@ -101,13 +112,17 @@ export const useScanStore = create<ScanState>((set) => ({
   setScanAttempt: (a) => set({ scanAttempt: a }),
   restartListChoice: false,
   setRestartListChoice: (v) => set({ restartListChoice: v }),
+  pendingAlternative: false,
+  setPendingAlternative: (v) => set({ pendingAlternative: v }),
+  lastList: null,
+  setLastList: (list) => set({ lastList: list }),
   cameraPages: [],
   addCameraPage: (uri) => set((s) => ({ cameraPages: [...s.cameraPages, uri] })),
   clearCameraPages: () => set({ cameraPages: [] }),
 
-  setImage: (uri, source = 'camera') => set({ imageUri: uri, imageUris: null, imageSource: source, onlineSource: null, extractedWines: null, recommendation: null, error: null }),
-  setImageUris: (uris, source = 'camera') => set({ imageUris: uris, imageUri: null, imageSource: source, onlineSource: null, extractedWines: null, recommendation: null, error: null }),
-  setOnlineSource: (src) => set({ onlineSource: src, imageUri: null, imageUris: null, extractedWines: null, recommendation: null, error: null }),
+  setImage: (uri, source = 'camera') => set({ imageUri: uri, imageUris: null, imageSource: source, onlineSource: null, lastList: null, extractedWines: null, recommendation: null, error: null }),
+  setImageUris: (uris, source = 'camera') => set({ imageUris: uris, imageUri: null, imageSource: source, onlineSource: null, lastList: null, extractedWines: null, recommendation: null, error: null }),
+  setOnlineSource: (src) => set({ onlineSource: src, imageUri: null, imageUris: null, lastList: null, extractedWines: null, recommendation: null, error: null }),
   setExtractedWines: (wines) => set({ extractedWines: wines }),
   setRecommendation: (rec) => set({ recommendation: rec }),
   setError: (message) => set({ error: message }),
@@ -117,6 +132,6 @@ export const useScanStore = create<ScanState>((set) => ({
     imageUri: null, imageUris: null, imageSource: 'camera', cameraPages: [],
     onlineSource: opts?.keepOnlineSource ? s.onlineSource : null,
     extractedWines: null, recommendation: null, error: null, scanAttempt: null,
-    preferences: DEFAULT_PREFERENCES, needsReset: true,
+    preferences: DEFAULT_PREFERENCES, needsReset: true, pendingAlternative: false,
   })),
 }));

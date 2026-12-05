@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Modal, View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { registerShareNoteHost, type ShareNoteRequest } from '../services/shareNote';
 import { colors, spacing } from '../constants/theme';
 import { fonts } from '../constants/fonts';
@@ -24,7 +25,7 @@ export function ShareNoteHost() {
 
   return (
     <Modal visible={!!req} transparent animationType="fade" onRequestClose={() => finish(undefined)}>
-      <View style={styles.overlay}>
+      <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
         <View style={styles.sheet}>
           <Text style={styles.title}>{req?.title ?? 'Note'}</Text>
           {req?.name ? <Text style={styles.name} numberOfLines={3}>{req.name}</Text> : null}
@@ -55,7 +56,7 @@ export function ShareNoteHost() {
             <Text style={styles.cancelText}>Cancel</Text>
           </TouchableOpacity>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

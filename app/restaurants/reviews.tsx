@@ -538,39 +538,40 @@ export default function RestaurantReviewsScreen() {
         </View>
           <Text style={styles.filterHint}>Listed by Recency · Swipe to view and create filters →</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterScroll} contentContainerStyle={styles.filterChipRow}>
-            <TouchableOpacity style={styles.filterChip} onPress={() => setOpenDropdown('date')}>
+            <TouchableOpacity style={[styles.filterChip, dateFilter !== 'all' && styles.filterChipSelected]} onPress={() => setOpenDropdown('date')}>
               <View style={styles.filterChipHeadingRow}>
-                <Text style={styles.filterChipLabel}>Month</Text>
-                <Text style={styles.filterChipChevron}>{openDropdown === 'date' ? '▴' : '▾'}</Text>
+                <Text style={[styles.filterChipLabel, dateFilter !== 'all' && styles.filterChipSelectedText]}>Month</Text>
+                <Text style={[styles.filterChipChevron, dateFilter !== 'all' && styles.filterChipSelectedText]}>{openDropdown === 'date' ? '▴' : '▾'}</Text>
               </View>
               <Text style={[styles.filterChipValue, dateFilter !== 'all' && { color: colors.gold }]} numberOfLines={1} ellipsizeMode="tail">{dateChipLabel}</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.filterChip} onPress={() => setOpenDropdown('rating')}>
+            <TouchableOpacity style={[styles.filterChip, ratingFilter !== 'all' && styles.filterChipSelected]} onPress={() => setOpenDropdown('rating')}>
               <View style={styles.filterChipHeadingRow}>
-                <Text style={styles.filterChipLabel}>Rating</Text>
-                <Text style={styles.filterChipChevron}>{openDropdown === 'rating' ? '▴' : '▾'}</Text>
+                <Text style={[styles.filterChipLabel, ratingFilter !== 'all' && styles.filterChipSelectedText]}>Rating</Text>
+                <Text style={[styles.filterChipChevron, ratingFilter !== 'all' && styles.filterChipSelectedText]}>{openDropdown === 'rating' ? '▴' : '▾'}</Text>
               </View>
               <Text style={[styles.filterChipValue, ratingFilter !== 'all' && { color: colors.gold }]} numberOfLines={1} ellipsizeMode="tail">{ratingChipLabel}</Text>
             </TouchableOpacity>
             {/* The user's own folders, newest first next to Rating: the folder
-                name as the heading and how many restaurants it holds beneath,
-                in gold so they stand apart from Vinster's filters. */}
+                name as the heading and how many restaurants it holds beneath;
+                white like every filter, gold only when selected. */}
             {[...customFilters].reverse().map((f) => {
               const n = folderCounts.get(f.id) ?? 0;
+              const active = activeCustomId === f.id;
               return (
                 <TouchableOpacity
                   key={f.id}
-                  style={[styles.filterChip, styles.folderChip, activeCustomId === f.id && styles.folderChipActive]}
+                  style={[styles.filterChip, active && styles.filterChipSelected]}
                   onPress={() => applyCustom(f.id)}
                   onLongPress={() => openFilterOptions(f)}
                   delayLongPress={400}
                   activeOpacity={0.7}
                 >
                   <View style={styles.filterChipHeadingRow}>
-                    <Text style={[styles.filterChipLabel, styles.folderChipText]} numberOfLines={1} ellipsizeMode="tail">{f.name}</Text>
-                    <Text style={[styles.filterChipChevron, styles.folderChipText]}>▾</Text>
+                    <Text style={[styles.filterChipLabel, styles.folderChipText, active && styles.filterChipSelectedText]} numberOfLines={1} ellipsizeMode="tail">{f.name}</Text>
+                    <Text style={[styles.filterChipChevron, active && styles.filterChipSelectedText]}>▾</Text>
                   </View>
-                  <Text style={[styles.filterChipValue, styles.folderChipText]} numberOfLines={1}>{`${n} ${n === 1 ? 'Restaurant' : 'Restaurants'}`}</Text>
+                  <Text style={[styles.filterChipValue, active && styles.filterChipSelectedText]} numberOfLines={1}>{`${n} ${n === 1 ? 'Restaurant' : 'Restaurants'}`}</Text>
                 </TouchableOpacity>
               );
             })}
@@ -597,7 +598,7 @@ export default function RestaurantReviewsScreen() {
             ) : null}
           </View>
 
-          <ScrollView style={styles.scrollArea} contentContainerStyle={{ flexGrow: 1, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
+          <ScrollView style={styles.scrollArea} contentContainerStyle={{ flexGrow: 1, paddingBottom: 60 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
           {sorted.length === 0 ? (
             <View style={styles.empty}>
               <Text style={styles.emptyBody}>No visits match these filters. Try widening the date range or lowering the rating.</Text>
@@ -901,9 +902,10 @@ const styles = StyleSheet.create({
   customChipActive: { borderColor: colors.gold },
   customChipText: { fontFamily: fonts.bodySemibold, fontSize: 13, color: colors.text, marginTop: 3, alignSelf: 'stretch' },
   // The user's own folders: gold outline and type; selected = thicker + tint.
-  folderChip: { borderColor: colors.gold },
-  folderChipActive: { borderColor: colors.gold, borderWidth: 2, backgroundColor: 'rgba(224,184,74,0.12)' },
-  folderChipText: { color: colors.gold, flexShrink: 1 },
+  // Any selected filter (Vinster's or the user's own): gold. Unselected: white.
+  filterChipSelected: { borderColor: colors.gold, backgroundColor: 'rgba(224,184,74,0.12)' },
+  filterChipSelectedText: { color: colors.gold },
+  folderChipText: { flexShrink: 1 },
   customChipAdd: { height: 56, justifyContent: 'center', borderWidth: 1, borderStyle: 'dashed', borderColor: colors.gold, borderRadius: 12, paddingHorizontal: spacing.md },
   customChipAddText: { fontFamily: fonts.headingSemibold, fontSize: 14, color: colors.gold },
   filterChipHeadingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', alignSelf: 'stretch' },

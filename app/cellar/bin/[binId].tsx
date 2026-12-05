@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet, ActivityIndicator } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useLocalSearchParams, router } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../../src/hooks/useAuth';
@@ -272,7 +273,7 @@ export default function BinDetailScreen() {
             </View>
           ) : null}
 
-          <ScrollView contentContainerStyle={{ paddingBottom: 80 }} keyboardShouldPersistTaps="handled">
+          <KeyboardAwareScrollView contentContainerStyle={{ paddingBottom: 80 }} keyboardShouldPersistTaps="handled" bottomOffset={24}>
             {/* List reveals the contents; each saved filter is a chip that
                 highlights its diamonds; + Add builds a new one. */}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow} keyboardShouldPersistTaps="handled">
@@ -354,7 +355,7 @@ export default function BinDetailScreen() {
               onPressCell={onPressCell}
               onLongPressCell={canEdit ? onLongPressCell : undefined}
             />
-          </ScrollView>
+          </KeyboardAwareScrollView>
         </>
       )}
 

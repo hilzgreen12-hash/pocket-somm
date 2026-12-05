@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, TextInput, Keyboard, Modal, StyleSheet } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { router } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useWc } from '../wcStyles';
@@ -190,7 +191,7 @@ export function CellarTab({ wine, data, canEdit, moving, onPlace, onAddToLocatio
 
       <ArchiveBottlesCard data={data} canEdit={canEdit} />
       <Modal visible={!!storedAtEdit} transparent animationType="fade" onRequestClose={() => setStoredAtEdit(null)}>
-        <View style={sa.overlay}>
+        <KeyboardAvoidingView behavior="padding" style={sa.overlay}>
           <View style={sa.sheet}>
             <Text style={sa.title}>Where Is It Stored?</Text>
             <TextInput
@@ -208,7 +209,7 @@ export function CellarTab({ wine, data, canEdit, moving, onPlace, onAddToLocatio
               <Text style={sa.cancelText}>Cancel</Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </>
   );

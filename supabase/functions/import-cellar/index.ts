@@ -114,7 +114,10 @@ Return raw JSON only. No markdown. No explanation.${isReceipt ? RECEIPT_RULES : 
       // The invoice date, read from the same reply (kept apart from the wines
       // so a cut-off reply still keeps it when it came first).
       const date = text.match(/"purchase_date"\s*:\s*"(\d{4}-\d{2}-\d{2})"/)?.[1] ?? null;
-      return { wines, purchase_date: date };
+      // The shop's name as printed, so a purchase from a Vinster Partner can be
+      // matched to the member's earlier Buy tap (migration 163).
+      const merchant = text.match(/"merchant"\s*:\s*"((?:[^"\\]|\\.){1,200})"/)?.[1]?.replace(/\\"/g, '"').trim() || null;
+      return { wines, purchase_date: date, merchant };
     }
 
     // Buffered path (stream !== true): unchanged single-JSON response. Kept as
@@ -171,7 +174,7 @@ THIS IMAGE IS A RECEIPT OR INVOICE for wine the user has just bought, to go into
 - case_size: when the line is sold by the case ("6 x 75cl", "12x75cl", "OWC 6", "case of 12"), the bottles in ONE case (e.g. 6); otherwise null. owc: true when the line says OWC / original wooden case / OC, false when it says carton or cardboard, else null.
 - purchase_price: the price PER BOTTLE as charged on the line. If the line shows a case price or a line total, divide by the bottles it covers. If the invoice states prices are in bond / ex-duty / ex-VAT, use the per-bottle figure as shown.
 - Never invent a wine: read only what is printed. If a line is too unclear to read the wine, leave it out.
-- Also return, alongside "wines", "purchase_date": the invoice or receipt date as "YYYY-MM-DD" (null if not shown). Put it FIRST in the JSON object: { "purchase_date": "2026-11-20", "wines": [ { ..., "case_size": 6, "owc": true } ] }`;
+- Also return, alongside "wines", "purchase_date": the invoice or receipt date as "YYYY-MM-DD" (null if not shown), and "merchant": the name of the shop or merchant that issued the receipt, as printed (null if not shown). Put both FIRST in the JSON object: { "purchase_date": "2026-11-20", "merchant": "Example Wines Ltd", "wines": [ { ..., "case_size": 6, "owc": true } ] }`;
 
 // The { wines: [...] } reply, or what was complete of it when the reply was cut
 // off mid-list (same as parse-cellar-import). null when unreadable.

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { ReorderableRow, type ReorderableTile } from './ReorderableRow';
 import { useStorageOrder, storageKey } from '../hooks/useStorageOrder';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator, Modal, TextInput, Image } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useRacks } from '../hooks/useRacks';
@@ -402,7 +403,7 @@ export function HomeStorageSection() {
           {/* Stats bar — green outline + light-green fill (matches the other
               inverted pages), not bracketing rules. */}
           <Text style={styles.stats}>
-            {totalBottles} {totalBottles === 1 ? 'Bottle' : 'Bottles'} · {totalLocations} {totalLocations === 1 ? 'Location' : 'Locations'}
+            {totalBottles} {totalBottles === 1 ? 'Bottle' : 'Bottles'} · {totalLocations} {totalLocations === 1 ? 'Location' : 'Locations'} · <Text style={styles.statsLink} onPress={() => requireEditor(handleAddAnyStorage)} accessibilityRole="link">Add New</Text>
           </Text>
         </>
       )}
@@ -450,7 +451,7 @@ export function HomeStorageSection() {
       )}
 
       <Modal visible={!!renameLoc} transparent animationType="fade" onRequestClose={() => setRenameLoc(null)}>
-        <View style={styles.renameBackdrop}>
+        <KeyboardAvoidingView behavior="padding" style={styles.renameBackdrop}>
           <View style={styles.renameSheet}>
             <Text style={styles.renameTitle}>Rename Location</Text>
             <TextInput
@@ -470,7 +471,7 @@ export function HomeStorageSection() {
               </TouchableOpacity>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
@@ -485,6 +486,7 @@ const styles = StyleSheet.create({
   // banner and the other inverted pages).
   // Stats BAR — full-width green rule beneath only (no top rule).
   stats: { marginVertical: spacing.sm, paddingVertical: spacing.sm, fontSize: 13, fontFamily: fonts.bodySemibold, color: colors.gold, textTransform: 'uppercase', letterSpacing: 0.8, textAlign: 'center' },
+  statsLink: { textDecorationLine: 'underline' },
 
   loading: { paddingVertical: spacing.lg, alignItems: 'center' },
   error: { fontSize: 14, fontFamily: fonts.bodyItalic, color: colors.textMuted, textAlign: 'center', paddingHorizontal: spacing.xl, paddingVertical: spacing.md },

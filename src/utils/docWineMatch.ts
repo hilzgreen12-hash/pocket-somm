@@ -40,6 +40,12 @@ function words(...parts: (string | number | null | undefined)[]): Set<string> {
   return new Set(fold(parts.filter((p) => p != null && p !== '').join(' ')).split(' ').filter((t) => t && !IGNORED.has(t)));
 }
 
+// A name's significant words, as stored on partner stock (merchant_stock.tokens)
+// so a wine card can find the partner rows that may be the same wine.
+export function wineTokens(producer: string | null | undefined, wineName: string | null | undefined): string[] {
+  return [...words(producer, wineName)].sort();
+}
+
 export interface DocLine { producer?: string | null; wineName?: string | null; vintage?: string | number | null; bottleSizeMl?: number | null }
 export interface CellarLine { id: string; producer?: string | null; wine_name?: string | null; vintage?: string | number | null; bottle_size_ml?: number | null }
 
@@ -47,10 +53,19 @@ export interface CellarLine { id: string; producer?: string | null; wine_name?: 
 // wine is a clear match. Several come back only when the cellar holds the same
 // wine on more than one line. Pass EVERY cellar wine (priced or not), so a
 // line never lands on a near neighbour just because its own wine is priced.
-export function looseDocMatch<T extends CellarLine>(line: DocLine, candidates: T[]): T[] {
+// `lineWithin`: every word of `line` must be in the candidate (not either
+// way round) — for partner offers, so a card for "Barbaresco Riserva Asili"
+// never offers a merchant's plain "Barbaresco".
+// `optionalWords`: words of `line` that may be missing from the candidate —
+// the card's own region and appellation, which merchants often leave out.
+export function looseDocMatch<T extends CellarLine>(line: DocLine, candidates: T[], opts?: { lineWithin?: boolean; optionalWords?: string | null }): T[] {
   const v = String(line.vintage ?? '').match(/\b(?:19|20)\d{2}\b/)?.[0] ?? '';
   const size = line.bottleSizeMl ?? 750;
   const doc = words(line.producer, line.wineName);
+  if (opts?.optionalWords) {
+    const optional = words(opts.optionalWords);
+    for (const t of [...doc]) if (optional.has(t) && doc.size > 1) doc.delete(t);
+  }
   if (doc.size === 0) return [];
   const scored: { w: T; key: string; extra: number }[] = [];
   for (const w of candidates) {
@@ -60,7 +75,7 @@ export function looseDocMatch<T extends CellarLine>(line: DocLine, candidates: T
     if ((w.bottle_size_ml ?? 750) !== size) continue;
     const cel = words(w.producer, w.wine_name);
     if (cel.size === 0) continue;
-    const [small, big] = cel.size <= doc.size ? [cel, doc] : [doc, cel];
+    const [small, big] = opts?.lineWithin ? [doc, cel] : cel.size <= doc.size ? [cel, doc] : [doc, cel];
     let inside = true;
     for (const t of small) if (!big.has(t)) { inside = false; break; }
     if (!inside) continue;

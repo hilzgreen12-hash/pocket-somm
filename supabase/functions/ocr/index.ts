@@ -56,8 +56,10 @@ const WINE_FIELDS = `For each wine return a JSON object with these fields:
   Use a printed symbol or code if there is one (£ GBP, € EUR, $ USD, CHF, …).
   If NO symbol is printed anywhere, infer it from the list itself — its
   language, place names, headings (a French or Italian list → EUR, a UK list
-  → GBP, a US list → USD) — and only if there is genuinely nothing to go on,
-  use the fallback currency given below.
+  → GBP, a US list → USD, a Danish list → DKK, a Swedish list → SEK, a
+  Norwegian list → NOK, a Swiss list → CHF; "kr" or ",-" after a price means
+  kroner) — and only if there is genuinely nothing to go on, use the fallback
+  currency given below. Never assume pounds for a list that isn't British.
 
 IMPORTANT: Return ONLY raw valid JSON — no markdown, no code blocks, no backticks, no explanation.
 Use this exact format:
@@ -69,7 +71,7 @@ const IMAGE_SYSTEM_PROMPT = `You are a wine list parser. Extract every wine from
 // The user's currency, used only when the list shows no currency AND nothing
 // on it says where it's from.
 const promptFor = (fallbackCurrency: string) =>
-  `${IMAGE_SYSTEM_PROMPT}\n\nFallback currency (only if the list gives no clue): ${fallbackCurrency}`;
+  `${IMAGE_SYSTEM_PROMPT}\n\nFallback currency (only if the list gives no clue — it is the currency where the diner is now): ${fallbackCurrency}`;
 
 Deno.serve(async (req) => {
   const auth = await requireSignedIn(req);

@@ -64,8 +64,11 @@ const WINE_FIELDS = `For each wine return a JSON object with these fields:
   "… Magnum" row) is its own entry with that price and format, even when the
   same wine also appears as a 75cl bottle. (string)
 - currency: 3-letter code of the prices on this list (£ GBP, € EUR, $ USD, CHF…).
-  If no symbol is printed, infer it from the language and place names; only
-  if there's nothing to go on, use the fallback currency given below.
+  If no symbol is printed, infer it from the language and place names (a
+  Danish list → DKK, Swedish → SEK, Norwegian → NOK, Swiss → CHF; "kr" or
+  ",-" after a price means kroner); only if there's nothing to go on, use the
+  fallback currency given below. Never assume pounds for a list that isn't
+  British.
 
 Only include wines (and other drinks sold by the bottle that are wine: Champagne,
 sherry, port, sake is NOT wine). Ignore food, cocktails, beers and spirits.
@@ -74,6 +77,25 @@ This may be only part of a longer list — extract what is here.
 IMPORTANT: Return ONLY raw valid JSON — no markdown, no code blocks, no explanation.
 Format: { "wines": [ ...wine objects... ] }
 If there are no wines here, return: { "wines": [] }`;
+
+// The currency a restaurant website's country uses, from its address (.dk →
+// DKK). Only the fallback for a list that prints no currency.
+const TLD_CURRENCY: Record<string, string> = {
+  dk: 'DKK', se: 'SEK', no: 'NOK', is: 'ISK', ch: 'CHF', li: 'CHF', cz: 'CZK', hu: 'HUF', pl: 'PLN', ro: 'RON',
+  uk: 'GBP', jp: 'JPY', hk: 'HKD', sg: 'SGD', au: 'AUD', nz: 'NZD', ca: 'CAD', za: 'ZAR', us: 'USD',
+  fr: 'EUR', de: 'EUR', it: 'EUR', es: 'EUR', pt: 'EUR', nl: 'EUR', be: 'EUR', at: 'EUR', ie: 'EUR', fi: 'EUR',
+  gr: 'EUR', lu: 'EUR', mc: 'EUR', mt: 'EUR', si: 'EUR', sk: 'EUR', ee: 'EUR', lv: 'EUR', lt: 'EUR', hr: 'EUR',
+};
+function siteCurrency(...urls: Array<string | undefined>): string | null {
+  for (const u of urls) {
+    try {
+      const host = new URL(String(u)).hostname.toLowerCase();
+      const tld = host.split('.').pop() ?? '';
+      if (TLD_CURRENCY[tld]) return TLD_CURRENCY[tld];
+    } catch { /* not a URL */ }
+  }
+  return null;
+}
 
 const systemFor = (fallbackCurrency: string) =>
   `You are a wine list parser. Extract every wine from this part of a restaurant's wine list.\n\n${WINE_FIELDS}\n\nFallback currency (only if the list gives no clue): ${fallbackCurrency}`;
@@ -228,6 +250,9 @@ function candidateLinks(html: string, base: string): Link[] {
     if (!safeUrl(abs.toString())) continue;
     const text = decodeEntities(m[2].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
     const hay = `${abs.pathname} ${text}`.toLowerCase();
+    // The words just before the link: "…our wine list… The short list (PDF)"
+    // is the wine list even though the link itself never says "wine".
+    const before = decodeEntities(html.slice(Math.max(0, m.index - 600), m.index).replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').toLowerCase();
     const pdf = /\.pdf($|\?)/i.test(abs.pathname + abs.search);
     const sameSite = abs.hostname.replace(/^www\./, '') === baseHost;
     // PDFs are often hosted on a CDN (Squarespace, Wix…), so only HTML pages
@@ -237,7 +262,10 @@ function candidateLinks(html: string, base: string): Link[] {
     if (/wine|vin|vino|wein|cellar|cave|bottle/.test(hay)) score += 6;
     if (/drink|beverage|bar|boissons|bevande|getränke/.test(hay)) score += 3;
     if (/menu|carte|carta|karte/.test(hay)) score += 2;
-    if (/food|lunch|dinner|dessert|brunch|kids|allergen|cocktail/.test(hay) && !/wine/.test(hay)) score -= 2;
+    if (/food|lunch|dinner|dessert|brunch|kids|allergen|cocktail|festive|christmas|private.dining/.test(hay) && !/wine/.test(hay)) score -= 2;
+    // "À la carte" is the food menu, not a wine card.
+    if (/a.la.carte|à la carte/.test(hay) && !/wine|vin/.test(hay)) score -= 4;
+    if (!/wine|vin|vino|wein/.test(hay) && /\b(wines?|wine list|sommelier|by the glass|bottles?|coravin|cellar)\b/.test(before.slice(-300))) score += 4;
     // A shop, magazine or blog about wine isn't the restaurant's list.
     if (/\/(shop|store|books?|magazine|blog|news|articles?|careers|jobs|gift)/.test(abs.pathname.toLowerCase())) score -= 6;
     if (/full|download|list/.test(text.toLowerCase())) score += 1;
@@ -494,7 +522,9 @@ Deno.serve(async (req) => {
           ? { error: 'blocked', message: "This website wouldn't let Vinster in. Open the list in your browser, take a screenshot of it, and share that to Vinster instead." }
           : { error: 'not_found', message: "Vinster couldn't find a wine list on that website. Try another result, or use Scan a List or Upload a List instead." }, 404);
       }
-      const { wines, partsRead, partsUnread } = await readSource(src, currency);
+      // A Danish restaurant's site is priced in kroner even for a UK diner.
+      const listFallback = siteCurrency(url, src.url) ?? currency;
+      const { wines, partsRead, partsUnread } = await readSource(src, listFallback);
       if (!wines.length) {
         return json({ error: 'no_wines', message: "Vinster couldn't find a wine list on that website. Try another result, or use Scan a List or Upload a List instead." }, 404);
       }

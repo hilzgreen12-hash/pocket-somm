@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator, Modal, TextInput } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import * as Sharing from 'expo-sharing';
 import { shareResult, sharerNameFrom } from '../../src/utils/shareCard';
 import { useLabelStore } from '../../src/stores/labelStore';
@@ -247,7 +248,7 @@ export default function RecipeFullScreen() {
       {/* Pairing Notes — asked before the share sheet opens; the note appears
           on the share card. */}
       <Modal visible={pairingNoteOpen} transparent animationType="fade" onRequestClose={() => setPairingNoteOpen(false)}>
-        <View style={styles.notesOverlay}>
+        <KeyboardAvoidingView behavior="padding" style={styles.notesOverlay}>
           <View style={styles.notesSheet}>
             <Text style={styles.notesTitle}>Pairing Notes</Text>
             <Text style={styles.pairingNoteDish}>{pairing.dishName}</Text>
@@ -275,7 +276,7 @@ export default function RecipeFullScreen() {
               <Text style={styles.notesSaveText}>No Note</Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Recipe notes — dated entries, each editable / deletable, plus Add

@@ -68,13 +68,20 @@ export default function RackGridScreen() {
   const rack = racks.find((r) => r.id === rackId);
   const noun = rack?.storage_type === 'fridge' ? 'fridge' : 'rack';
 
-  const { pendingSlot, setPendingSlot, pendingSlots, setPendingSlots, pendingWineId, setPendingWineId, setPendingAddMode, pendingMove: moving, setPendingMove } = useRackStore();
+  const { pendingSlot, setPendingSlot, pendingSlots, setPendingSlots, pendingWineId, pendingMove: moving, setPendingMove } = useRackStore();
   // Back on the rack means any scan / upload / manual add started from an empty
   // slot has ended (placed or abandoned): drop its target slot(s), so a later
   // add can't be filed into them.
+  // Leaving the rack drops a wine still waiting for a slot here ("Tap an empty
+  // slot to place…"), so a full rack can't hold it on every visit — the wine
+  // simply stays in Your Full Cellar List.
   useFocusEffect(useCallback(() => {
     useRackStore.getState().setPendingSlot(null);
     useRackStore.getState().setPendingSlots(null);
+    return () => {
+      useRackStore.getState().setPendingWineId(null);
+      useRackStore.getState().setPendingAddMode(false);
+    };
   }, []));
 
   const { data: locations = [] } = useQuery({
@@ -151,7 +158,7 @@ export default function RackGridScreen() {
   }, [params.lineup, rack, canEdit]);
 
   // Add a Lineup: scan up to 6 bottles, confirm the list, then come back here
-  // and tap a slot for each one.
+  // and tap the first bottle's slot — the rest fill in to its right.
   function startLineup() {
     useLineupStore.getState().start(rackId);
     router.push('/cellar/scan-lineup');
@@ -235,6 +242,7 @@ export default function RackGridScreen() {
     // A filled slot opens its menu as usual — even while bottles await a slot.
     if (wine) { openSlotMenu(wine, row, col); return; }
     if (placement.isTaken(key)) return; // a placement is landing there
+    if (placement.lineupActive) { void placement.placeLineupFrom(row, col); return; }
     if (placement.awaitingBottles > 0) { void placement.placeAwaitingAt(row, col); return; }
     if (pendingWineId) { setPlacingAt({ row, col }); return; }
     // Empty slot, nothing pending — ask how to fill it. pendingSlot lets the
@@ -784,8 +792,6 @@ export default function RackGridScreen() {
         />
       ) : canEdit ? (
         <View style={styles.hintBlock}>
-          <Text style={styles.hint}>•  Short Press a slot: Add a bottle</Text>
-          <Text style={styles.hint}>•  Short Press a thumbnail: Wine Intel & Edit</Text>
           <Text style={styles.hint}>•  Long Press a slot: Add same-wine multiples</Text>
           <Text style={styles.hint}>•  Long Press a thumbnail: Move to another slot</Text>
           <Text style={styles.hint}>•  Add A Lineup (up to 6 bottles): <Text style={styles.hintLink} onPress={startLineup}>Scan</Text></Text>
@@ -798,14 +804,22 @@ export default function RackGridScreen() {
         {winesInRack.length} {winesInRack.length === 1 ? 'Wine' : 'Wines'} · {rackBottleCount} {rackBottleCount === 1 ? 'Bottle' : 'Bottles'} · {totalSlots} {totalSlots === 1 ? 'Slot' : 'Slots'}
       </Text>
 
-      {canEdit && placement.awaitingBottles > 0 && (
+      {canEdit && placement.lineupActive ? (
+        <View style={styles.banner}>
+          <Text style={styles.bannerText}>
+            Tap the empty slot for the first bottle on the left. Vinster will place the rest of the lineup horizontally from that position.
+          </Text>
+          <TouchableOpacity onPress={placement.placeLineupOneByOne} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <Text style={styles.bannerCancel}>Place bottles one by one instead</Text>
+          </TouchableOpacity>
+        </View>
+      ) : canEdit && placement.awaitingBottles > 0 && (
         <AwaitingChecklist
           wines={placement.checklist}
           rowOf={placement.checklistRow}
           activeId={placement.activeAwaitingId}
           onSelect={placement.setActiveAwaitingId}
           onTakeOut={placement.takeBackOut}
-          onLeaveRest={() => void placement.leaveRestUnplaced()}
         />
       )}
 
@@ -829,10 +843,6 @@ export default function RackGridScreen() {
             <Text style={styles.bannerText}>
               Tap an empty slot to place {pendingWine ? [pendingWine.producer, pendingWine.wine_name, pendingWine.vintage].filter(Boolean).join(' · ') : 'this wine'}
             </Text>
-            {/* Placing is optional: the wine stays in the cellar, unplaced. */}
-            <TouchableOpacity onPress={() => { setPendingWineId(null); setPendingAddMode(false); }} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <Text style={styles.bannerCancel}>Not now — leave it in my cellar</Text>
-            </TouchableOpacity>
           </View>
         )}
         {savedMsg && (

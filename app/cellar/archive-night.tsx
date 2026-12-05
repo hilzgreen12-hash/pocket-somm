@@ -180,7 +180,7 @@ export default function ArchiveNightScreen() {
           <PermissionScreen onRequest={requestPermission} hideBack />
         ) : (
           <View style={styles.cameraWrap}>
-            <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing="back" autofocus="on" />
+            <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing="back" autofocus="on" responsiveOrientationWhenOrientationLocked />
             {showInstruction ? (
               <View style={styles.instructionCard}>
                 <TouchableOpacity style={styles.instructionClose} onPress={() => setShowInstruction(false)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>

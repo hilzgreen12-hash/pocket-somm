@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, Modal, FlatList } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useQuery } from '@tanstack/react-query';
 import { useCellar } from '../hooks/useCellar';
 import { useRacks } from '../hooks/useRacks';
@@ -48,7 +49,7 @@ export function CellarWinePicker({
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.overlay}>
+      <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
         <View style={styles.sheet}>
           <Text style={styles.title}>Select from Cellar List</Text>
           <Text style={styles.subtitle}>{subtitle ?? (allowPlaced ? 'Pick a wine — already-placed bottles can be moved here.' : 'Unplaced wines — pick one to drop into this slot.')}</Text>
@@ -89,7 +90,7 @@ export function CellarWinePicker({
             <Text style={styles.cancelText}>Cancel</Text>
           </TouchableOpacity>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

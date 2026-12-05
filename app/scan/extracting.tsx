@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
 import { SearchProgress } from '../../src/components/SearchProgress';
 import { useKeepAwake } from 'expo-keep-awake';
-import { router, useNavigation } from 'expo-router';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useScanStore, type ScanAttempt } from '../../src/stores/scanStore';
 import { usePreferences } from '../../src/hooks/usePreferences';
 import { prepareScanTiles } from '../../src/services/ocr';
-import { finalizeRecommendation } from '../../src/services/recommender';
+import { finalizeRecommendation, recommendWines } from '../../src/services/recommender';
 import { startScanJob, pollScanJob, logScanClientError, MAX_SHARED_PDF_BYTES, type StartedScanJob } from '../../src/api/scanJob';
 import { showAlert } from '../../src/components/AppAlert';
 import { isNetworkError } from '../../src/api/invokeResilient';
@@ -30,7 +30,10 @@ type Stage = 'reading' | 'recommending' | 'error';
 
 export default function ExtractingScreen() {
   useKeepAwake();
+  // last=1: "Use The Last List" — the list is already read; only the picking runs.
+  const { last: lastParam } = useLocalSearchParams<{ last?: string }>();
   const { imageUri, imageUris, imageSource, onlineSource, preferences, setExtractedWines, setRecommendation, setError } = useScanStore();
+  const lastList = useScanStore((st) => (lastParam === '1' ? st.lastList : null));
   const { preferences: userProfile, prefsLoading } = usePreferences();
   const [stage, setStage] = useState<Stage>('reading');
   const [errorDetail, setErrorDetail] = useState('');
@@ -62,6 +65,10 @@ export default function ExtractingScreen() {
   useEffect(() => {
     if (started.current || prefsLoading) return;
     started.current = true;
+    if (lastList) {
+      void runLastList(tokenRef.current);
+      return;
+    }
     if (!imageUri && !imageUris && !onlineSource) {
       router.dismissTo('/scan/wine-list');
       return;
@@ -144,7 +151,7 @@ export default function ExtractingScreen() {
     const input = onlineSource?.fileUri
       ? { pdfBase64: await new File(onlineSource.fileUri).base64() }
       : onlineSource ? { sourceUrl: onlineSource.url } : { images };
-    const job = await startScanJob(input, { scanPreferences: preferences, profile, currency }, clientRef);
+    const job = await startScanJob(input, { scanPreferences: preferences, profile, currency, ...(onlineSource?.city ? { listCity: onlineSource.city } : {}) }, clientRef);
     return { job, currency };
   }
 
@@ -237,6 +244,48 @@ export default function ExtractingScreen() {
         ? "Vinster couldn't read this list just now. Please try again in a moment."
         : 'Vinster was unable to generate recommendations from this input — make sure the list is clear and well lit, with all the information in focus.';
       setErrorDetail(friendly);
+      setError(message);
+      phoneFailure(message);
+      setStage('error');
+    }
+  }
+
+  // "Use The Last List": new picks from the last list read, with the
+  // preferences just set. The server shortlists it the same way as a scan.
+  async function runLastList(token: { active: boolean }) {
+    const list = lastList!;
+    setStage('recommending');
+    try {
+      stepRef.current = 'checking the connection';
+      if (!(await ensureConnectionForUpload())) { router.dismissTo('/scan/wine-list'); return; }
+      stepRef.current = 'choosing from your last list';
+      const currency = userProfile?.defaultCurrency ?? 'GBP';
+      const recommendation = await recommendWines({
+        // The whole list (up to 400) taken evenly; recommend keeps the requested
+        // colours and the wines Vinster knows.
+        wines: list.wines.length <= 400 ? list.wines : Array.from({ length: 400 }, (_, i) => list.wines[Math.floor((i * list.wines.length) / 400)]),
+        ...preferences,
+        currency,
+      });
+      if (!token.active) return;
+      if (!recommendation.wines.length) {
+        setErrorDetail('No wines on this list matched your preferences. Try widening your budget or clearing a filter, then try again.');
+        setStage('error');
+        return;
+      }
+      setExtractedWines(list.wines);
+      setRecommendation(recommendation);
+      router.dismissTo('/scan/wine-list');
+      router.push('/scan/results');
+      noteHappyMoment('wine-list-scan');
+    } catch (err) {
+      if (!token.active) return;
+      const message = err instanceof Error ? err.message : String(err);
+      setErrorDetail(isNetworkError(err)
+        ? "Vinster couldn't reach the internet — you may be offline or on a weak signal. Find better reception and tap Try Again."
+        : /minute|too many|rate limit/i.test(message)
+        ? message
+        : "Vinster couldn't choose from your last list just now. Please try again in a moment.");
       setError(message);
       phoneFailure(message);
       setStage('error');

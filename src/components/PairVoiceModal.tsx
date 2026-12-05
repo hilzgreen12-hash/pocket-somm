@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Modal, View, Text, TextInput, TouchableOpacity, FlatList, StyleSheet, useWindowDimensions } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { router } from 'expo-router';
 import { useCellar } from '../hooks/useCellar';
 import { useChefLabelHistory } from '../hooks/useChefHistory';
@@ -293,7 +294,7 @@ function CellarPicker({ visible, wines, onClose, onPick }: { visible: boolean; w
   }, [wines, q]);
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={pick.overlay}>
+      <KeyboardAvoidingView behavior="padding" style={pick.overlay}>
         <View style={[pick.sheet, { maxHeight: height * 0.75 }]}>
           <Text style={pick.title}>Choose from my cellar</Text>
           <TextInput style={pick.input} value={q} onChangeText={setQ} placeholder="Filter your wines" placeholderTextColor="rgba(255,255,255,0.5)" autoCorrect={false} />
@@ -309,7 +310,7 @@ function CellarPicker({ visible, wines, onClose, onPick }: { visible: boolean; w
           />
           <TouchableOpacity onPress={onClose} style={{ alignSelf: 'center', paddingTop: 10 }}><Text style={pick.cancel}>Cancel</Text></TouchableOpacity>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

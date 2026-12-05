@@ -2,6 +2,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import { View, Text, ScrollView, FlatList, TouchableOpacity, StyleSheet, Modal, ActivityIndicator, Share, TextInput } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import * as ImagePicker from 'expo-image-picker';
 import * as Sharing from 'expo-sharing';
 import { captureRef } from 'react-native-view-shot';
@@ -1061,6 +1062,7 @@ export default function ChosenWinesScreen() {
 
       {/* "+ Add" → Select from Cellar: a review written onto one of your bottles. */}
       <Modal visible={cellarPickerOpen} transparent animationType="fade" onRequestClose={cancelCellarPicker}>
+        <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <TouchableOpacity style={styles.dropdownOverlay} activeOpacity={1} onPress={cancelCellarPicker}>
           <TouchableOpacity activeOpacity={1} style={styles.dropdownSheet} onPress={() => {}}>
             <Text style={styles.dropdownTitle}>Choose a cellar wine</Text>
@@ -1100,6 +1102,7 @@ export default function ChosenWinesScreen() {
             </TouchableOpacity>
           </TouchableOpacity>
         </TouchableOpacity>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* "+ Add Review" — Scan / Upload read a label into the review input;
@@ -1283,17 +1286,17 @@ export default function ChosenWinesScreen() {
               and "+ Add" to create one. Same pattern as Full Cellar List. */}
           <Text style={styles.filterHint}>Listed by {sortMode === 'recent' ? 'Recency' : sortLabel} · Swipe to view and create filters →</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterScroll} contentContainerStyle={styles.filterRow}>
-            <TouchableOpacity style={styles.filterChip} onPress={() => setOpenDropdown('month')}>
+            <TouchableOpacity style={[styles.filterChip, monthFilter !== 'all' && styles.filterChipSelected]} onPress={() => setOpenDropdown('month')}>
               <View style={styles.filterChipHeadingRow}>
-                <Text style={styles.filterChipLabel}>Month</Text>
-                <Text style={styles.filterChipChevron}>{openDropdown === 'month' ? '▴' : '▾'}</Text>
+                <Text style={[styles.filterChipLabel, monthFilter !== 'all' && styles.filterChipSelectedText]}>Month</Text>
+                <Text style={[styles.filterChipChevron, monthFilter !== 'all' && styles.filterChipSelectedText]}>{openDropdown === 'month' ? '▴' : '▾'}</Text>
               </View>
               <Text style={[styles.filterChipValue, monthFilter !== 'all' && { color: colors.gold }]} numberOfLines={1} ellipsizeMode="tail">{monthLabel(monthFilter)}</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.filterChip} onPress={() => setOpenDropdown('sort')}>
+            <TouchableOpacity style={[styles.filterChip, yourScoreLabel !== 'All' && styles.filterChipSelected]} onPress={() => setOpenDropdown('sort')}>
               <View style={styles.filterChipHeadingRow}>
-                <Text style={styles.filterChipLabel}>Your Score</Text>
-                <Text style={styles.filterChipChevron}>{openDropdown === 'sort' ? '▴' : '▾'}</Text>
+                <Text style={[styles.filterChipLabel, yourScoreLabel !== 'All' && styles.filterChipSelectedText]}>Your Score</Text>
+                <Text style={[styles.filterChipChevron, yourScoreLabel !== 'All' && styles.filterChipSelectedText]}>{openDropdown === 'sort' ? '▴' : '▾'}</Text>
               </View>
               <Text style={[styles.filterChipValue, yourScoreLabel !== 'All' && { color: colors.gold }]} numberOfLines={1} ellipsizeMode="tail">{yourScoreLabel}</Text>
             </TouchableOpacity>
@@ -1306,7 +1309,7 @@ export default function ChosenWinesScreen() {
               return (
                 <TouchableOpacity
                   key={f.id}
-                  style={[styles.filterChip, !isImport && styles.folderChip, active && (isImport ? styles.filterChipActive : styles.folderChipActive)]}
+                  style={[styles.filterChip, active && styles.filterChipSelected]}
                   onPress={() => setActiveCustomId((prev) => (prev === f.id ? null : f.id))}
                   onLongPress={() => openFilterOptions(f)}
                   delayLongPress={400}
@@ -1315,8 +1318,8 @@ export default function ChosenWinesScreen() {
                   {isImport ? (
                     <>
                       <View style={styles.filterChipHeadingRow}>
-                        <Text style={styles.filterChipLabel}>Import</Text>
-                        <Text style={styles.filterChipChevron}>▾</Text>
+                        <Text style={[styles.filterChipLabel, active && styles.filterChipSelectedText]}>Import</Text>
+                        <Text style={[styles.filterChipChevron, active && styles.filterChipSelectedText]}>▾</Text>
                       </View>
                       <Text style={[styles.filterChipValue, active && { color: colors.gold }]} numberOfLines={1} ellipsizeMode="tail">
                         {f.name.replace(/^import\s*[—-]\s*/i, '').trim()}
@@ -1325,12 +1328,13 @@ export default function ChosenWinesScreen() {
                   ) : (
                     <>
                       {/* The user's own folder: its name as the heading and how
-                          many wines it holds beneath, all in gold. */}
+                          many wines it holds beneath; gold only when selected,
+                          like every other filter. */}
                       <View style={styles.filterChipHeadingRow}>
-                        <Text style={[styles.filterChipLabel, styles.folderChipLabel]} numberOfLines={1} ellipsizeMode="tail">{f.name}</Text>
-                        <Text style={[styles.filterChipChevron, styles.folderChipLabel]}>▾</Text>
+                        <Text style={[styles.filterChipLabel, styles.folderChipLabel, active && styles.filterChipSelectedText]} numberOfLines={1} ellipsizeMode="tail">{f.name}</Text>
+                        <Text style={[styles.filterChipChevron, active && styles.filterChipSelectedText]}>▾</Text>
                       </View>
-                      <Text style={[styles.filterChipValue, styles.folderChipLabel]} numberOfLines={1}>
+                      <Text style={[styles.filterChipValue, active && styles.filterChipSelectedText]} numberOfLines={1}>
                         {(() => { const n = folderCounts.get(f.id) ?? 0; return `${n} ${n === 1 ? 'Wine' : 'Wines'}`; })()}
                       </Text>
                     </>
@@ -1369,6 +1373,7 @@ export default function ChosenWinesScreen() {
             windowSize={11}
             removeClippedSubviews
             keyboardShouldPersistTaps="handled"
+            automaticallyAdjustKeyboardInsets
             ListEmptyComponent={
               <View style={styles.emptyFilter}>
                 <Text style={styles.emptyBody}>No reviews match these filters.</Text>
@@ -1521,13 +1526,12 @@ const styles = StyleSheet.create({
   filterScroll: { flexGrow: 0, flexShrink: 0 },
   filterRow: { paddingHorizontal: spacing.xl, paddingVertical: spacing.sm, gap: spacing.sm },
   filterChip: { width: 120, height: 56, borderWidth: 1, borderColor: colors.borderLight, borderRadius: 12, paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, marginRight: spacing.sm, justifyContent: 'center', alignItems: 'flex-start', overflow: 'hidden' },
-  // A selected folder chip.
-  filterChipActive: { borderColor: colors.gold },
+  // Any selected filter (Vinster's or the user's own): gold. Unselected: white.
+  filterChipSelected: { borderColor: colors.gold, backgroundColor: 'rgba(224,184,74,0.12)' },
+  filterChipSelectedText: { color: colors.gold },
   // The user's own folders: gold outline and gold type, so they stand apart
   // from Vinster's filters; a selected one gets a thicker outline and a tint.
-  folderChip: { borderColor: colors.gold },
-  folderChipActive: { borderColor: colors.gold, borderWidth: 2, backgroundColor: 'rgba(224,184,74,0.12)' },
-  folderChipLabel: { color: colors.gold, flexShrink: 1 },
+  folderChipLabel: { flexShrink: 1 },
 
   customChipAdd: { height: 56, justifyContent: 'center', borderWidth: 1, borderStyle: 'dashed', borderColor: colors.gold, borderRadius: 12, paddingHorizontal: spacing.md, marginRight: spacing.sm },
   customChipAddText: { fontFamily: fonts.headingSemibold, fontSize: 14, color: colors.gold },

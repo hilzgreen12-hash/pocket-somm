@@ -148,6 +148,8 @@ export default function OnboardingScreen() {
         onboardingCompleted: true,
       });
 
+      const uid = session?.user.id;
+      if (uid) await AsyncStorage.setItem(`vinster_onboarded_${uid}`, '1').catch(() => {});
       qc.invalidateQueries({ queryKey: ['onboarding-complete'] });
       qc.invalidateQueries({ queryKey: ['preferences'] });
       router.replace('/(tabs)');

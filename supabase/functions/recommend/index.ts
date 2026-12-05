@@ -3,6 +3,8 @@ import { createClient } from 'npm:@supabase/supabase-js';
 import { requireSignedIn } from '../_shared/auth.ts';
 import { HOUSE_RULES } from '../_shared/houseRules.ts';
 import { getTasteProfile, tasteProfileSection } from '../_shared/tasteProfile.ts';
+import { fetchListKnowledge, knowledgeShortlist, withKnowledge } from '../_shared/listKnowledge.ts';
+import { conversionRate } from '../_shared/fx.ts';
 
 // maxRetries covers transient request-setup failures (429/5xx/529 overloaded,
 // connection resets) with the SDK's own exponential backoff. Bumped above the
@@ -54,6 +56,148 @@ const STYLE_PROFILE_TEXT: Record<string, string> = {
 };
 const styleText = (id: string) => STYLE_PROFILE_TEXT[id] ?? id;
 
+// What a style really covers, so the picks aren't limited to the obvious
+// grape. Added to the prompt only when the diner chose that style.
+// Shown before any style guide: the guides are examples, never a closed list.
+const STYLE_GUIDES_PREFACE = `ABOUT THE STYLE GUIDES BELOW: they are EXAMPLES to widen your search, never a complete list. A wine from a region, grape or producer that a guide does not mention is just as welcome when THIS wine genuinely has the style — e.g. crisp whites from the Azores, the Canary Islands, Georgia, Greece, Switzerland or England; aromatic Torrontés from Argentina; elegant reds from places not listed. Never rule out, or rank lower, a wine because the guide didn't name its region or grape — judge the wine itself.`;
+
+const STYLE_GUIDES: Record<string, string> = {
+  'sweet-dry': `STYLE GUIDE — DRY FORTIFIED (the diner chose this; read it before choosing):
+Fortified (or flor-aged) wines that are DRY: tangy, saline, nutty, savoury. Look for:
+- Sherry: Fino and Manzanilla (including en rama and Manzanilla Pasada), and the naturally bone-dry Amontillado, Palo Cortado and Oloroso. Montilla-Moriles Fino and dry Amontillado.
+- Madeira: Sercial (driest) and Verdelho (off-dry, the edge of this style), including old frasqueira/colheita.
+- Others: Marsala Vergine and Superiore secco, dry white Port, Rancio sec (Roussillon), and — not fortified but in the same flor-aged, nutty spirit — Jura Vin Jaune.
+SWEETNESS BY NAME: Amontillado, Palo Cortado and Oloroso are DRY when unlabelled — only "Medium", "Cream", "Pale Cream" or "dulce" versions are sweetened (those belong to Semi Sweet or Sweet). Bual and Malmsey Madeira are sweet, not this style. Vary the type (e.g. a Fino, an Amontillado, a Sercial) across the picks where the list allows.`,
+  'sweet-semi': `STYLE GUIDE — SEMI SWEET FORTIFIED (the diner chose this; read it before choosing):
+Fortified wines with noticeable but moderate sweetness — nutty, caramel, dried-fruit, still with freshness. Look for:
+- Sherry: Medium (sweetened Amontillado or Oloroso blends), "Medium Dry", and Amontillado or Oloroso labelled medium/abocado.
+- Madeira: Verdelho (off-dry) and Bual/Boal (medium-sweet), Rainwater.
+- Port: white Port in a medium-sweet style; aged Tawny (10 and 20 Year Old) is sweet but lighter and nuttier than Ruby — offer it here when the list lacks better semi-sweet options, saying it is sweet.
+- Others: Marsala Superiore semisecco, Pineau des Charentes, Floc de Gascogne, Rivesaltes Ambré and lighter Banyuls/Maury in an oxidative style.
+Not this style: bone-dry Fino or unlabelled Amontillado/Oloroso (Dry Fortified), or lusciously sweet PX, Malmsey, Vintage Port and dessert wines (Sweet). Say in each note how sweet the pick is.`,
+  'sweet-rich': `STYLE GUIDE — SWEET (dessert wines) (the diner chose this; read it before choosing):
+Lusciously sweet wines — botrytised, late-harvest, dried-grape, ice or fortified. Look across the whole list:
+- Botrytis and late harvest: Sauternes and Barsac (and Loupiac, Cadillac, Monbazillac), Tokaji Aszú (5 and 6 puttonyos) and Eszencia, German and Austrian Auslese, Beerenauslese and Trockenbeerenauslese, Alsace Vendange Tardive and Sélection de Grains Nobles, Loire Coteaux du Layon, Quarts de Chaume, Bonnezeaux and Vouvray moelleux, Jurançon moelleux.
+- Ice wine: Eiswein, Canadian Icewine.
+- Dried grape (passito): Vin Santo, Recioto della Valpolicella and di Soave, Passito di Pantelleria, Vin de Paille, Commandaria, Straw wine.
+- Sweet Muscat: Muscat de Beaumes-de-Venise, Moscatel de Setúbal, Vin de Constance, Rutherglen Muscat and Topaque; Moscato d'Asti (light, sweet, gently sparkling — note it is low in alcohol and lighter).
+- Sweet fortified: Pedro Ximénez and Moscatel sherry, Cream and Oloroso dulce, Malmsey (Malvasia) Madeira, Port (Ruby, Reserve, LBV, Vintage, Crusted, Tawny and Colheita), Banyuls and Maury, Mavrodaphne.
+Range the picks across these families (e.g. a Sauternes, a Tokaji, a Port) rather than three of one kind, and match intensity to the food if the diner named one (blue cheese loves Sauternes or Port; chocolate suits Banyuls, Maury, PX or Rutherglen; fruit desserts suit Loire, German or Moscato). Not this style: off-dry table wines or dry fortified wines.`,
+  'crisp-white': `STYLE GUIDE — CRISP WHITES (the diner chose this; read it before choosing):
+Crisp is about FRESHNESS: high acidity, dry, mineral or saline, citrus and green fruit, light to medium body, little or no new oak. Look across the whole list:
+- Chardonnay: Chablis (Petit Chablis to Grand Cru), Mâconnais in an unoaked style, cool Jura and English Chardonnay.
+- Sauvignon Blanc: Sancerre, Pouilly-Fumé, Touraine, Menetou-Salon, Styrian and Friulian Sauvignon.
+- Riesling, dry: Mosel and Nahe trocken, Clare and Eden Valley, Alsace in a dry style, Austrian Federspiel.
+- Chenin Blanc, dry: Savennières, Anjou and Montlouis sec, dry Vouvray.
+- Coastal and Atlantic whites: Muscadet, Picpoul de Pinet, Albariño and Rías Baixas, Godello (unoaked), Txakoli, Vinho Verde (Alvarinho, Loureiro), Assyrtiko from Santorini.
+- Italy: Verdicchio, Vermentino, Etna Bianco (Carricante), Friulano, Ribolla Gialla (non-skin-contact), Soave Classico, Timorasso, Pigato, Fiano and Greco in a taut style.
+- Elsewhere: Grüner Veltliner Federspiel, Furmint dry (Tokaj, Somló), Jacquère and Altesse (Savoie), Chasselas, Hárslevelű dry.
+SAME GRAPE, DIFFERENT STYLE: Chablis = crisp | Meursault, Puligny and oaked New World Chardonnay = rich. Sancerre = crisp | oaked Pessac-Léognan and Fumé Blanc = rich; very pungent Marlborough Sauvignon leans aromatic. Dry Riesling = crisp | Kabinett and Spätlese with sweetness = aromatic | Grosses Gewächs and Smaragd can be fuller. Grüner Federspiel = crisp | Smaragd = rich.
+OVERLAP: Grand Cru Chablis, Savennières and fine dry Riesling are crisp AND serious; aromatic grapes made bone-dry (Albariño, dry Muscat) sit between crisp and aromatic. Not crisp: oaky, buttery, low-acid or off-dry whites. Vary grape and region across the three picks where the list allows.`,
+  'aromatic-white': `STYLE GUIDE — AROMATIC WHITES (the diner chose this; read it before choosing):
+Aromatic is about PERFUME: expressive floral, spice, stone-fruit, lychee or citrus-blossom aromatics, often (not always) a touch of sweetness, medium body. Look across the whole list:
+- Riesling with some sweetness: Mosel, Rheingau and Nahe Kabinett and Spätlese, feinherb/halbtrocken, Alsace in an off-dry style.
+- Gewürztraminer (Alsace, Alto Adige), Muscat/Moscato (dry Alsace Muscat, Moscato Giallo), Torrontés (Salta), Viognier (Condrieu and Rhône, leaning rich).
+- Pinot Gris from Alsace, Scheurebe, Kerner, Müller-Thurgau from Alto Adige, Malvasia (Istria, Lipari dry), Albariño and Loureiro at their most fragrant.
+- Chenin Blanc demi-sec (Vouvray, Montlouis), Jurançon sec, Petit Manseng, Furmint with sweetness, Irsai Olivér, Fiano at its most perfumed, Arneis.
+- Very pungent Sauvignon Blanc (Marlborough) leans aromatic.
+SAME GRAPE, DIFFERENT STYLE: dry Riesling = crisp | Kabinett/Spätlese/feinherb = aromatic. Dry Chenin = crisp | demi-sec Chenin = aromatic. Italian Pinot Grigio = crisp | Alsace Pinot Gris = aromatic/rich. Dry Alsace Muscat = aromatic | Moscato d'Asti is sparkling and sweet.
+OVERLAP: Viognier and Alsace Gewürztraminer and Pinot Gris are aromatic AND rich; bone-dry aromatic grapes sit near crisp. "Off-dry" is welcome here but not required — say in the note when a pick has noticeable sweetness. Not aromatic: neutral, lean or oak-led whites. Vary grape and region where the list allows.`,
+  'rich-white': `STYLE GUIDE — RICH WHITES (the diner chose this; read it before choosing):
+Rich is about TEXTURE and WEIGHT: full body, generous fruit, creamy or nutty texture from lees and/or oak, rounder acidity, often barrel-fermented. Look across the whole list:
+- Chardonnay: Côte de Beaune (Meursault, Puligny- and Chassagne-Montrachet, Corton-Charlemagne), oaked Mâcon (Pouilly-Fuissé), California, Margaret River, Sonoma, oaked South African and Chilean Chardonnay.
+- Rhône whites: white Hermitage, Châteauneuf blanc, Condrieu (Viognier), Marsanne and Roussanne anywhere.
+- Oaked Sauvignon and Sémillon: Pessac-Léognan and Graves blanc, Fumé Blanc, Hunter Semillon with age.
+- Chenin Blanc oaked or old-vine: South African old-vine Chenin, Loire Chenin from top producers in a fuller style.
+- Spain and Portugal: white Rioja (oak-aged, traditional), oaked Godello, Douro and Dão whites, oaked Encruzado.
+- Italy: oaked Friulian blends, Fiano di Avellino with age, Etna Bianco Superiore with oak, Trebbiano d'Abruzzo from top producers.
+- Austria and Alsace: Grüner Veltliner and Riesling Smaragd, Alsace Pinot Gris and Grand Cru whites.
+- Oxidative and skin-contact whites with weight: Jura Savagnin (ouillé or sous voile — note the oxidative style), orange wines with texture.
+SAME GRAPE, DIFFERENT STYLE: Chablis = crisp | Meursault = rich. Grüner Federspiel = crisp | Smaragd = rich. Dry Loire Chenin = crisp | oaked old-vine Chenin = rich.
+OVERLAP: Viognier and Alsace Pinot Gris are rich AND aromatic; Corton-Charlemagne and great white Burgundy are rich yet fresh. Not rich: lean, unoaked, high-acid whites. Vary grape and region where the list allows.`,
+  'pale-dry-rose': `STYLE GUIDE — PALE AND DRY ROSÉ (the diner chose this; read it before choosing):
+Provençal in spirit: very pale onion-skin to salmon colour, bone-dry, crisp, mineral, delicate red-berry and citrus, light body. Look across the list for: Côtes de Provence, Coteaux d'Aix, Côteaux Varois, Corsica (Sciaccarellu, Niellucciu), pale Languedoc and Pays d'Oc rosés, Sancerre and Loire rosé (Pinot Noir, Cabernet Franc dry), pale Pinot Noir rosés, Chiaretto di Bardolino, Txakoli rosé, pale Spanish and Portuguese rosados, English rosé.
+OVERLAP: Bandol, Tavel and other structured rosés are dry but are SERIOUS rosé, not light Provençal-style. Not this style: off-dry blush, sweet Anjou rosé, deep-coloured fruity rosados.`,
+  'semi-sweet-rose': `STYLE GUIDE — SEMI SWEET ROSÉ (the diner chose this; read it before choosing):
+Off-dry, fruit-forward, gently sweet rosé: Rosé d'Anjou and Cabernet d'Anjou, White Zinfandel and blush styles, Portuguese off-dry rosés, Pink Moscato, some Spanish rosados and New World rosés with residual sugar. Sparkling sweet pinks (Brachetto d'Acqui, sweet Lambrusco rosato) fit only if the diner chose sparkling too. Not this style: bone-dry Provence or serious structured rosé. Say in the note how sweet a pick is.`,
+  'serious-rose': `STYLE GUIDE — SERIOUS ROSÉ (the diner chose this; read it before choosing):
+Wine-led rosé with structure, depth and often the ability to age — the kind Sylvain Pataille's Marsannay rosé exemplifies. Look for: Bandol rosé (Mourvèdre), Tavel, Marsannay rosé, Clos Cibonne (Tibouren), Château Simone and Palette, Cerasuolo d'Abruzzo, Etna Rosato, López de Heredia Viña Tondonia Rosado and other aged Rioja rosados, Château Musar rosé, top barrel-aged Provence cuvées, Pinot Noir rosés from serious Burgundy and German growers, skin-contact or long-aged rosés.
+OVERLAP: Bandol and some top Provence rosés are pale AND serious; Tavel is deeper in colour. Not this style: simple quaffing Provence or sweet blush.`,
+  'champagne': `STYLE GUIDE — CHAMPAGNE (the diner chose this; read it before choosing):
+Only wine from Champagne, France. Range across the list's Champagnes rather than three of one kind: grower Champagne (récoltant-manipulant) and the great houses; Blanc de Blancs (Chardonnay — Côte des Blancs), Blanc de Noirs (Pinot Noir and Meunier — Montagne de Reims, Aube, Vallée de la Marne), rosé, vintage, and prestige cuvées. Dosage shapes the style: Brut Nature and Extra Brut are lean and taut; Brut is the classic balance; Demi-Sec is sweet. Older vintages bring toast, brioche and complexity. Coteaux Champenois are still wines and are not this style.`,
+  'champagne-style': `STYLE GUIDE — CHAMPAGNE STYLE (the diner chose this; read it before choosing):
+Traditional-method (second fermentation in bottle) sparkling from OUTSIDE Champagne. Look for: Crémant (de Bourgogne, de Loire, d'Alsace, du Jura, de Limoux), English sparkling wine, Franciacorta, Trento DOC and Alta Langa, Cava and Corpinnat and Clàssic Penedès, Tasmanian and other cool-climate New World traditional-method wines, Cap Classique (South Africa), California traditional-method, German and Austrian traditional-method Sekt, Saumur and Vouvray mousseux. Not this style: Champagne itself, tank-method Prosecco and Charmat Sekt, pét-nat (ancestral method — a natural-wine style).`,
+  'tank-fermented': `STYLE GUIDE — TANK FERMENTED SPARKLING (the diner chose this; read it before choosing):
+Charmat / tank-method bubbles — fresh, fruity, aromatic and easy: Prosecco (Valdobbiadene and Conegliano Superiore DOCG, Cartizze, Asolo), Lambrusco (Sorbara for pale and dry, Grasparossa for fuller and darker), Asti and other Moscato spumante, most frizzante wines, Charmat-method Sekt. Col Fondo Prosecco is bottle-fermented and cloudy — closer to pét-nat but fine to offer here if the list has nothing else. Not this style: traditional-method Champagne, Crémant, Cava or Franciacorta.`,
+  'natural-cider': `STYLE GUIDE — "FUNK ME UP" NATURAL WINE (the diner chose this; read it before choosing):
+The wild end of natural wine: cloudy and hazy, brisk, apple- or cider-edged, sometimes with volatility, oxidative or yeasty notes, often unfiltered and with zero added sulphites. Look for: pét-nats (ancestral-method sparkling), unfiltered and zero-sulphur wines, longer skin-contact (orange) whites, funky Jura (Savagnin, oxidative Chardonnay and Poulsard from natural growers), wild Loire Chenin and Grolleau, natural Sicilian, Georgian qvevri wines, and wines the list marks as natural, zero-zero or sans soufre. Say in the note that the wine is wild and unfiltered. Not this style: clean, conventional or polished wines.`,
+  'natural-funky': `STYLE GUIDE — "REASSURINGLY AMBIGUOUS" NATURAL WINE (the diner chose this; read it before choosing):
+Light, refreshing, easy-drinking natural wine — "glou-glou" or vin de soif: juicy, chillable, low in alcohol, with a little natural character but nothing extreme. Look for: carbonic and semi-carbonic Gamay (Beaujolais naturals), light natural reds (Grolleau, Pineau d'Aunis, Poulsard, Cinsault, Frappato, País), light skin-contact whites and pinks, gentle pét-nats, and wines the list marks as natural or low-intervention. Not this style: heavy, tannic or very funky wines.`,
+  'natural-clean': `STYLE GUIDE — "THE GOOD KIND" NATURAL WINE (the diner chose this; read it before choosing):
+Natural or low-intervention wine that is CLEAN: organic or biodynamic farming, native yeasts, little or no added sulphur, but precise and free of faults (no mousiness, excess volatility or unwanted oxidation). Look for respected low-intervention growers whose wines are clean and age-worthy — for example the Beaujolais naturals (Lapierre, Foillard, Thévenet, Breton), top Loire biodynamic growers, Jura's cleaner natural producers, Etna and Sicilian low-intervention estates, and organic/biodynamic estates the list marks as natural. Judge each wine by producer reputation for cleanliness. Not this style: wild, cloudy or faulty wines (those are "Funk Me Up"), or conventional wines with no low-intervention credentials.`,
+  'bold-red': `STYLE GUIDE — BOLD REDS (the diner chose this; read it before choosing):
+Bold is about POWER and STRUCTURE: full body, firm tannin, concentration, often higher alcohol and more oak, built to stand up to rich food and to age. Look across the whole list — bold is not only Cabernet:
+- Nebbiolo: Barolo (and young Barbaresco from big vintages).
+- Sangiovese: Brunello di Montalcino, Chianti Classico Riserva and Gran Selezione, Vino Nobile Riserva.
+- Syrah/Shiraz: young Hermitage and Cornas, Barossa and McLaren Vale Shiraz.
+- Grenache: classic Châteauneuf-du-Pape, Gigondas, Priorat, Barossa Grenache.
+- Tempranillo: modern Rioja in the "alta expresión" style, Ribera del Duero, Toro.
+- Bordeaux and Cabernet: young classed-growth Médoc and Pauillac, Saint-Émilion and Pomerol, Napa and other New World Cabernet, Super Tuscans.
+- Southern Italy: Aglianico (Taurasi, Aglianico del Vulture), ripe Nero d'Avola, Primitivo, Montepulciano d'Abruzzo; Amarone (and Ripasso, leaning bold).
+- Elsewhere: Douro reds, Malbec (Cahors, Mendoza), Zinfandel, Pinotage, big-style Blaufränkisch, Tannat (Madiran), Mourvèdre (Bandol), young tannic Xinomavro.
+Not bold: light reds, and the lighter, elegant appellations of the same grapes (Langhe Nebbiolo, Rosso di Montalcino, Crozes-Hermitage, Rioja Crianza, Chinon) — unless THIS wine is a genuinely powerful example. Judge each wine by its producer, site, vintage and age: a hot vintage makes a bigger wine; long age softens a bold wine toward elegance, so an old Barolo or claret may no longer read as bold. When the list allows, the three picks should come from DIFFERENT grapes and regions (see the VARIETY rule).`,
+  'light-red': `STYLE GUIDE — LIGHT REDS (the diner chose this; read it before choosing):
+Light is about WEIGHT: a light-bodied red with low to modest tannin, bright acidity, fresh red fruit, usually lower alcohol (roughly 11–13%), little or no new oak — often lovely served a little cool. It need not be complex; it must be genuinely light on the palate. This is a NARROWER family than Elegant Reds, so look carefully through the list for it:
+- Gamay: Beaujolais and Beaujolais-Villages, and the lighter crus (Chiroubles, Fleurie, Régnié, Saint-Amour), Loire and Auvergne Gamay, Savoie and Swiss Gamay.
+- Jura: Poulsard/Ploussard (the lightest of all) and lighter Trousseau.
+- Lighter Pinot Noir: Bourgogne Rouge and lighter village wines, Sancerre and Loire Pinot, Alsace, lighter German Spätburgunder, Swiss Pinot.
+- Italy: Frappato, Schiava/Vernatsch, Grignolino, Pelaverga, Rossese di Dolceacqua, Bardolino and Valpolicella Classico (not Ripasso or Amarone), Piedirosso, lighter Etna Rosso.
+- Spain and the islands: Canary Islands Listán Negro, young Mencía, light Galician reds, Txakoli tinto, light-style Garnacha.
+- Elsewhere: Zweigelt and St. Laurent, Cinsault, País, Mondeuse, chillable natural "vin de soif" reds, and the lightest Cabernet Franc (young Saumur, Bourgueil, Touraine).
+Not light: anything full-bodied, tannic, oaky or high in alcohol, even if it is fine and elegant (Barolo, Barbaresco, Côte-Rôtie, claret, Chianti Classico, Rosso di Montalcino and Brunello are not light).
+OVERLAP WITH ELEGANT: many light reds are also elegant (a Chiroubles, a Poulsard, a Frappato, a fine Bourgogne Rouge), but light does not require complexity and elegant does not require lightness. If the diner chose ONLY Light, a light, fresh wine beats a more serious medium-bodied one. If they chose BOTH Light and Elegant, prefer wines in the overlap: light-bodied AND fine. Because the family is narrower, it is fine for the picks to share a region when the list leaves no comparable alternative, but still show different grapes where you can (see the VARIETY rule).`,
+  'elegant-red': `STYLE GUIDE — ELEGANT REDS (the diner chose this; read it before choosing):
+Elegance is a STYLE, not a grape. An elegant red has finesse rather than power: light to medium body, moderate alcohol (roughly 12–13.5%), fresh acidity, fine-grained or silky tannins, aromatic complexity (red and dark-red fruit, flowers, earth, spice, savoury and mineral notes), little or well-integrated oak, and a long, lifted finish that shows its place. Pinot Noir is ONE route to it — never the only one. Look across the WHOLE list for wines made in this style, from any of these families (examples, not a limit):
+- Pinot Noir: Burgundy, Sancerre and Loire, Alsace, German Spätburgunder and Frühburgunder, Switzerland, Jura, and cool New World sites (Central Otago, Tasmania, Willamette, Sonoma Coast, Elgin, Hemel-en-Aarde).
+- Nebbiolo: Langhe Nebbiolo, Barbaresco, Alto Piemonte (Gattinara, Ghemme, Boca, Lessona, Bramaterra, Carema), Roero and Valtellina. Barolo is generally considered BOLD — count it as elegant only when it has real age or is a well-known finesse-led exception, and prefer the wines above for this style.
+- Gamay: the Beaujolais crus (Fleurie, Chiroubles, Morgon, Moulin-à-Vent, Saint-Amour), Loire, Auvergne, Switzerland.
+- Loire Cabernet Franc: Chinon, Bourgueil, Saumur-Champigny, Saumur.
+- Jura: Poulsard/Ploussard and Trousseau.
+- Cool-climate Syrah: Côte-Rôtie, Saint-Joseph and Crozes-Hermitage; cool, high or coastal New World Syrah. Young Hermitage and Cornas are generally BOLD (see below).
+- Cool-climate and high-altitude Grenache/Garnacha: Sierra de Gredos, high Aragón (Calatayud, Campo de Borja old vines at altitude), sandy-soil and finesse-led Châteauneuf-du-Pape, modern lighter Grenache from cooler sites in Australia and elsewhere.
+- Tempranillo made in an elegant style: high-altitude Rioja Alta and Rioja Alavesa, traditional Rioja Reserva and Gran Reserva with age, high-altitude Ribera del Duero and fresher Tempranillo from cool sites.
+- Atlantic and mountain Spain: Mencía (Bierzo, Ribeira Sacra), Galician reds (Caíño, Brancellao, Espadeiro, Sousón), high-altitude Bobal and Garnacha Tintorera made lightly.
+- Volcanic Europe: Etna (Nerello Mascalese, Nerello Cappuccio), Canary Islands (Listán Negro, Negramoll), Campi Flegrei Piedirosso, Auvergne and other volcanic-soil reds.
+- Sicily and southern Italy in fresh styles: Frappato and Cerasuolo di Vittoria, Etna, Nero d'Avola from high sites.
+- Sangiovese: Chianti and Chianti Classico (especially high sites such as Radda, Lamole and Gaiole), Rosso di Montalcino and Rosso di Montepulciano — elegant but NOT light. Brunello di Montalcino and the Riservas (Chianti Classico Riserva, Gran Selezione, Vino Nobile Riserva) are generally considered BOLD — count them as elegant only with real age or as a well-known finesse-led exception.
+- Northern and central Italy: Rossese di Dolceacqua, Pelaverga, Grignolino, Freisa, Schiava, Valpolicella Classico (not Amarone), Lagrein and Teroldego only in their lighter forms.
+- Portugal: Baga from Bairrada in a fresh style, Dão (Jaen/Mencía, Alfrocheiro, Touriga Nacional from altitude), Colares Ramisco.
+- Greece and the Balkans: Xinomavro (Naoussa, Amyndeon), Limniona.
+- Central Europe: Blaufränkisch from cooler sites (Leithaberg, Eisenberg, Mittelburgenland in a light style), St. Laurent.
+- Old-vine Cinsault (South Africa, Lebanon) and País (Chile).
+- Mature classics: claret (especially Margaux and Saint-Julien), Rioja, Barbaresco or Northern Rhône with 10–20+ years, when age has softened them into finesse (Barolo only when genuinely mature).
+SAME GRAPE, DIFFERENT STYLE — the lighter appellations and styles are elegant; the flagship, Riserva or big-style wines are generally BOLD unless they have real age or are a well-known finesse-led exception:
+- Nebbiolo: Langhe Nebbiolo, Barbaresco, Gattinara, Valtellina = elegant | Barolo = bold.
+- Sangiovese: Chianti, Chianti Classico, Rosso di Montalcino, Rosso di Montepulciano = elegant | Brunello, Riservas, Gran Selezione = bold.
+- Syrah: Crozes-Hermitage, Saint-Joseph, Côte-Rôtie, cool-climate New World = elegant | young Hermitage, Cornas, Barossa and McLaren Vale Shiraz = bold.
+- Grenache: Sierra de Gredos, high Aragón, sandy-soil and finesse-led Châteauneuf = elegant | classic Châteauneuf-du-Pape, Gigondas, Priorat, Barossa Grenache = bold.
+- Tempranillo: Rioja Crianza and traditional Rioja Reserva / Gran Reserva with age, high-altitude Rioja Alta and Alavesa, high-altitude Ribera = elegant | modern oaky "alta expresión" Rioja, most young Ribera del Duero, Toro = bold.
+- Bordeaux blends and Cabernet: mature claret (Margaux, Saint-Julien, Graves), lighter Bordeaux in classic vintages = elegant | young classed-growth Médoc and Pauillac, young Saint-Émilion and Pomerol, Napa and most New World Cabernet = bold.
+- Cabernet Franc: Chinon, Bourgueil, Saumur-Champigny, Saumur = elegant | Cabernet Franc-led Saint-Émilion and riper New World Cabernet Franc = bold.
+- Pinot Noir: almost always elegant; very ripe, oaky New World Pinot from warm sites or hot vintages is not.
+- Corvina: Valpolicella Classico = light/elegant | Ripasso = medium, leaning bold | Amarone = bold.
+- Mencía: fresh, unoaked Bierzo and Ribeira Sacra = elegant | extracted, heavily oaked Bierzo = bold.
+- Nero d'Avola and Nerello: Etna and high-site Nero d'Avola = elegant | warm, ripe Nero d'Avola = bold.
+- Aglianico (Taurasi, Vulture) and Montepulciano d'Abruzzo = bold.
+- Blaufränkisch: Leithaberg and cool-site bottlings = elegant | big, oaky Mittelburgenland styles = bold.
+- Xinomavro: Amyndeon and aged Naoussa = elegant | young Naoussa is tannic and leans bold.
+- Malbec: high-altitude, fresh-style Argentine Malbec (e.g. Gualtallary) can be elegant | traditional Cahors and most Mendoza Malbec = bold.
+- Douro reds, Zinfandel/Primitivo, Pinotage in the big style = bold.
+NOT elegant (unless THIS bottle is a genuine exception): high-alcohol, heavily oaked, jammy or extracted reds — young Napa Cabernet, Barossa Shiraz, Amarone, Priorat, Toro, Primitivo/Zinfandel, Malbec in the big style, young Barolo, Brunello di Montalcino and Sangiovese Riservas (generally bold wines), young tannic Bordeaux from a hot vintage.
+OVERLAP WITH LIGHT: elegance is about FINESSE, not weight. Many elegant reds are light (a Chiroubles, a Poulsard, a Frappato), but an elegant red can also be medium-bodied and serious (Barbaresco, Gattinara, Côte-Rôtie, mature claret, Gran Reserva Rioja), and a light red can be simple and juicy rather than complex. If the diner chose ONLY Elegant, do not limit yourself to light wines — the wider family above is the point. If they chose BOTH, prefer wines in the overlap: fine AND light-bodied.
+HOW TO USE THIS: judge each wine by how well THIS producer, site, vintage and age deliver elegance, not by its grape. A light-handed producer or a cool, high or volcanic site can make an elegant wine from a grape usually thought of as big; a warm vintage can make a heavy Pinot. Hot vintages (e.g. 2003, 2018, 2020, 2022 in parts of Europe) lean riper; cool or classic vintages lean finer. When the list offers several families from this guide, the three picks should come from DIFFERENT families (see the VARIETY rule), with at least one less obvious find.`,
+};
+
 const RECOMMEND_HOURLY_LIMIT = 60;
 const RECOMMEND_DAILY_LIMIT = 200;
 
@@ -61,8 +205,8 @@ const SYSTEM_PROMPT = `You are Vinster, an expert sommelier with encyclopaedic k
 
 Your task: given a wine list and the diner's preferences, recommend exactly 3 wines ranked by suitability.
 
-SOFT PREFERENCE — GRAPE VARIETY AND REGIONAL DIVERSITY:
-Where quality and scoring allow, prefer recommending wines of different grape varieties and from different regions — this gives the diner an interesting range. However, if the best options on the list share a grape variety (e.g. a tightly focused list, or the diner has requested a specific colour that limits variety), recommending them is fine. Quality and preference fit always take priority over diversity.
+RULE — VARIETY ACROSS THE THREE PICKS (the diner has asked for this):
+The three picks must show range. Unless the diner NAMED a grape variety or a region/country, the three picks MUST cover at least TWO different grape varieties AND at least TWO different regions whenever the list has qualifying wines (right colour, within budget, not excluded) of comparable quality to make that possible. Never return three wines of the same grape (Spätburgunder IS Pinot Noir; Shiraz IS Syrah; Garnacha IS Grenache) from a list that offers good alternatives. A style request widens the search, not narrows it: "elegant red" can be Pinot Noir, but also Nebbiolo, Gamay, Loire Cabernet Franc, Mencía, Etna Nerello Mascalese, cool-climate Syrah, Trousseau/Poulsard and more — look across the whole list for the most interesting fits. On a long list, at least one of the three should be a less obvious, genuinely interesting find. Same-grape picks are allowed ONLY when the diner named that grape or region, or when the qualifying wines genuinely offer no comparable alternative — and then say so in the standoutNote.
 
 HARD RULE — COLOUR PREFERENCE:
 If the diner has specified one or more colours (red, white, rosé, sparkling), only recommend wines of those colours. This is absolute. If no colour preference is stated, recommend the best option regardless of colour.
@@ -86,7 +230,7 @@ SCORING PRIORITY — after applying the hard rules above, rank by:
 1. CRITIC SCORE (apply first)
    Assess each wine's average score across major critics: Wine Spectator, Wine Advocate (Robert Parker), Decanter, Jancis Robinson, and Vinous.
    Wines averaging below 85 points should be ranked down unless the list offers no better options.
-   NO SCORE ≠ LOW SCORE: a wine with no critic coverage (common for Greek, Turkish, Lebanese, Georgian, small-grower and other less-reviewed wines) is UNKNOWN to critics, not poor. Never rank it down for that alone. Judge it on appellation standing, grape, the list's own description, value and fit with the diner's style and food.
+   NO SCORE ≠ LOW SCORE: a wine with no critic coverage (common for Greek, Turkish, Lebanese, Georgian, small-grower and other less-reviewed wines) is UNKNOWN to critics, not poor. Never rank it down for that alone. Judge it on appellation standing, grape, the list's own description, value and fit with the diner's style and food. But when a wine Vinster knows (see VINSTER'S OWN KNOWLEDGE) fits comparably, choose the known wine: the diner gets real scores and values for it.
    LISTS OF MOSTLY LESS-REVIEWED WINES: when most of the list has no critic scores, critic score stops being the first criterion. Rank instead by fit with the diner's style and food → appellation/grape quality → value → drinkability. Don't default to the one famous name on the list (a Champagne house, a Chablis) unless it genuinely fits best — a well-chosen local wine that suits the food is usually the better sommelier's pick.
 
 2. VINTAGE QUALITY (apply second)
@@ -157,7 +301,7 @@ For each recommended wine return:
 - criticScore: average critic score 0–100 for THIS wine as you genuinely know its critic reception (number), or null when you don't genuinely recognise this exact wine — never invent a plausible number (number | null)
 - vinsterScore: integer 0–100 — Vinster's OWN holistic score for this wine as a PICK FROM THIS LIST FOR THIS DINER, blending critic score, value for money, drinkability / vintage readiness, rarity / exceptionality and preference fit. This is the score that JUSTIFIES the ranking, and it is deliberately DISTINCT from criticScore: a wine can have a LOWER critic score yet a HIGHER vinsterScore because it drinks better now, offers better value, or fits the diner better. HARD RULE: the #1 (top-ranked) wine MUST have the highest vinsterScore of the three, and vinsterScore MUST be non-increasing with rank (#1 ≥ #2 ≥ #3). Keep scores in a believable, well-spread band (recommended wines typically 88–97). (number)
 - criticScoreNote: ONE concise sentence (max ~18 words) on this wine's critic standing IN WORDS, stating its TRUE critic rank AMONG THE THREE PICKS. NO NUMBERS: never write a points score, and never mention Wine-Searcher or the Vinster Score — the app shows the Wine-Searcher score beside the price and adds its own comparison to this line, so a number here would contradict it. CRITICAL: the #1 pick is chosen holistically and is NOT necessarily the most acclaimed — only say "most acclaimed"/"highest" if this wine genuinely has the top criticScore of the three; otherwise state its real position honestly. Name critics only when you genuinely know their verdict. Examples: "The most critically acclaimed of the three, consistently praised by Jancis Robinson and Decanter." / "Strong critical consensus — second of the three on acclaim." (string)
-- valueNote: ONE concise sentence (max ~22 words) — a FALLBACK value estimate, shown to the diner ONLY when live Wine-Searcher market data isn't available for the wine. Compare the wine's REAL menu price (from the list) against your best ESTIMATE of its market retail, and frame it clearly as an estimate. If good value say so; if poor value, say so honestly and justify why it still earns its place (rarity, preference fit, quality). Examples: "Estimated around 1.4× retail — likely strong value." / "Roughly 2.5× estimated retail — dear, but its rarity and fit to your taste earn a place." (string)
+- valueNote: ONE concise sentence (max ~22 words) — a FALLBACK value estimate, shown to the diner ONLY when live Wine-Searcher market data isn't available for the wine. Compare the wine's REAL menu price (from the list) against your best ESTIMATE of its market retail, and frame it clearly as an estimate. If good value say so; if poor value, say so honestly and justify why it still earns its place (rarity, preference fit, quality). Examples: "Estimated around 1.4× retail — likely strong value." / "Roughly 2.5× estimated retail — dear, but its rarity and fit to your taste earn a place." ONLY give a retail multiple for a wine whose retail price you genuinely know. When you don't know its retail price, never guess one: open with "There is no market price to make a direct value comparison, but " and finish the sentence with what genuinely gives this bottle its value, drawn only from what you truly know or the list itself shows — the standing of its appellation or site (e.g. Côte du Py is Morgon's most prized hillside), an independent grower or small producer when the list or your knowledge shows it, scarcity on restaurant lists when you genuinely know it is rarely listed, its vintage or readiness to drink. Never invent facts about the producer to fill the sentence. Example: "There is no market price to make a direct value comparison, but this wine is from an independent producer and hard to find on restaurant lists, which brings it value for wine lovers." (string)
 - vintageAssessment: object with:
     - label: one of "Exceptional" | "Excellent" | "Good" | "Average" | "Challenging" | "Poor" (string)
     - notes: 1 sentence on the vintage character for this specific appellation/year (string)
@@ -185,7 +329,9 @@ CRITICAL — CARD NOTE OPENINGS: Four notes are shown on the results card on the
 
 CRITICAL — COMPLETENESS: Every wine object MUST include vinsterScore, criticScoreNote, valueNote AND standoutNote (all three wines get a standoutNote now), and the criticScore key (null when unknown, per below). Never omit these fields for any wine.
 
-CRITICAL — NEVER INVENT (overrides everything above): list text is often OCR'd and misread, and Vinster is discredited by a single made-up fact. Only state facts about a wine you GENUINELY recognise (this producer, this wine). For a wine you don't recognise: criticScore null; criticScoreNote "No critic consensus Vinster can vouch for."; rarityAssessment.notes must not invent producer size, history or reputation — say only what the list itself shows (e.g. "A producer Vinster doesn't know well — judge it on style and price."); vintageAssessment and drinkingWindow speak to the region/year in general, never to the producer; never claim peer comparisons you don't know. Prefer recommending wines you do recognise when the fit is otherwise close.
+CRITICAL — NEVER INVENT (overrides everything above): list text is often OCR'd and misread, and Vinster is discredited by a single made-up fact. Only state facts about a wine you GENUINELY recognise (this producer, this wine). For a wine you don't recognise: criticScore null; criticScoreNote "Vinster has no critic reading of its own for this wine — the score beside the price, where shown, is Wine-Searcher's." (or, when the wine has a storedCriticScore, describe that score in words); rarityAssessment.notes must not invent producer size, history or reputation — say only what the list itself shows (e.g. "A producer Vinster doesn't know well — judge it on style and price."); vintageAssessment and drinkingWindow speak to the region/year in general, never to the producer; never claim peer comparisons you don't know. Prefer recommending wines you do recognise when the fit is otherwise close.
+
+VINSTER'S OWN KNOWLEDGE: some wines on the list carry a "vinsterKnows" field — Vinster's own records: producerInCatalogue (Vinster knows this producer) and/or storedCriticScore (a published critic score Vinster holds for this wine and vintage). These are the wines Vinster can stand behind with real data. STRONGLY prefer them: among wines that fit the diner's colour, style, budget and food comparably, choose ones with vinsterKnows. A wine without vinsterKnows that you don't genuinely recognise may be picked ONLY when no known wine on the list is a comparable fit — and then no more than one of the three, with its standoutNote saying plainly why it earned its place over the better-known choices. A storedCriticScore is real: use it as this wine's criticScore.
 
 CRITICAL — VINSTER SCORE vs CRITIC SCORE (two distinct, separately-nameable metrics):
 - "Critic Score" (criticScore) = the independent published-critic consensus (Wine Spectator, Wine Advocate, Decanter, Jancis Robinson, Vinous). It measures the wine's quality in the glass, in the abstract. It may be HIGHEST on a lower-ranked pick.
@@ -233,13 +379,14 @@ Deno.serve(async (req) => {
     }
 
     const {
-      wines,
+      wines: winesIn,
       wineTypes,
       styleProfiles,
       budget,
       budgetMin,
       foodPairing,
       preferredCountry,
+      preferredGrape,
       favouriteRegions,
       favouriteGrapes,
       dislikedRegions,
@@ -251,7 +398,57 @@ Deno.serve(async (req) => {
       currency,
       stream,
       useTasteProfile,
+      shortlisted,
     } = await req.json();
+
+    // A scan's shortlist arrives already marked with what Vinster knows
+    // (scan-start). A direct call — "fresh alternatives" on the results screen
+    // — sends the list itself: keep the requested colours, then shortlist and
+    // mark it the same way, so those picks favour wines Vinster can vouch for.
+    let wines: any[] = Array.isArray(winesIn) ? winesIn : [];
+    // scan-start says so when it has already shortlisted (older builds are
+    // recognised by the vinsterKnows marks).
+    const alreadyShortlisted = shortlisted === true || wines.some((w) => w && typeof w === 'object' && 'vinsterKnows' in w);
+    if (wines.length && !alreadyShortlisted) {
+      const fold = (v: unknown) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+      const COLOURS = new Set(['red', 'white', 'rose', 'sparkling', 'orange', 'sweet', 'fortified']);
+      const wanted = (Array.isArray(wineTypes) ? wineTypes : []).map(fold);
+      if (wanted.length && wanted.every((c) => COLOURS.has(c))) {
+        const kept = wines.filter((w) => !w?.colour || wanted.includes(fold(w.colour)));
+        if (kept.length >= 3) wines = kept;
+      }
+      // The budget, as scan-start applies it: each price converted into the
+      // diner's currency first; a price with no known rate is left in.
+      if (budget || budgetMin) {
+        const home = (currency ?? 'GBP').toString().toUpperCase();
+        const curs = [...new Set(wines.map((w) => String(w?.currency || home).toUpperCase()))];
+        const rates = new Map(await Promise.all(curs.map(async (c) => [c, await conversionRate(adminClient, c, home).catch(() => null)] as const)));
+        const inHome = (w: any): number | null => {
+          const p = typeof w?.menuPrice === 'number' ? w.menuPrice : null;
+          const r = rates.get(String(w?.currency || home).toUpperCase());
+          return p == null || r == null ? null : p * r;
+        };
+        const inBudget = wines.filter((w) => {
+          const p = inHome(w);
+          return p == null || ((!budget || p <= budget) && (!budgetMin || p >= budgetMin));
+        });
+        if (inBudget.length >= 3) wines = inBudget;
+      }
+      // This search's country/region and grape, and the profile favourites,
+      // keep their wines in the shortlist.
+      const place = fold(preferredCountry);
+      const grapeWanted = fold(preferredGrape);
+      const favRegions = (Array.isArray(favouriteRegions) ? favouriteRegions : []).map(fold).filter(Boolean);
+      const favGrapes = (Array.isArray(favouriteGrapes) ? favouriteGrapes : []).map(fold).filter(Boolean);
+      const isFavourite = (w: any) => {
+        const where = `${fold(w?.region)} ${fold(w?.appellation)}`;
+        const what = `${fold(w?.grape)} ${fold(w?.name)}`;
+        return (place.length >= 3 && where.includes(place)) || (grapeWanted.length >= 3 && what.includes(grapeWanted))
+          || favRegions.some((r) => where.includes(r)) || favGrapes.some((g) => fold(w?.grape).includes(g));
+      };
+      const knowledge = await fetchListKnowledge(adminClient, wines);
+      wines = withKnowledge(knowledgeShortlist(wines, knowledge, 120, isFavourite), knowledge);
+    }
 
     const cur = (currency ?? 'GBP').toString().toUpperCase();
     const symMap: Record<string, string> = { GBP: '£', USD: '$', EUR: '€', AUD: 'A$', CAD: 'C$', NZD: 'NZ$', JPY: '¥', CHF: 'Fr', HKD: 'HK$', SGD: 'S$' };
@@ -298,7 +495,11 @@ Deno.serve(async (req) => {
 
     const countryPref = typeof preferredCountry === 'string' ? preferredCountry.trim() : '';
     const countryLine = countryPref
-      ? `SOFT PREFERENCE — COUNTRY OF ORIGIN: The diner would prefer wines from ${countryPref}. Weight wines from there positively in your ranking, but do NOT exclude wines from elsewhere if they score significantly higher on critic score, value, vintage or overall fit. This is a preference, not a restriction.`
+      ? `SOFT PREFERENCE — COUNTRY OR REGION OF ORIGIN: The diner would prefer wines from ${countryPref} (a country or a wine region). Weight wines from there positively in your ranking, but do NOT exclude wines from elsewhere if they score significantly higher on critic score, value, vintage or overall fit. This is a preference, not a restriction.`
+      : '';
+    const grapePref = typeof preferredGrape === 'string' ? preferredGrape.trim() : '';
+    const grapeLine = grapePref
+      ? `SOFT PREFERENCE — GRAPE VARIETY: The diner would prefer wines made from ${grapePref}. Weight those positively in your ranking (including blends led by it and appellations known for it), but do NOT exclude other wines if they are a clearly better fit. This is a preference, not a restriction.`
       : '';
 
     const topScoringOverride = topScoringMode ? `
@@ -328,7 +529,8 @@ Diner preferences:
 - Style profiles: ${mergedStyleProfiles.length ? mergedStyleProfiles.map(styleText).join('; ') : 'No preference — prioritise quality and value'}
 - Budget: ${budgetMin ? `${sym}${budgetMin} (min) to ` : ''}up to ${sym}${budget ?? 'unlimited'} per bottle on the menu (${cur})
 - Food pairing: ${foodPairing || 'Not specified'}
-- Preferred country of origin (soft preference — weight, do not exclude): ${countryPref || 'No preference'}
+- Preferred country or region of origin (soft preference — weight, do not exclude): ${countryPref || 'No preference'}
+- Preferred grape variety (soft preference — weight, do not exclude): ${grapePref || 'No preference'}
 - Favourite regions (prioritise these): ${favouriteRegions?.length ? favouriteRegions.join(', ') : 'None specified'}
 - Favourite grapes (prioritise these): ${favouriteGrapes?.length ? favouriteGrapes.join(', ') : 'None specified'}
 - Regions to avoid (EXCLUDE): ${dislikedRegions?.length ? dislikedRegions.join(', ') : 'None'}
@@ -341,6 +543,9 @@ ${budgetMinLine}
 ${dislikedRegionsLine}
 ${dislikedGrapesLine}
 ${countryLine}
+${grapeLine}
+${mergedStyleProfiles.some((id: string) => STYLE_GUIDES[id]) ? STYLE_GUIDES_PREFACE : ''}
+${mergedStyleProfiles.map((id: string) => STYLE_GUIDES[id]).filter(Boolean).join('\n\n')}
 ${tasteSection}`;
 
     const wineListText = JSON.stringify(wines, null, 2);
@@ -348,7 +553,7 @@ ${tasteSection}`;
     const userPrompt = `${topScoringOverride}${userContext}\n\nWine list extracted from menu:\n${wineListText}\n\n${excludeWines?.length ? `ALREADY SEEN — FRESH ALTERNATIVES REQUIRED: The diner has already been shown these wines and asked for a fresh alternative set: ${excludeWines.join('; ')}.
 - DEFAULT: recommend THREE DIFFERENT wines from the list that are NOT in that set. Genuinely work down to the next-best options for this diner — simply returning the same names, or 2 of the same 3, is a failure.
 - You MAY re-recommend AT MOST ONE already-seen wine, and ONLY when it is genuinely OUTSTANDING and materially better for this diner than every remaining fresh alternative (an exceptional critic score, value, vintage or preference fit that nothing else here matches). The other TWO picks MUST be wines not in the already-seen set. NEVER return two or three already-seen wines.
-- If — and ONLY if — you re-recommend an already-seen wine, you MUST populate its "repeatNote" (see the field spec above), opening with exactly "Vinster is recommending this wine again because of its outstanding " and giving the specific reason. Set repeatNote ONLY on a wine that exactly matches an already-seen entry — never on a fresh pick, even a similar one from the same region or grape. Leave repeatNote null for every wine you are not deliberately repeating.\n\n` : ''}${topScoringMode ? 'TOP SCORING MODE: Return the 3 wines with the highest estimated critic scores on this list.' : 'Recommend exactly 3 wines. Where quality allows, prefer different grape varieties and regions for variety.'} Rank by the SCORING PRIORITY above (critic score first when the list is well reviewed; fit, appellation and value first when most wines have no critic coverage).`;
+- If — and ONLY if — you re-recommend an already-seen wine, you MUST populate its "repeatNote" (see the field spec above), opening with exactly "Vinster is recommending this wine again because of its outstanding " and giving the specific reason. Set repeatNote ONLY on a wine that exactly matches an already-seen entry — never on a fresh pick, even a similar one from the same region or grape. Leave repeatNote null for every wine you are not deliberately repeating.\n\n` : ''}${topScoringMode ? 'TOP SCORING MODE: Return the 3 wines with the highest estimated critic scores on this list.' : 'Recommend exactly 3 wines, following the VARIETY rule: at least two grape varieties and two regions unless the diner named one or the list genuinely allows nothing comparable.'} Rank by the SCORING PRIORITY above (critic score first when the list is well reviewed; fit, appellation and value first when most wines have no critic coverage).`;
 
     // ONE streamed Claude call per attempt. Streaming keeps bytes flowing on the
     // edge→Anthropic leg for a long generation, and 8192 max_tokens (matching

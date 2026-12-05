@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, Modal } from 'react-native';
 import { router } from 'expo-router';
 import { useLabelStore } from '../../stores/labelStore';
+import { useRackStore } from '../../stores/rackStore';
 import { readLabelFromLibrary } from '../../services/labelRead';
 import { showAlert } from '../AppAlert';
 import type { WineRack } from '../../types/wine';
@@ -45,23 +46,39 @@ export function AddWineChooser({ visible, racks, onClose, backTo = '/cellar/list
   }
 
   // A lineup is placed straight into a rack or fridge grid, so pick which one
-  // first, then hand off to its slot setup via ?lineup=1.
+  // first (or build a new one), then hand off to its slot setup via ?lineup=1.
   function startLineup() {
     const grids = racks.filter((r) => r.storage_type === 'rack' || r.storage_type === 'fridge');
-    if (grids.length === 0) {
-      showAlert({ title: 'No racks or fridges yet', body: 'Create a wine rack or fridge first, then you can add a lineup straight into it.' });
-      return;
-    }
-    if (grids.length === 1) {
-      router.push(`/cellar/rack/${grids[0].id}?lineup=1`);
-      return;
-    }
     showAlert({
       title: 'Add a Lineup',
-      body: "Add up to 6 bottles at a time straight into a wine rack or fridge — select which one you're adding this lineup to below.",
+      body: grids.length
+        ? "Add up to 6 bottles at a time straight into a wine rack or fridge — select which one you're adding this lineup to below."
+        : 'Add up to 6 bottles at a time straight into a wine rack or fridge — create one to add this lineup to.',
       buttons: [
         ...grids.map((r) => ({ text: r.name, onPress: () => router.push(`/cellar/rack/${r.id}?lineup=1`) })),
+        { text: 'Create A New Location', onPress: () => setTimeout(chooseNewGrid, 350) },
         { text: 'Cancel', style: 'cancel' as const },
+      ],
+    });
+  }
+
+  // Build a new rack or fridge; once saved it opens into the lineup scan.
+  function chooseNewGrid() {
+    const build = (type: 'rack' | 'fridge') => {
+      const store = useRackStore.getState();
+      store.setPendingWineId(null);
+      store.setPendingAddMode(false);
+      store.reset();
+      store.setPendingStorageType(type);
+      router.push('/cellar/rack/new?lineup=1');
+    };
+    showAlert({
+      title: 'Create A New Location',
+      body: 'Which would you like to build for this lineup?',
+      buttons: [
+        { text: 'Wine Rack', onPress: () => build('rack') },
+        { text: 'Wine Fridge', onPress: () => build('fridge') },
+        { text: 'Cancel', style: 'cancel' },
       ],
     });
   }

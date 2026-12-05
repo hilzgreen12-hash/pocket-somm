@@ -37,6 +37,7 @@ import { colors, spacing } from '../../src/constants/theme';
 import { fontsSpectral as fonts } from '../../src/constants/fonts';
 import type { WineRecommendation } from '../../src/types/wine';
 import { lineupForVisitHref } from '../../src/utils/restaurantReview';
+import { STYLE_PROFILES } from '../../src/constants/styleProfiles';
 import { ShareSheet } from '../../src/components/ShareSheet';
 
 // Shown by the "(what's this)" link next to Vinster's Review — mirrors the
@@ -211,6 +212,16 @@ export default function ResultsScreen() {
   // shown as an honest line, never stored as a review/rationale.
   const [reviewUnknown, setReviewUnknown] = useState<Set<number>>(new Set());
   const [isGenerating, setIsGenerating] = useState(false);
+  // "Generate An Alternative List": first show the search's preferences —
+  // keep them, or change them on the preferences screen and come back.
+  const [altPromptOpen, setAltPromptOpen] = useState(false);
+  const pendingAlternative = useScanStore((st) => st.pendingAlternative);
+  useEffect(() => {
+    if (!pendingAlternative) return;
+    useScanStore.getState().setPendingAlternative(false);
+    void handleAlternativeList();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingAlternative]);
   // Tracks the in-flight autoSave promise so concurrent callers
   // (onBlur of the input + the Review CTA tap) join the same save
   // rather than racing or skipping the wait. Without this, the CTA
@@ -570,6 +581,7 @@ export default function ResultsScreen() {
           placeholder="City"
           placeholderTextColor="rgba(255,255,255,0.45)"
           autoFocus
+          selectTextOnFocus
           onBlur={() => handleSaveCity(cityInput)}
           onSubmitEditing={() => handleSaveCity(cityInput)}
           returnKeyType="done"
@@ -776,12 +788,18 @@ export default function ResultsScreen() {
         [w.producer, w.name, w.vintage].filter(Boolean).join(' ')
       );
       const newRec = await recommendWines({
-        // Sample the WHOLE list (not just its first 80 rows), as the scan does.
-        wines: sampleAcross(extractedWines, 80),
+        // The whole list (up to 400): the server keeps the requested colours
+        // and the wines Vinster knows, as the scan does (recommend + _shared/listKnowledge).
+        wines: sampleAcross(extractedWines, 400),
         ...preferences,
         excludeWines,
         currency: userPrefs?.defaultCurrency ?? 'GBP',
       });
+      // Nothing new: leave the current picks and everything loaded for them.
+      if (!newRec.wines.length) {
+        showAlert({ title: 'No other picks', body: "Vinster couldn't find a different set that fits your preferences — your current picks stay." });
+        return;
+      }
       // Reset ALL per-index state before swapping in the new list — these maps
       // are keyed by array position, so without clearing them the new wine #0
       // would show the PREVIOUS pick's cached review + Wine-Searcher price/score,
@@ -796,11 +814,8 @@ export default function ResultsScreen() {
       setChosenIndexes(new Set());
       sessionPickIdRef.current.clear();
       pendingIdxRef.current.clear();
-      if (!newRec.wines.length) {
-        showAlert({ title: 'No other picks', body: "Vinster couldn't find a different set that fits your preferences — your current picks stay." });
-        return;
-      }
-      setRecommendation(newRec);
+      // Same list, same currency: keep the conversion note.
+      setRecommendation({ ...newRec, listCurrency: newRec.listCurrency ?? recommendation.listCurrency, convertedTo: newRec.convertedTo ?? recommendation.convertedTo });
       setOpenIndex(0);
       // Save the new picks against this scan, so reopening it (View Last Result,
       // Recent Scans) shows these rather than the first set.
@@ -857,6 +872,12 @@ export default function ResultsScreen() {
   // non-vintage Champagnes don't mean the list has no years).
   const listWines = extractedWines?.length ? extractedWines : recommendation.wines;
   const noVintages = listWines.every((w) => !w.vintage);
+  // A list priced in another currency (a Copenhagen list in DKK): say so, and
+  // that the budget was applied after converting to the diner's own currency.
+  // Shown only when the server really converted the prices (it had a rate).
+  const homeCurrency = (recommendation.convertedTo || userPrefs?.defaultCurrency || 'GBP').toUpperCase();
+  const convertedFrom = recommendation.listCurrency && recommendation.listCurrency.toUpperCase() !== homeCurrency
+    ? recommendation.listCurrency.toUpperCase() : null;
 
   // Build a date + location stamp shown at the top of the page. For fresh
   // scans the date defaults to the moment results rendered; once saved it's
@@ -1078,6 +1099,13 @@ export default function ResultsScreen() {
         {noVintages && (
           <Text style={styles.vintageNote}>Note: there are no vintages provided on this list</Text>
         )}
+        {convertedFrom && (
+          <Text style={styles.vintageNote}>
+            {preferences?.budget || preferences?.budgetMin
+              ? `This list is priced in ${convertedFrom}. Vinster converted the prices to ${homeCurrency} to match your budget.`
+              : `This list is priced in ${convertedFrom}.`}
+          </Text>
+        )}
         {recommendation.summary ? (
           <Text style={styles.summary}>{recommendation.summary}</Text>
         ) : null}
@@ -1120,7 +1148,13 @@ export default function ResultsScreen() {
           // with the Wine-Searcher score shown beside the price.
           const criticComparisonText = wsE?.criticScore != null && wine.criticScore > 0
             ? criticComparison(wine.criticScore, wsE.criticScore) : null;
-          const criticScoreText = [wine.criticScoreNote, criticComparisonText].filter(Boolean).join(' ') || null;
+          // When Vinster didn't know the wine's critic standing ("No critic
+          // consensus…") but Wine-Searcher has a score, say what Wine-Searcher
+          // has instead of contradicting the score shown beside the price.
+          const vinsterHadNoScore = !(wine.criticScore > 0) || /no critic (consensus|reading)/i.test(wine.criticScoreNote ?? '');
+          const criticScoreText = wsE?.criticScore != null && vinsterHadNoScore
+            ? `Wine-Searcher's critic average for this wine is ${wsE.criticScore} points.`
+            : [wine.criticScoreNote, criticComparisonText].filter(Boolean).join(' ') || null;
           // Value verdict: prefer REAL live Wine-Searcher market data (average vs
           // the menu price). Only when Wine-Searcher has no match for this wine
           // do we fall back to Vinster's own market estimate (framed as an
@@ -1340,11 +1374,35 @@ export default function ResultsScreen() {
       {!isFromHistory && (
         <TouchableOpacity
           style={styles.alternativeButton}
-          onPress={handleAlternativeList}
+          onPress={() => setAltPromptOpen(true)}
         >
           <Text style={styles.alternativeText}>Generate An Alternative List</Text>
         </TouchableOpacity>
       )}
+
+      <Modal visible={altPromptOpen} transparent animationType="fade" onRequestClose={() => setAltPromptOpen(false)}>
+        <TouchableOpacity style={styles.altOverlay} activeOpacity={1} onPress={() => setAltPromptOpen(false)}>
+          <TouchableOpacity activeOpacity={1} style={styles.altSheet} onPress={() => {}}>
+            <Text style={styles.altTitle}>Generate An Alternative List</Text>
+            <Text style={styles.altBody}>Your search used these preferences. Keep them for a fresh set of picks, or change them first.</Text>
+            {searchPreferenceLines(preferences, userPrefs?.defaultCurrency ?? 'GBP').map((l) => (
+              <View key={l.label} style={styles.altRow}>
+                <Text style={styles.altLabel}>{l.label}</Text>
+                <Text style={styles.altValue}>{l.value}</Text>
+              </View>
+            ))}
+            <TouchableOpacity style={styles.altPrimary} onPress={() => { setAltPromptOpen(false); void handleAlternativeList(); }} activeOpacity={0.85}>
+              <Text style={styles.altPrimaryText}>Keep These Preferences</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.altSecondary} onPress={() => { setAltPromptOpen(false); router.push('/scan/wine-list?alternative=1' as any); }} activeOpacity={0.85}>
+              <Text style={styles.altSecondaryText}>Change Preferences</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.altCancel} onPress={() => setAltPromptOpen(false)} hitSlop={{ top: 8, bottom: 8, left: 16, right: 16 }}>
+              <Text style={styles.altCancelText}>Cancel</Text>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
 
       <ChosenWineModal
         wine={chosenModalWine}
@@ -1373,7 +1431,7 @@ export default function ResultsScreen() {
             <Text style={styles.promptLabel}>Restaurant Name</Text>
             <TextInput style={styles.promptInput} value={promptRestaurant} onChangeText={setPromptRestaurant} placeholder="Restaurant name" placeholderTextColor={colors.textMuted} autoFocus />
             <Text style={styles.promptLabel}>Location</Text>
-            <TextInput style={styles.promptInput} value={promptCity} onChangeText={setPromptCity} placeholder="City or location" placeholderTextColor={colors.textMuted} />
+            <TextInput style={styles.promptInput} value={promptCity} onChangeText={setPromptCity} placeholder="City or location" placeholderTextColor={colors.textMuted} selectTextOnFocus />
             <TouchableOpacity style={styles.promptContinueBtn} onPress={continueAfterRestaurant} activeOpacity={0.85}>
               <Text style={styles.promptContinueText}>Continue</Text>
             </TouchableOpacity>
@@ -1502,6 +1560,29 @@ export default function ResultsScreen() {
 
     </KeyboardAwareScrollView>
   );
+}
+
+// The preferences a list search ran with, as lines for "Generate An
+// Alternative List" (keep them, or change them first).
+const ALT_TYPE_LABELS: Record<string, string> = {
+  red: 'Red', white: 'White', rose: 'Rosé', sparkling: 'Sparkling',
+  natural: 'Natural / Low Intervention', 'sweet-fortified': 'Sweet & Fortified',
+};
+function searchPreferenceLines(p: ReturnType<typeof useScanStore.getState>['preferences'], currency: string): { label: string; value: string }[] {
+  if (p.topScoringMode) return [{ label: 'Search', value: 'The top-scoring wines on the list (no preferences set)' }];
+  const sym = currencySymbol(currency);
+  const budget = p.budgetMin != null && p.budget != null ? `${sym}${p.budgetMin} to ${sym}${p.budget}`
+    : p.budget != null ? `Up to ${sym}${p.budget}`
+    : p.budgetMin != null ? `From ${sym}${p.budgetMin}`
+    : 'Any';
+  return [
+    { label: 'Wine Type', value: p.wineTypes.length ? p.wineTypes.map((t) => ALT_TYPE_LABELS[t] ?? t).join(', ') : 'Any' },
+    { label: 'Style', value: p.styleProfiles.length ? p.styleProfiles.map((id) => STYLE_PROFILES.find((sp) => sp.id === id)?.label ?? id).join(', ') : 'Any' },
+    { label: 'Budget', value: budget },
+    { label: 'Food', value: p.foodPairing.trim() || 'None' },
+    { label: 'Country or Region', value: p.preferredCountry.trim() || 'Any' },
+    { label: 'Grape', value: p.preferredGrape?.trim() || 'Any' },
+  ];
 }
 
 const styles = StyleSheet.create({
@@ -1849,6 +1930,19 @@ const styles = StyleSheet.create({
     color: colors.gold,
     lineHeight: 22,
   },
+  altOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', paddingHorizontal: spacing.lg },
+  altSheet: { backgroundColor: colors.background, borderRadius: 16, borderWidth: 1, borderColor: colors.gold, padding: spacing.lg },
+  altTitle: { fontFamily: fonts.headingSemibold, fontSize: 20, color: colors.text, textAlign: 'center', marginBottom: spacing.sm },
+  altBody: { fontFamily: fonts.bodyRegular, fontSize: 15, lineHeight: 21, color: colors.text, textAlign: 'center', marginBottom: spacing.md },
+  altRow: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.md, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: colors.border },
+  altLabel: { fontFamily: fonts.bodySemibold, fontSize: 13, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.5 },
+  altValue: { flex: 1, fontFamily: fonts.bodySemibold, fontSize: 15, color: colors.text, textAlign: 'right' },
+  altPrimary: { marginTop: spacing.lg, borderWidth: 1, borderColor: colors.gold, borderRadius: 12, paddingVertical: spacing.sm, alignItems: 'center' },
+  altPrimaryText: { fontFamily: fonts.headingSemibold, fontSize: 16, color: colors.gold },
+  altSecondary: { marginTop: spacing.sm, borderWidth: 1, borderColor: '#FFFFFF', borderRadius: 12, paddingVertical: spacing.sm, alignItems: 'center' },
+  altSecondaryText: { fontFamily: fonts.headingSemibold, fontSize: 16, color: '#FFFFFF' },
+  altCancel: { alignSelf: 'center', marginTop: spacing.md },
+  altCancelText: { fontFamily: fonts.bodyRegular, fontSize: 15, color: '#FFFFFF', textDecorationLine: 'underline' },
   alternativeButton: {
     marginHorizontal: spacing.md,
     marginTop: spacing.lg,

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, View, Text, TextInput, TouchableOpacity, FlatList, StyleSheet } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { foldAccents } from '../utils/wineIdentity';
 import { colors, spacing } from '../constants/theme';
 import { fontsSpectral as fonts } from '../constants/fonts';
@@ -83,7 +84,7 @@ export function LibraryFilterModal({ visible, title, itemNoun, nounLabel = 'filt
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.overlay}>
+      <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
         <View style={styles.sheet}>
           <Text style={styles.title}>{title}</Text>
           <TextInput
@@ -146,7 +147,7 @@ export function LibraryFilterModal({ visible, title, itemNoun, nounLabel = 'filt
             <Text style={styles.cancelText}>Cancel</Text>
           </TouchableOpacity>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

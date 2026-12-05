@@ -1,4 +1,5 @@
 import { View, Text, ScrollView, TouchableOpacity, TextInput, Modal, ActivityIndicator } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { wineHeaderLine } from '../../utils/wineHeader';
 import { colors } from '../../constants/theme';
 import { binStyles as styles } from './styles';
@@ -11,7 +12,7 @@ export function BinFilterModal({ filters, entries }: { filters: ReturnType<typeo
   const wines = entries.filter((e, i) => entries.findIndex((x) => x.wine.id === e.wine.id) === i);
   return (
     <Modal visible={editor !== null} transparent animationType="fade" onRequestClose={() => setEditor(null)}>
-      <View style={styles.overlay}>
+      <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
         <View style={styles.sheet}>
           <Text style={styles.sheetTitle}>{editor?.id ? 'Edit Filter' : 'New Filter'}</Text>
           <TextInput
@@ -43,7 +44,7 @@ export function BinFilterModal({ filters, entries }: { filters: ReturnType<typeo
           </TouchableOpacity>
           <TouchableOpacity style={styles.cancelBtn} onPress={() => setEditor(null)}><Text style={styles.cancelBtnText}>Cancel</Text></TouchableOpacity>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, TextInput, Modal } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useWc } from '../wcStyles';
 import { s } from './styles';
 import { fmtDay, bottlesLabel } from './format';
@@ -33,7 +34,7 @@ function ArchiveEntryNoteModal({ entry, onClose }: { entry: NoteEntry | null; on
 
   return (
     <Modal visible={!!entry} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={s.cnOverlay}>
+      <KeyboardAvoidingView behavior="padding" style={s.cnOverlay}>
         <View style={s.cnSheet}>
           <View style={s.cnHeaderRow}>
             <Text style={s.cnTitle}>Archive Note</Text>
@@ -62,7 +63,7 @@ function ArchiveEntryNoteModal({ entry, onClose }: { entry: NoteEntry | null; on
             </TouchableOpacity>
           ) : null}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

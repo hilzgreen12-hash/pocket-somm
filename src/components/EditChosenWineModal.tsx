@@ -387,7 +387,7 @@ export function EditChosenWineModal({ wine, visible, onClose, onSaved, initialId
               <TextInput style={styles.editInput} value={editRestaurant} onChangeText={setEditRestaurant} placeholder="Where you drank it" placeholderTextColor={colors.textSubtle} />
 
               <Text style={styles.editLabel}>City</Text>
-              <TextInput style={styles.editInput} value={editCity} onChangeText={setEditCity} placeholder="City" placeholderTextColor={colors.textSubtle} />
+              <TextInput style={styles.editInput} value={editCity} onChangeText={setEditCity} placeholder="City" placeholderTextColor={colors.textSubtle} selectTextOnFocus />
 
               <Text style={styles.editLabel}>Date</Text>
               <DateInput style={styles.editInput} valueIso={editDate} onChangeIso={setEditDate} currency={currency} placeholderTextColor={colors.textSubtle} />

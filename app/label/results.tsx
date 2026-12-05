@@ -30,6 +30,9 @@ import { wc } from '../../src/components/winecard/wcStyles';
 import { stageFrom, STAGE_LABEL, type DrinkingStage } from '../../src/utils/maturity';
 import { WineHistorySection, type HistoryLine } from '../../src/components/winecard/WineHistorySection';
 import { WhereToBuyCard } from '../../src/components/winecard/WhereToBuyCard';
+import { PartnerOffersSheet } from '../../src/components/winecard/PartnerOffers';
+import { usePartnerOffers } from '../../src/hooks/usePartnerOffers';
+import { offersForVintage, vintageKey, type PartnerOffer } from '../../src/api/partners';
 import { PER_75CL, isStandardBottle } from '../../src/utils/bottleValue';
 import { vintageVerdict, tooFewVintagesNote, pickFromCellar, ordinal, type CellarPick } from '../../src/utils/wineCardInsights';
 import { visibleEntries } from '../../src/utils/cellarReview';
@@ -1001,6 +1004,16 @@ export default function LabelResultsScreen() {
     queryFn: () => fetchPlacementsForWines(historyRowIds),
     enabled: historyRowIds.length > 0,
   });
+  // Vintages a Vinster Partner sells (any bottle size), marked "Buy" in the
+  // vintage comparison tables; tapping one lists that vintage's offers.
+  const partnerOffers = usePartnerOffers({
+    producer: wineDetailsConfirmed?.producer ?? null,
+    wine_name: wineDetailsConfirmed?.wineName || wineDetailsConfirmed?.producer || null,
+    region: wineDetailsConfirmed?.region ?? null,
+  });
+  const partnerVintages = useMemo(() => new Set(partnerOffers.map((o) => vintageKey(o.vintage))), [partnerOffers]);
+  const [partnerSheet, setPartnerSheet] = useState<{ vintage: string; offers: PartnerOffer[] } | null>(null);
+  const openPartnerVintage = (v: string | number) => setPartnerSheet({ vintage: String(v), offers: offersForVintage(partnerOffers, v, 750) });
   // All alt cellars (Other Home Storage) — to resolve a 'location' placement's
   // storage_location_id to its name (cellarLocations are bespoke filters, not these).
   const { data: allStorageLocations = [] } = useQuery({
@@ -1049,7 +1062,9 @@ export default function LabelResultsScreen() {
     <>
       {/* Vintage prompt — the label had no readable vintage. */}
       <Modal visible={vintagePromptOpen} transparent animationType="fade" onRequestClose={confirmNoVintage}>
-        <View style={styles.candOverlay}>
+        {/* The box auto-focuses, so on iPhone the keyboard opens at once: lift the
+            sheet above it, or Save and Skip sit under the keyboard with no way out. */}
+        <KeyboardAvoidingView behavior="padding" style={styles.candOverlay}>
           <View style={styles.candSheet}>
             {confirmGenerating ? (
               <View style={styles.candLoading}><ActivityIndicator color={colors.gold} /><Text style={styles.candLoadingText}>Updating for {vintageInput}…</Text></View>
@@ -1077,7 +1092,7 @@ export default function LabelResultsScreen() {
               </>
             )}
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </>
   );
@@ -2127,7 +2142,7 @@ export default function LabelResultsScreen() {
               ) : null}
             </View>
 
-            <WhereToBuyCard wine={{ producer: wine.producer, wine_name: wine.wineName || wine.producer, vintage: wine.vintage }} source="intel-card" />
+            <WhereToBuyCard wine={{ producer: wine.producer, wine_name: wine.wineName || wine.producer, vintage: wine.vintage, region: wine.region }} source="intel-card" />
 
             <View style={wc.Card}>
               <Text style={wc.H2}>Vinster's Market & Vintage Comparison</Text>
@@ -2144,9 +2159,10 @@ export default function LabelResultsScreen() {
                   {verdict.rows.map((r) => {
                     const mine = String(r.vintage) === String(wine.vintage ?? '').trim();
                     const best = r.vintage === verdict.bestValueVintage;
+                    const buyable = partnerVintages.has(vintageKey(r.vintage));
                     return (
-                      <View key={r.vintage} style={wc.TRow}>
-                        <Text style={[wc.TCell, wc.TYear, mine && wc.TMine]}>{r.vintage}{mine ? ' · this' : ''}</Text>
+                      <TouchableOpacity key={r.vintage} style={wc.TRow} disabled={!buyable} onPress={() => openPartnerVintage(r.vintage)} activeOpacity={0.7}>
+                        <Text style={[wc.TCell, wc.TYear, mine && wc.TMine]}>{r.vintage}{mine ? ' · this' : ''}{buyable ? <Text style={wc.BestStar}> Buy</Text> : null}</Text>
                         {r.noData ? (
                           <Text style={[wc.TCell, wc.TNoData, mine && wc.TMine]}>No market data</Text>
                         ) : (
@@ -2156,10 +2172,11 @@ export default function LabelResultsScreen() {
                             <Text style={[wc.TCell, mine && wc.TMine]}>{r.ppt != null ? `${currencySymbol(userCurrency)}${r.ppt.toFixed(2)}` : '—'}{best ? <Text style={wc.BestStar}> ★</Text> : null}</Text>
                           </>
                         )}
-                      </View>
+                      </TouchableOpacity>
                     );
                   })}
                   <Text style={wc.footnote}>Wine-Searcher market value and aggregate critic score, by vintage.</Text>
+                  {partnerVintages.size > 0 ? <Text style={wc.footnote}>Buy: sold by a Vinster Partner — tap the vintage.</Text> : null}
                   {verdict.total >= 2 ? (
                     <View style={wc.Verdict}>
                       <Text style={wc.insideTitle}>Vinster's verdict</Text>
@@ -2447,6 +2464,7 @@ export default function LabelResultsScreen() {
       />
 
       {vintagePromptModal}
+      <PartnerOffersSheet title={partnerSheet ? `Buy ${partnerSheet.vintage}` : ''} offers={partnerSheet?.offers ?? null} source="intel-card" onClose={() => setPartnerSheet(null)} />
 
       {/* "Which wine is this?" — Claude's list of this producer's plausible
           bottlings, shown when intel came back weak. Picking one regenerates
@@ -2571,14 +2589,18 @@ export default function LabelResultsScreen() {
                       <Text style={[styles.vintageCell, styles.vintageColScore, styles.vintageHeadCell]}>Score</Text>
                       <Text style={[styles.vintageCell, styles.vintageColPrice, styles.vintageHeadCell]}>Price</Text>
                     </View>
-                    {vintageRows.map((r) => (
-                      <View key={r.vintage} style={[styles.vintageRow, String(r.vintage) === (wine.vintage ?? '') && styles.vintageRowThis]}>
-                        <Text style={[styles.vintageCell, styles.vintageColYear]}>{r.vintage}</Text>
-                        <Text style={[styles.vintageCell, styles.vintageColScore]}>{r.score != null ? `${r.score}/100` : '—'}</Text>
-                        <Text style={[styles.vintageCell, styles.vintageColPrice]}>{r.price != null ? formatCurrency(r.price, userCurrency, { decimals: 0 }) : '—'}</Text>
-                      </View>
-                    ))}
+                    {vintageRows.map((r) => {
+                      const buyable = partnerVintages.has(vintageKey(r.vintage));
+                      return (
+                        <TouchableOpacity key={r.vintage} disabled={!buyable} onPress={() => openPartnerVintage(r.vintage)} activeOpacity={0.7} style={[styles.vintageRow, String(r.vintage) === (wine.vintage ?? '') && styles.vintageRowThis]}>
+                          <Text style={[styles.vintageCell, styles.vintageColYear]}>{r.vintage}{buyable ? <Text style={{ color: colors.gold, fontFamily: fonts.bodySemibold }}> Buy</Text> : null}</Text>
+                          <Text style={[styles.vintageCell, styles.vintageColScore]}>{r.score != null ? `${r.score}/100` : '—'}</Text>
+                          <Text style={[styles.vintageCell, styles.vintageColPrice]}>{r.price != null ? formatCurrency(r.price, userCurrency, { decimals: 0 }) : '—'}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
                     <Text style={styles.vintageFootnote}>Wine-Searcher market value and aggregate critic score, by vintage.</Text>
+                    {partnerVintages.size > 0 ? <Text style={styles.vintageFootnote}>Buy: sold by a Vinster Partner — tap the vintage.</Text> : null}
                   </View>
                 ) : (
                   <Text style={styles.vintageEmpty}>Wine-Searcher has no per-vintage listings for this wine.</Text>

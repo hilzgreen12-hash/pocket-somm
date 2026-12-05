@@ -5,20 +5,21 @@ import { fonts } from '../../constants/fonts';
 interface Props {
   value: string;
   onChange: (text: string) => void;
+  placeholder?: string;
 }
 
 // Free-text "preferred country of origin" for the wine picks — deliberately an
 // input rather than a picker so any country (or a loose phrase like "somewhere
 // Italian") is allowed. Mirrors FoodPairingInput's look: gold once it has
 // content so the entry is acknowledged immediately.
-export function PreferredCountryInput({ value, onChange }: Props) {
+export function PreferredCountryInput({ value, onChange, placeholder = 'e.g. France, Burgundy, Piedmont…' }: Props) {
   const confirmed = value.trim().length > 0;
   return (
     <TextInput
       style={[styles.input, confirmed && styles.inputConfirmed]}
       value={value}
       onChangeText={onChange}
-      placeholder="e.g. France, Italy, Australia…"
+      placeholder={placeholder}
       placeholderTextColor="rgba(255,255,255,0.25)"
       autoCapitalize="words"
       autoCorrect={false}

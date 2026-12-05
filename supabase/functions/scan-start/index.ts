@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js';
+import { fetchListKnowledge, knowledgeShortlist, withKnowledge, isKnown, type WineKnowledge } from '../_shared/listKnowledge.ts';
 import { conversionRate } from '../_shared/fx.ts';
 import { requireSignedIn } from '../_shared/auth.ts';
 
@@ -96,15 +97,21 @@ interface ProfileFilters {
   dislikedRegions?: string[]; dislikedGrapes?: string[]; defaultBudget?: number | null;
   favouriteRegions?: string[]; favouriteGrapes?: string[];
 }
-function preFilterWines(wines: ExtractedWine[], prefs: ProfileFilters | null | undefined): ExtractedWine[] {
-  if (!prefs) return spread(wines, 80);
+// The shortlist the picking step reads. Long lists used to be sampled evenly
+// by position, which on a 230-red list dropped Gouges, Mugnier and Thévenet
+// and left only small growers Vinster couldn't vouch for. Now wines Vinster
+// knows (a stored critic score, then a catalogue producer) are kept first, the
+// rest sampled evenly, and the shortlist keeps the list's own order.
+const SHORTLIST_SIZE = 120;
+
+function preFilterWines(wines: ExtractedWine[], prefs: ProfileFilters | null | undefined, knowledge: Map<ExtractedWine, WineKnowledge> = new Map(), wanted: { place?: string; grape?: string } = {}): ExtractedWine[] {
   let filtered = wines;
-  if (prefs.dislikedRegions?.length) {
+  if (prefs?.dislikedRegions?.length) {
     filtered = filtered.filter((w) => !prefs.dislikedRegions!.some((r) =>
       foldAccents(w.region).includes(foldAccents(r)) ||
       foldAccents(w.appellation).includes(foldAccents(r))));
   }
-  if (prefs.dislikedGrapes?.length) {
+  if (prefs?.dislikedGrapes?.length) {
     filtered = filtered.filter((w) => !prefs.dislikedGrapes!.some((g) =>
       foldAccents(w.grape).includes(foldAccents(g))));
   }
@@ -113,27 +120,22 @@ function preFilterWines(wines: ExtractedWine[], prefs: ProfileFilters | null | u
   // per-scan budget applied in applyScanFilters. Filtering here too made the
   // effective ceiling min(profileDefault, scanBudget), so raising the scan slider
   // above the saved default still silently excluded wines.
+  // This scan's preferred country/region and grape count like favourites, so
+  // a long list keeps those wines in the shortlist.
+  const place = foldAccents(wanted.place ?? '').trim();
+  const grape = foldAccents(wanted.grape ?? '').trim();
   const isFavourite = (w: ExtractedWine) =>
-    prefs.favouriteRegions?.some((r) => foldAccents(w.region).includes(foldAccents(r))) ||
-    prefs.favouriteGrapes?.some((g) => foldAccents(w.grape).includes(foldAccents(g)));
-  const favourited = filtered.filter(isFavourite);
-  const others = filtered.filter((w) => !isFavourite(w));
-  return [...spread(favourited, 80), ...spread(others, Math.max(0, 80 - favourited.length))];
-}
-
-// Up to n wines taken evenly across the whole list (keeping list order), so a
-// long list is sampled from every section rather than cut after the first pages.
-function spread<T>(list: T[], n: number): T[] {
-  if (list.length <= n) return list;
-  if (n <= 0) return [];
-  const out: T[] = [];
-  for (let i = 0; i < n; i++) out.push(list[Math.floor((i * list.length) / n)]);
-  return out;
+    !!prefs?.favouriteRegions?.some((r) => foldAccents(w.region).includes(foldAccents(r))) ||
+    !!prefs?.favouriteGrapes?.some((g) => foldAccents(w.grape).includes(foldAccents(g))) ||
+    (place.length >= 3 && (foldAccents(w.region).includes(place) || foldAccents(w.appellation).includes(place))) ||
+    (grape.length >= 3 && (foldAccents(w.grape).includes(grape) || foldAccents(w.name).includes(grape)));
+  return knowledgeShortlist(filtered, knowledge, SHORTLIST_SIZE, isFavourite);
 }
 
 interface ScanPrefs {
   wineTypes?: string[]; styleProfiles?: string[]; budget?: number | null; budgetMin?: number | null; foodPairing?: string;
   preferredCountry?: string;
+  preferredGrape?: string;
   favouriteRegions?: string[]; favouriteGrapes?: string[]; dislikedRegions?: string[]; dislikedGrapes?: string[];
   profileWineTypes?: string[]; profileStyleProfiles?: string[];
 }
@@ -232,6 +234,61 @@ function cleanWine(w: any): ExtractedWine | null {
   };
 }
 
+// The local currency where the diner is, from the phone's time zone. Used only
+// as the fallback for a photographed list that prints no currency at all.
+const ZONE_CURRENCY: Record<string, string> = {
+  'Europe/London': 'GBP', 'Europe/Belfast': 'GBP', 'Europe/Jersey': 'GBP', 'Europe/Guernsey': 'GBP', 'Europe/Isle_of_Man': 'GBP',
+  'Europe/Copenhagen': 'DKK', 'Europe/Stockholm': 'SEK', 'Europe/Oslo': 'NOK', 'Atlantic/Reykjavik': 'ISK',
+  'Europe/Zurich': 'CHF', 'Europe/Prague': 'CZK', 'Europe/Budapest': 'HUF', 'Europe/Warsaw': 'PLN',
+  'Europe/Bucharest': 'RON', 'Europe/Sofia': 'EUR', 'Europe/Istanbul': 'TRY',
+  'Asia/Tokyo': 'JPY', 'Asia/Hong_Kong': 'HKD', 'Asia/Singapore': 'SGD', 'Asia/Seoul': 'KRW', 'Asia/Shanghai': 'CNY',
+  'Asia/Bangkok': 'THB', 'Asia/Kuala_Lumpur': 'MYR', 'Asia/Jakarta': 'IDR', 'Asia/Manila': 'PHP', 'Asia/Kolkata': 'INR',
+  'Asia/Jerusalem': 'ILS', 'Asia/Tel_Aviv': 'ILS', 'Africa/Johannesburg': 'ZAR',
+  'Australia/Sydney': 'AUD', 'Australia/Melbourne': 'AUD', 'Australia/Brisbane': 'AUD', 'Australia/Perth': 'AUD', 'Australia/Adelaide': 'AUD', 'Australia/Hobart': 'AUD', 'Australia/Darwin': 'AUD',
+  'Pacific/Auckland': 'NZD', 'America/Toronto': 'CAD', 'America/Vancouver': 'CAD', 'America/Montreal': 'CAD', 'America/Edmonton': 'CAD', 'America/Halifax': 'CAD', 'America/Winnipeg': 'CAD',
+  'America/Mexico_City': 'MXN', 'America/Sao_Paulo': 'BRL',
+};
+// Eurozone capitals and other cities in the euro area.
+const EURO_ZONES = new Set([
+  'Europe/Paris', 'Europe/Berlin', 'Europe/Madrid', 'Europe/Rome', 'Europe/Amsterdam', 'Europe/Brussels', 'Europe/Vienna',
+  'Europe/Lisbon', 'Europe/Dublin', 'Europe/Helsinki', 'Europe/Athens', 'Europe/Luxembourg', 'Europe/Monaco', 'Europe/Malta',
+  'Europe/Ljubljana', 'Europe/Bratislava', 'Europe/Tallinn', 'Europe/Riga', 'Europe/Vilnius', 'Europe/Zagreb', 'Atlantic/Madeira',
+  'Atlantic/Canary', 'Atlantic/Azores', 'Europe/Andorra', 'Europe/San_Marino', 'Europe/Vatican', 'Europe/Busingen',
+]);
+function localCurrencyFor(timeZone: unknown): string | null {
+  if (typeof timeZone !== 'string' || !timeZone) return null;
+  if (ZONE_CURRENCY[timeZone]) return ZONE_CURRENCY[timeZone];
+  if (EURO_ZONES.has(timeZone)) return 'EUR';
+  if (/^America\/(New_York|Chicago|Denver|Los_Angeles|Phoenix|Anchorage|Detroit|Boise|Indiana|Kentucky|North_Dakota)/.test(timeZone) || timeZone === 'Pacific/Honolulu') return 'USD';
+  return null;
+}
+
+// The currency of the town a diner typed for Find Online ("London" → GBP), so
+// a list priced in another country's money is caught as the wrong restaurant.
+const CITY_CURRENCY: Record<string, string> = {
+  london: 'GBP', edinburgh: 'GBP', glasgow: 'GBP', manchester: 'GBP', birmingham: 'GBP', bristol: 'GBP', liverpool: 'GBP', leeds: 'GBP',
+  oxford: 'GBP', cambridge: 'GBP', brighton: 'GBP', bath: 'GBP', york: 'GBP', cardiff: 'GBP', belfast: 'GBP', newcastle: 'GBP', norwich: 'GBP',
+  dublin: 'EUR', paris: 'EUR', lyon: 'EUR', bordeaux: 'EUR', marseille: 'EUR', nice: 'EUR', beaune: 'EUR', reims: 'EUR', berlin: 'EUR', munich: 'EUR',
+  hamburg: 'EUR', vienna: 'EUR', amsterdam: 'EUR', brussels: 'EUR', madrid: 'EUR', barcelona: 'EUR', 'san sebastian': 'EUR', lisbon: 'EUR', porto: 'EUR',
+  rome: 'EUR', milan: 'EUR', florence: 'EUR', venice: 'EUR', naples: 'EUR', turin: 'EUR', alba: 'EUR', athens: 'EUR', helsinki: 'EUR',
+  copenhagen: 'DKK', stockholm: 'SEK', oslo: 'NOK', zurich: 'CHF', geneva: 'CHF', basel: 'CHF', prague: 'CZK', budapest: 'HUF', warsaw: 'PLN',
+  'new york': 'USD', brooklyn: 'USD', chicago: 'USD', boston: 'USD', 'san francisco': 'USD', 'los angeles': 'USD', seattle: 'USD', napa: 'USD', miami: 'USD',
+  toronto: 'CAD', vancouver: 'CAD', montreal: 'CAD', sydney: 'AUD', melbourne: 'AUD', adelaide: 'AUD', auckland: 'NZD', wellington: 'NZD',
+  tokyo: 'JPY', 'hong kong': 'HKD', singapore: 'SGD', 'cape town': 'ZAR', dubai: 'AED',
+};
+function cityCurrencyFor(city: unknown): string | null {
+  if (typeof city !== 'string') return null;
+  const c = city.split(',')[0].normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  return CITY_CURRENCY[c] ?? null;
+}
+
+// The list's own currency: the one most of its wines are priced in.
+function listCurrencyOf(wines: ExtractedWine[]): string | null {
+  const counts: Record<string, number> = {};
+  for (const w of wines) if (w.currency) counts[w.currency] = (counts[w.currency] ?? 0) + 1;
+  return Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+}
+
 // One currency for the whole list. A page with no £/€ sign falls back to the
 // user's own currency while the other pages show the real one (photo 2 of a
 // French list read as pounds) — so those pages take the real one too.
@@ -296,6 +353,12 @@ interface ScanJob {
 
 async function runScanJob(job: ScanJob): Promise<void> {
   const { admin, jobId, params, images, sourceUrl, pdfBase64, currency, scanPreferences, profile, authHeader } = job;
+  // Photos are taken where the diner is, so a list with no printed currency
+  // falls back to the local one (a Copenhagen list → DKK, not the diner's GBP).
+  // A printed symbol always wins; online lists and shared PDFs can come from
+  // anywhere, so they keep the diner's own currency as the fallback.
+  const localCurrency = localCurrencyFor(params.timeZone);
+  const photoFallback = localCurrency ?? currency;
   const fromWeb = !!(sourceUrl || pdfBase64);   // read by find-wine-list, not ocr
   // Write to the job row, checking the result and trying once more on failure.
   const patch = async (fields: Record<string, unknown>): Promise<boolean> => {
@@ -334,7 +397,7 @@ async function runScanJob(job: ScanJob): Promise<void> {
       ? await Promise.allSettled([callFn('find-wine-list', { action: 'read', url: sourceUrl, currency }, authHeader, 120_000)])
       : pdfBase64
       ? await Promise.allSettled([callFn('find-wine-list', { action: 'readPdf', pdfBase64, currency }, authHeader, 120_000)])
-      : await Promise.allSettled(images.map((b64) => callFn('ocr', { imageBase64: b64, currency }, authHeader, 75_000)));
+      : await Promise.allSettled(images.map((b64) => callFn('ocr', { imageBase64: b64, currency: photoFallback }, authHeader, 75_000)));
 
     const perPhoto: ExtractedWine[][] = [];
     const failures: FnError[] = [];
@@ -351,8 +414,25 @@ async function runScanJob(job: ScanJob): Promise<void> {
       }
     }
 
-    unifyCurrency(perPhoto, currency);
+    // Photos fell back to the local currency, so that is the one to fill gaps
+    // with; online lists and PDFs fell back to the diner's own.
+    unifyCurrency(perPhoto, fromWeb || pdfBase64 ? currency : photoFallback);
     const wines = mergePages(perPhoto);
+    // Find Online: a list priced in another country's money isn't the
+    // restaurant in the town the diner typed (a US list for a London search).
+    // A list read in the diner's own currency only because nothing on it said
+    // otherwise takes the town's currency instead.
+    const cityCurrency = fromWeb ? cityCurrencyFor(params.listCity) : null;
+    const readCurrency = listCurrencyOf(wines);
+    if (cityCurrency && readCurrency && readCurrency !== cityCurrency) {
+      if (readCurrency === currency.toUpperCase()) {
+        for (const w of wines) if (w.currency === readCurrency) w.currency = cityCurrency;
+      } else {
+        await finish({ status: 'error', extracted_wines: wines, params: { ...params, failure: `read:wrong_place:${readCurrency}` },
+          error: `This list is priced in ${readCurrency}, so it doesn't look like the right restaurant in ${String(params.listCity).split(',')[0].trim()}. Try another result, or use Scan a List or Upload a List instead.` });
+        return;
+      }
+    }
     log('read', {
       photos: fromWeb ? 0 : images.length, photosRead: perPhoto.length, photosFailed: failures.length,
       failures: failures.map((f) => `${f.fn}:${f.detail}`), wines: wines.length,
@@ -398,8 +478,15 @@ async function runScanJob(job: ScanJob): Promise<void> {
     // Preference filters (colour, budget) BEFORE the 80-wine cap, so a long
     // list isn't cut to its first 80 (often all sparkling/white) first.
     const rates = await ratesToUserCurrency(admin, wines, currency);
-    const winesForRecommend = preFilterWines(applyScanFilters(wines, scanPreferences, currency, rates), profile);
-    log('filtered', { forRecommend: winesForRecommend.length });
+    const candidates = applyScanFilters(wines, scanPreferences, currency, rates);
+    const knowledge = await fetchListKnowledge(admin, candidates);
+    const shortlist = preFilterWines(candidates, profile, knowledge, { place: scanPreferences.preferredCountry, grape: scanPreferences.preferredGrape });
+    const winesForRecommend = withKnowledge(shortlist, knowledge);
+    log('filtered', {
+      candidates: candidates.length,
+      forRecommend: winesForRecommend.length,
+      known: shortlist.filter((w) => isKnown(knowledge.get(w))).length,
+    });
 
     const recBody = {
       wines: winesForRecommend,
@@ -409,6 +496,7 @@ async function runScanJob(job: ScanJob): Promise<void> {
       budgetMin: scanPreferences.budgetMin,
       foodPairing: scanPreferences.foodPairing,
       preferredCountry: scanPreferences.preferredCountry,
+      preferredGrape: scanPreferences.preferredGrape,
       favouriteRegions: scanPreferences.favouriteRegions,
       favouriteGrapes: scanPreferences.favouriteGrapes,
       dislikedRegions: scanPreferences.dislikedRegions,
@@ -417,6 +505,8 @@ async function runScanJob(job: ScanJob): Promise<void> {
       profileStyleProfiles: scanPreferences.profileStyleProfiles,
       currency,
       stream: false,
+      // Already filtered and shortlisted here — recommend mustn't do it again.
+      shortlisted: true,
     };
 
     // One bad answer from the picking step (an overload, a garbled reply)
@@ -444,7 +534,7 @@ async function runScanJob(job: ScanJob): Promise<void> {
       try {
         await heartbeat();
         const retry = await callFn('recommend', {
-          ...recBody, styleProfiles: [], foodPairing: '', preferredCountry: '', profileWineTypes: [], profileStyleProfiles: [], useTasteProfile: false,
+          ...recBody, styleProfiles: [], foodPairing: '', preferredCountry: '', preferredGrape: '', profileWineTypes: [], profileStyleProfiles: [], useTasteProfile: false,
         }, authHeader, 80_000);
         const again = Array.isArray(retry?.wines) ? retry.wines : [];
         if (again.length) { rec = retry; recWines = again; }
@@ -466,6 +556,12 @@ async function runScanJob(job: ScanJob): Promise<void> {
     const photos = fromWeb
       ? { photosSent: webParts.read + webParts.unread, photosFailed: webParts.unread }
       : { photosSent: images.length, photosFailed: failures.length };
+    // Say when the list was priced in another currency and converted for the
+    // budget (the app shows a line on the results).
+    const listCurrency = listCurrencyOf(wines);
+    if (listCurrency && listCurrency !== currency.toUpperCase() && rates.get(listCurrency) != null) {
+      rec = { ...rec, listCurrency, convertedTo: currency.toUpperCase() };
+    }
     await finish({ status: 'done', extracted_wines: wines, result: rec, params: { ...params, ...photos } });
     log('done', { picks: rec.wines.length });
   } catch (err) {

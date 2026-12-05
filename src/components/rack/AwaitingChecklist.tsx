@@ -10,13 +10,12 @@ type Row = { placed: number; total: number; done: boolean; canTakeOut: boolean }
 // move). Tick a wine, then tap an empty slot to file its next bottle; a row
 // ticks when its bottles are all placed. Tapping a finished row offers to take
 // those bottles back out. Bottles that won't fit can be left unplaced.
-export function AwaitingChecklist({ wines, rowOf, activeId, onSelect, onTakeOut, onLeaveRest }: {
+export function AwaitingChecklist({ wines, rowOf, activeId, onSelect, onTakeOut }: {
   wines: CellarWine[];
   rowOf: (w: CellarWine) => Row;
   activeId: string | null;
   onSelect: (id: string) => void;
   onTakeOut: (w: CellarWine) => void;
-  onLeaveRest: () => void;
 }) {
   return (
     <View style={styles.block}>
@@ -39,9 +38,6 @@ export function AwaitingChecklist({ wines, rowOf, activeId, onSelect, onTakeOut,
           </TouchableOpacity>
         );
       })}
-      <TouchableOpacity onPress={onLeaveRest} style={styles.leave} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-        <Text style={styles.leaveText}>Leave the rest unplaced</Text>
-      </TouchableOpacity>
     </View>
   );
 }
@@ -58,6 +54,4 @@ const styles = StyleSheet.create({
   tick: { fontFamily: fonts.bodySemibold, fontSize: 14, color: colors.gold },
   wine: { flex: 1, fontFamily: fonts.bodySemibold, fontSize: 15, color: '#FFFFFF' },
   count: { fontFamily: fonts.bodySemibold, fontSize: 13, color: colors.gold },
-  leave: { alignSelf: 'center', marginTop: spacing.sm },
-  leaveText: { fontFamily: fonts.bodySemibold, fontSize: 13, color: colors.textMuted, textDecorationLine: 'underline' },
 });

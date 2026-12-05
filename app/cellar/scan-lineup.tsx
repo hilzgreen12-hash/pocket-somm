@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator, Image, Modal, TextInput } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
@@ -11,14 +12,15 @@ import { useCellar, invalidateCellarViews } from '../../src/hooks/useCellar';
 import { ensureConnectionForUpload } from '../../src/utils/connectionGuard';
 import { useRacks } from '../../src/hooks/useRacks';
 import { useAuth } from '../../src/hooks/useAuth';
-import { useLineupStore } from '../../src/stores/lineupStore';
+import { useLineupStore, type LineupBottle, type LineupPlanItem } from '../../src/stores/lineupStore';
 import { detectLineup, prepareImageBase64, scanLabel, type DetectedBottle } from '../../src/api/label';
 import { findCellarWineByIdentity, getCellarWineById } from '../../src/api/cellar';
 import { uploadLabelImage } from '../../src/api/labelPhotos';
 import { rackRoomFor } from '../../src/services/rackMoves';
-import { wineNameKey, looseWineMatch } from '../../src/utils/wineIdentity';
+import { wineNameKey } from '../../src/utils/wineIdentity';
 import { findSameCellarWine } from '../../src/utils/wineMatch';
-import { BottleSizePicker, bottleSizeCl, bottleSizeLabel } from '../../src/components/BottleSizePicker';
+import { BottleSizePicker, bottleSizeCl } from '../../src/components/BottleSizePicker';
+import { wineHeaderLine } from '../../src/utils/wineHeader';
 import type { CellarWine } from '../../src/types/wine';
 import { showAlert } from '../../src/components/AppAlert';
 import { colors, spacing } from '../../src/constants/theme';
@@ -103,6 +105,11 @@ export default function ScanLineupScreen() {
   const [savedRows, setSavedRows] = useState<ReadonlySet<number>>(new Set());
   // Synchronous double-tap guard — `placing` state lands a render too late.
   const placingRef = useRef(false);
+  // Where each saved row goes in the rack, kept across a retry of Add Wines.
+  const planRef = useRef<LineupPlanItem[]>([]);
+  // Wines added to an existing listing, and every wine the lineup touched.
+  const mergedRef = useRef<string[]>([]);
+  const lineupIdsRef = useRef<string[]>([]);
   // Quick batch confirm: each row is ticked once reviewed/edited; "Add Bottles"
   // unlocks when all are ticked.
   const [confirmed, setConfirmed] = useState<Set<number>>(new Set());
@@ -203,21 +210,25 @@ export default function ScanLineupScreen() {
       // Batch identical bottles (same producer + name + vintage + size) into one
       // ×N row, so a scanned pair becomes one cellar listing of 2, not two
       // listings. Different vintages or formats of the same wine stay separate.
-      const batched: DetectedBottle[] = [];
+      const batched: LineupBottle[] = [];
       const indexByKey = new Map<string, number>();
-      for (const b of raw) {
+      for (const [pos, b] of raw.entries()) {
         const key = `${norm(b.producer)}|${norm(b.wineName)}|${(b.vintage ?? '').trim()}|${b.bottleSizeMl ?? 750}`;
         const at = indexByKey.get(key);
         if (at != null) {
           batched[at].quantity = (batched[at].quantity ?? 1) + 1;
+          batched[at].positions = [...(batched[at].positions ?? []), pos];
           batched[at].confident = batched[at].confident || b.confident;
         } else {
           indexByKey.set(key, batched.length);
-          batched.push({ ...b, quantity: 1, bottleSizeMl: b.bottleSizeMl ?? 750 });
+          batched.push({ ...b, quantity: 1, bottleSizeMl: b.bottleSizeMl ?? 750, positions: [pos] });
         }
       }
       setConfirmed(new Set());
       setSavedRows(new Set());
+      planRef.current = [];
+      mergedRef.current = [];
+      lineupIdsRef.current = [];
       // Store the normalised image: the boxes were detected on it, so the label
       // crops line up.
       setLineup(batched, workUri);
@@ -322,35 +333,6 @@ export default function ScanLineupScreen() {
     return findSameCellarWine(cellarWines, identity, size) ?? await findCellarWineByIdentity(userId, identity, size);
   }
 
-  // Fallback for OCR / word-order / grape-placement variance that the exact
-  // wineNameKey misses — e.g. "Iron Kasteelsig" (grape Syrah) vs "Iron Syrah
-  // Kasteelsig". Same producer+name+grape token SUBSET, same vintage and size.
-  function findFuzzyCellarMatch(b: DetectedBottle): CellarWine | null {
-    const size = b.bottleSizeMl ?? 750;
-    return cellarWines.find((w) => (w.bottle_size_ml ?? 750) === size && looseWineMatch(
-      { producer: w.producer, wineName: w.wine_name, grape: w.grape_variety, vintage: w.vintage },
-      { producer: b.producer, wineName: b.wineName, grape: b.grape ?? null, vintage: b.vintage },
-    )) ?? null;
-  }
-
-  // A lineup bottle matched a wine already in this cellar — ask (per bottle)
-  // whether to add to that listing or keep it as a separate entry, rather than
-  // merging silently (which would wrongly collapse a fuzzy false match).
-  function askMergeChoice(b: DetectedBottle, match: CellarWine): Promise<'merge' | 'separate'> {
-    const size = bottleSizeLabel(match.bottle_size_ml ?? 750);
-    const existingLabel = `${[match.producer, match.wine_name, match.vintage].filter(Boolean).join(' ')} (${size})`;
-    const incomingLabel = [b.producer, b.wineName, b.vintage].filter(Boolean).join(' ') || 'this bottle';
-    return new Promise((resolve) => {
-      showAlert({
-        title: 'Already in this cellar',
-        body: `You already have ${existingLabel}. Add ${incomingLabel} to that listing, or keep it as a separate entry?`,
-        buttons: [
-          { text: 'Add to that listing', onPress: () => resolve('merge') },
-          { text: 'Keep separate', onPress: () => resolve('separate') },
-        ],
-      });
-    });
-  }
 
   // The lineup photo's pixel size, for cropping per-bottle thumbnails (null =
   // skip thumbnails).
@@ -408,9 +390,10 @@ export default function ScanLineupScreen() {
   }
 
   // Each confirmed bottle becomes a cellar row "awaiting placement" in this
-  // rack, then the rack takes over and the user taps an empty slot for each, in
-  // scan order. A wine already in the cellar can join that listing instead
-  // (asked per bottle, never silently). Rows are saved one by one; if one
+  // rack, then the rack takes over: the user taps the empty slot for the first
+  // bottle on the left and the rest of the lineup fills in to its right. A wine
+  // already in the cellar takes the bottles into its listing without asking;
+  // the rack names those wines once they're placed. Rows are saved one by one; if one
   // fails, the saved ones are marked and a retry only adds the rest.
   async function addLineup() {
     if (!originRackId || placingRef.current) return;
@@ -432,21 +415,39 @@ export default function ScanLineupScreen() {
         const left = room.get(size) ?? 0;
         room.set(size, Math.max(0, left - count));
         const awaiting = left > 0 ? { awaiting_placement: true, awaiting_placement_unit_id: originRackId } : {};
-        const match = (await findCellarMatch(b, userId)) ?? findFuzzyCellarMatch(b);
-        if (match && (await askMergeChoice(b, match)) === 'merge') {
+        // Exact matches only: a near match (a misread label) is added as its
+        // own listing rather than merged into a different wine.
+        const match = await findCellarMatch(b, userId);
+        let wineId: string;
+        // A wine already in the cellar (in any rack or unplaced) takes these
+        // bottles into its listing — no question; the rack says so at the end.
+        if (match) {
           // A fresh read, so two rows merging into one wine both count.
           const live = await getCellarWineById(match.id);
           if (!live || live.archived_at) throw new Error(`${match.wine_name} is no longer in your cellar.`);
           await updateWine.mutateAsync({ id: live.id, updates: { quantity: (live.quantity ?? 0) + count, ...awaiting } });
+          wineId = live.id;
+          const label = wineHeaderLine(live.producer, live.wine_name, live.vintage) || live.wine_name;
+          if (!mergedRef.current.includes(label)) mergedRef.current.push(label);
         } else {
           const added = await addWine.mutateAsync(newCellarRow(b, userId, count, awaiting));
           await attachThumbnail(userId, added.id, b, imgDims);
+          wineId = added.id;
+        }
+        if (!lineupIdsRef.current.includes(wineId)) lineupIdsRef.current.push(wineId);
+        if (left > 0) {
+          const positions = (b.positions?.length ? b.positions : [i]).slice(0, count);
+          planRef.current.push({ wineId, positions, down: Math.max(0, count - positions.length) });
         }
         saved.add(i);
         setSavedRows(new Set(saved));
       }
       invalidateCellarViews(qc);
       useLineupStore.getState().clear();
+      useLineupStore.getState().setPlan({ rackId: originRackId, items: planRef.current });
+      useLineupStore.getState().setMergedNote(mergedRef.current.length
+        ? { rackId: originRackId, wineIds: lineupIdsRef.current, merged: mergedRef.current }
+        : null);
       router.replace(`/cellar/rack/${originRackId}`);
     } catch (err) {
       showAlert(saved.size > savedRows.size
@@ -483,7 +484,7 @@ export default function ScanLineupScreen() {
           <PermissionScreen onRequest={requestPermission} hideBack />
         ) : (
           <View style={styles.cameraWrap}>
-            <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing="back" autofocus="on" />
+            <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing="back" autofocus="on" responsiveOrientationWhenOrientationLocked />
             {showInstruction ? (
               <View style={styles.instructionCard}>
                 <TouchableOpacity style={styles.instructionClose} onPress={() => setShowInstruction(false)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
@@ -581,7 +582,7 @@ export default function ScanLineupScreen() {
 
       {/* Lineup wine edit — manual fields + format (cl), no quantity. */}
       <Modal visible={editIndex !== null} transparent animationType="slide" onRequestClose={() => setEditIndex(null)}>
-        <View style={styles.editOverlay}>
+        <KeyboardAvoidingView behavior="padding" style={styles.editOverlay}>
           <ScrollView style={styles.editSheet} contentContainerStyle={{ paddingBottom: spacing.lg }} keyboardShouldPersistTaps="handled">
             <Text style={styles.editTitle}>Edit wine</Text>
             <Text style={styles.editFieldLabel}>Producer</Text>
@@ -605,7 +606,7 @@ export default function ScanLineupScreen() {
               <Text style={styles.editDiscardText}>Discard</Text>
             </TouchableOpacity>
           </ScrollView>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* "+ Add more bottles vertically" — set how many of this wine run

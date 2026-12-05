@@ -42,6 +42,28 @@ const KNOWN_PLACES = [
   'paris', 'lyon', 'bordeaux', 'marseille', 'nice', 'new york', 'brooklyn', 'chicago', 'boston', 'san francisco', 'los angeles', 'seattle', 'portland', 'sydney', 'melbourne', 'auckland', 'wellington', 'toronto', 'vancouver', 'montreal', 'berlin', 'munich', 'hamburg', 'vienna', 'zurich', 'geneva', 'amsterdam', 'brussels', 'copenhagen', 'stockholm', 'oslo', 'madrid', 'barcelona', 'lisbon', 'porto', 'rome', 'milan', 'florence', 'venice', 'naples', 'hong kong', 'singapore', 'tokyo', 'dubai',
 ];
 
+// The country a town is in, as the web-address ending its local sites use, so
+// a London search can't offer a .fr or .us namesake. Towns not listed here
+// skip this check.
+const UK_TOWNS = new Set(KNOWN_PLACES.slice(0, KNOWN_PLACES.indexOf('paris')));
+const TOWN_TLD: Record<string, string[]> = {
+  paris: ['fr'], lyon: ['fr'], bordeaux: ['fr'], marseille: ['fr'], nice: ['fr'],
+  'new york': ['us'], brooklyn: ['us'], chicago: ['us'], boston: ['us'], 'san francisco': ['us'], 'los angeles': ['us'], seattle: ['us'], portland: ['us'],
+  sydney: ['au'], melbourne: ['au'], auckland: ['nz'], wellington: ['nz'], toronto: ['ca'], vancouver: ['ca'], montreal: ['ca'],
+  berlin: ['de'], munich: ['de'], hamburg: ['de'], vienna: ['at'], zurich: ['ch'], geneva: ['ch'], amsterdam: ['nl'], brussels: ['be'],
+  copenhagen: ['dk'], stockholm: ['se'], oslo: ['no'], madrid: ['es'], barcelona: ['es', 'cat'], lisbon: ['pt'], porto: ['pt'],
+  rome: ['it'], milan: ['it'], florence: ['it'], venice: ['it'], naples: ['it'], 'hong kong': ['hk'], singapore: ['sg'], tokyo: ['jp'], dubai: ['ae'],
+  dublin: ['ie'],
+};
+// Country endings a site can have; .com, .net, .wine etc. say nothing.
+const COUNTRY_TLDS = new Set(['uk', 'fr', 'us', 'au', 'nz', 'ca', 'de', 'at', 'ch', 'nl', 'be', 'dk', 'se', 'no', 'es', 'pt', 'it', 'hk', 'sg', 'jp', 'ae', 'ie', 'za', 'cat']);
+function townTlds(cityLc: string): string[] | null {
+  if (!cityLc) return null;
+  if (TOWN_TLD[cityLc]) return TOWN_TLD[cityLc];
+  if (UK_TOWNS.has(cityLc) && cityLc !== 'dublin') return ['uk'];
+  return null;
+}
+
 // ---- Ranking -------------------------------------------------------------------
 
 type Item = { title?: unknown; link?: unknown; snippet?: unknown };
@@ -121,6 +143,11 @@ export function rankResults(items: Item[], restaurant: string, city: string): Of
       try { path = decodeURIComponent(path); } catch { /* keep it encoded */ }
       const hosted = isPdf ? hostedPdfHits(domain, path, title, snippet) : 0;
       if (!ownSite(domain) && hosted === 0) return null;
+      // A site in another country than the town the user gave is a namesake
+      // (or a wine producer of the same name) — never offered.
+      const tld = domain.split('.').pop() ?? '';
+      const allowedTlds = townTlds(cityLc);
+      if (!hosted && allowedTlds && COUNTRY_TLDS.has(tld) && !allowedTlds.includes(tld)) return null;
       const hay = `${title} ${snippet} ${domain} ${u.pathname}`.toLowerCase();
 
       // Which town this result is in. The domain naming a town is the
@@ -176,7 +203,14 @@ export function rankResults(items: Item[], restaurant: string, city: string): Of
   //  3. when some site's results name the user's town, sites whose results
   //     never do go too. A file-store PDF carrying the name is exempt from
   //     this one (a bare PDF rarely names the town).
-  const ownTown = scored.filter((r) => !r.elsewhereSite);
+  // A PDF on a file store (Squarespace, Wix…) that never names the user's
+  // town is only offered when the restaurant's own site isn't among the
+  // results — another restaurant's list can carry the name (a US list
+  // featuring Domaine de la Cabotte), but many restaurants keep their only
+  // list there. A wrong-country list is also caught after reading, by its
+  // currency (scan-start).
+  const hasOwnSite = scored.some((r) => !r.hosted && !r.elsewhereSite && r.town !== 'other');
+  const ownTown = scored.filter((r) => !r.elsewhereSite && !(r.hosted && cityLc && hasOwnSite && r.town !== 'match'));
   const notElsewhere = ownTown.some((r) => r.town !== 'other') ? ownTown.filter((r) => r.town !== 'other') : ownTown;
   const cityDomains = new Set(notElsewhere.filter((r) => r.town === 'match' && !r.hosted).map((r) => r.domain));
   const inTown = notElsewhere.filter((r) => r.hosted || cityDomains.size === 0 || cityDomains.has(r.domain));

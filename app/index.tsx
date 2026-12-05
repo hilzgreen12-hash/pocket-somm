@@ -26,9 +26,15 @@ export default function Index() {
   // before finishing goes straight back to setup (with a welcome note), not
   // through the carousel again.
   const [tourSeen, setTourSeen] = useState<boolean | null>(null);
+  // Set on this phone once onboarding is known to be done, so a launch whose
+  // profile read comes back empty (e.g. before the sign-in is ready) can never
+  // send an onboarded user through the carousel and setup again.
+  const [onboardedHere, setOnboardedHere] = useState<boolean | null>(null);
   useEffect(() => {
-    if (!userId) { setTourSeen(null); return; }
-    AsyncStorage.getItem(`vinster_tour_seen_${userId}`).then((v) => setTourSeen(!!v)).catch(() => setTourSeen(false));
+    if (!userId) { setTourSeen(null); setOnboardedHere(null); return; }
+    AsyncStorage.multiGet([`vinster_tour_seen_${userId}`, `vinster_onboarded_${userId}`])
+      .then(([[, tour], [, done]]) => { setTourSeen(!!tour); setOnboardedHere(!!done); })
+      .catch(() => { setTourSeen(false); setOnboardedHere(false); });
   }, [userId]);
 
   // onboarding_completed lives on the profile (server-side) so it
@@ -38,13 +44,20 @@ export default function Index() {
     queryKey: ['onboarding-complete', userId],
     enabled: !!userId,
     queryFn: async () => {
+      // Make sure the stored sign-in is loaded first, so the read runs as this
+      // user (an anonymous read sees no profile and looks like a new user).
+      await supabase.auth.getSession();
       const { data, error } = await supabase
         .from('profiles')
         .select('onboarding_completed')
         .eq('user_id', userId!)
         .maybeSingle();
       if (error) throw error;
-      return data?.onboarding_completed ?? false;
+      if (data) return data.onboarding_completed;
+      // No profile visible. A brand-new account may not have one yet, so it
+      // still gets onboarding; an established account goes to the app.
+      const created = Date.parse(session?.user.created_at ?? '');
+      return Number.isFinite(created) && Date.now() - created > 60 * 60 * 1000;
     },
   });
 
@@ -61,7 +74,8 @@ export default function Index() {
   // Wait for the onboarding check before routing a signed-in user. With
   // networkMode 'offlineFirst' this resolves/errors even offline (rather than
   // hanging), so it can't strand the app here.
-  if (statusLoading) return <LoadingScreen />;
+  if (onboardedHere) return <Redirect href="/(tabs)" />;
+  if (statusLoading || (session && onboardedHere === null)) return <LoadingScreen />;
 
   // On a status-check failure, fail open to the Scan landing tab rather than
   // trapping a returning user in onboarding.
@@ -69,6 +83,7 @@ export default function Index() {
 
   // New (or not-yet-onboarded) users go through the carousel and then
   // the onboarding setup page. Everyone else lands on the Scan tab.
+  if (onboardingComplete && userId) AsyncStorage.setItem(`vinster_onboarded_${userId}`, '1').catch(() => {});
   if (!onboardingComplete) {
     if (tourSeen === null) return <LoadingScreen />;
     return <Redirect href={tourSeen ? '/onboarding?returning=1' : '/onboarding-tour'} />;

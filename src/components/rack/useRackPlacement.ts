@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { showAlert } from '../AppAlert';
 import { useRackStore } from '../../stores/rackStore';
+import { useLineupStore } from '../../stores/lineupStore';
 import { invalidateCellarViews } from '../../hooks/useCellar';
 import { assignSlots, clearSlotOfWine, getRackSlots, type SlotPos } from '../../api/racks';
 import { fetchPlacementsForWine, fetchPlacementsForWines, placedCount } from '../../api/placements';
@@ -145,6 +146,8 @@ export function useRackPlacement({ rack, rackId, slotMap, wines, racks, location
     },
   });
   const countsReady = elsewhere.isSuccess && !elsewhere.isPlaceholderData;
+  // Nothing waiting means nothing to count.
+  const countsReadyOrIdle = countsReady || awaitingWines.length === 0;
   const toPlaceHere = (w: CellarWine) => Math.max(0, (w.quantity ?? 1) - (elsewhere.data?.[w.id] ?? 0));
   const stillToPlace = (w: CellarWine) => Math.max(0, toPlaceHere(w) - countHere(w.id));
   const awaitingBottles = awaitingWines.reduce((sum, w) => sum + stillToPlace(w), 0);
@@ -205,6 +208,132 @@ export function useRackPlacement({ rack, rackId, slotMap, wines, racks, location
     }
   }
 
+  // ---- Add a Lineup: one tap places the whole row ----
+
+  // The lineup just added from this rack, while its wines still wait for slots.
+  const lineupPlan = useLineupStore((s) => (s.plan?.rackId === rackId ? s.plan : null));
+  const lineupItems = useMemo(
+    () => (lineupPlan ? lineupPlan.items.filter((it) => awaitingWines.some((w) => w.id === it.wineId)) : []),
+    [lineupPlan, awaitingWines],
+  );
+  // Only while a lineup wine still has a bottle to place here — otherwise taps
+  // fall through to the checklist for anything else waiting.
+  const lineupActive = countsReady && lineupItems.some((it) => {
+    const w = awaitingWines.find((a) => a.id === it.wineId);
+    return !!w && stillToPlace(w) > 0;
+  });
+  const placeLineupOneByOne = () => useLineupStore.getState().setPlan(null);
+
+  // The tapped slot takes the first bottle on the left; the rest of the lineup
+  // runs to its right in photo order, and a wine's extra bottles stack below
+  // its first slot. Anything that can't be placed this way waits in the
+  // checklist as before.
+  async function placeLineupFrom(row: number, col: number) {
+    if (!rack || busy.current) return;
+    if (!countsReady) { notify('One moment — checking which bottles still need a slot'); return; }
+    const byId = new Map(awaitingWines.map((w) => [w.id, w]));
+    const budget = new Map(awaitingWines.map((w) => [w.id, stillToPlace(w)]));
+    const take = (id: string) => { const n = budget.get(id) ?? 0; if (n <= 0) return false; budget.set(id, n - 1); return true; };
+
+    const across: Array<{ wineId: string; row: number; col: number }> = [];
+    const seq = lineupItems.flatMap((it) => it.positions.map((p) => ({ wineId: it.wineId, p }))).sort((a, b) => a.p - b.p);
+    for (const { wineId } of seq) if (take(wineId)) across.push({ wineId, row, col: col + across.length });
+    if (across.length === 0) return;
+
+    const width = row === -1 ? (rack.large_format_cols ?? 0) : rack.cols;
+    if (across.some((s) => s.col >= width || isTaken(slotKey(s.row, s.col)))) {
+      showAlert({
+        title: 'Not enough room',
+        body: `This lineup needs ${across.length} empty slots in a row, starting with the first bottle on the left. Choose another slot, or place the bottles one by one.`,
+        buttons: [
+          { text: 'Place One by One', onPress: placeLineupOneByOne },
+          { text: 'Choose Another Slot', style: 'cancel' },
+        ],
+      });
+      return;
+    }
+
+    const down: typeof across = [];
+    if (row !== -1) {
+      for (const it of lineupItems) {
+        const first = across.find((s) => s.wineId === it.wineId);
+        if (!first) continue;
+        let extra = it.down;
+        for (let r = row + 1; extra > 0 && r < rack.rows && !isTaken(slotKey(r, first.col)); r++) {
+          if (!take(it.wineId)) break;
+          down.push({ wineId: it.wineId, row: r, col: first.col });
+          extra--;
+        }
+      }
+    }
+
+    const all = [...across, ...down];
+    const wineIds = [...new Set(all.map((s) => s.wineId))];
+    for (const id of wineIds) {
+      const w = byId.get(id);
+      if (w && !(await warnIfSizeMismatch(w, rack, all.filter((s) => s.wineId === id).map((s) => s.row)))) return;
+    }
+    if (all.some((s) => isTaken(slotKey(s.row, s.col)))) { notify('A slot was just filled — choose another'); return; }
+
+    busy.current = true;
+    const keys = all.map((s) => slotKey(s.row, s.col));
+    setOptimistic((m) => {
+      const next = { ...m };
+      for (const s of all) { const w = byId.get(s.wineId); if (w) next[slotKey(s.row, s.col)] = w; }
+      return next;
+    });
+    let placedTotal = 0;
+    try {
+      for (const id of wineIds) {
+        const slots = all.filter((s) => s.wineId === id).map(({ row: r, col: c }) => ({ row: r, col: c }));
+        const placed = await assignSlots(rackId, slots, id);
+        placedTotal += placed.length;
+        const keysPlaced = placed.map((p) => slotKey(p.row, p.col));
+        setSessionPlaced((s) => ({ ...s, [id]: [...(s[id] ?? []), ...keysPlaced] }));
+        // Done once the lineup's own bottles are in — a wine already in the
+        // cellar may have older unplaced bottles, which aren't this lineup's.
+        const planned = lineupItems.filter((it) => it.wineId === id).reduce((n, it) => n + it.positions.length + it.down, 0);
+        if (placed.length === slots.length && ((budget.get(id) ?? 0) <= 0 || slots.length >= planned)) {
+          await updateCellarWine(id, { awaiting_placement: false, awaiting_placement_unit_id: null });
+        }
+      }
+      useLineupStore.getState().setPlan(null);
+      const leftOver = awaitingBottles - placedTotal;
+      notify(leftOver > 0
+        ? `Lineup placed — ${bottles(leftOver)} still need a slot`
+        : 'Lineup placed');
+    } catch (err) {
+      showAlert({ title: 'Could not place the lineup', body: errorBody(err) });
+    } finally {
+      busy.current = false;
+      await refreshViews();
+      dropOptimistic(keys);
+    }
+  }
+
+  // Once every lineup bottle is placed (or left unplaced), say which wines were
+  // already in the cellar and took the new bottles into their listing.
+  const mergedNote = useLineupStore((s) => (s.mergedNote?.rackId === rackId ? s.mergedNote : null));
+  // The rack may open before it has re-read the new bottles; wait until the
+  // lineup has shown as waiting here (or its plan has finished/been dropped).
+  const lineupSeen = useRef(false);
+  if (lineupActive) lineupSeen.current = true;
+  useEffect(() => {
+    if (!mergedNote || lineupActive || !countsReadyOrIdle) return;
+    if (lineupPlan && lineupPlan.items.length > 0 && !lineupSeen.current) return;
+    if (awaitingWines.some((w) => mergedNote.wineIds.includes(w.id) && stillToPlace(w) > 0)) return;
+    useLineupStore.getState().setMergedNote(null);
+    const n = mergedNote.merged.length;
+    showAlert({
+      title: 'Already In Your Cellar',
+      body: n === 1
+        ? `You already had ${mergedNote.merged[0]} in your cellar, it has been added to the total count in your Full Cellar List`
+        : `You already had ${n} Wines in your cellar, they have been added to the total count in your Full Cellar List`,
+      note: n > 1 ? mergedNote.merged.join('\n') : undefined,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mergedNote, lineupActive, countsReadyOrIdle, awaitingWines, countByWine]);
+
   // Untick a finished wine: take back out ONLY the bottles placed from the
   // checklist on this visit, after asking. They wait to be placed again.
   function takeBackOut(w: CellarWine) {
@@ -235,18 +364,6 @@ export function useRackPlacement({ rack, rackId, slotMap, wines, racks, location
     });
   }
 
-  // "Leave the rest unplaced": stop waiting for slots here. The bottles stay in
-  // Your Full Cellar List, unplaced.
-  async function leaveRestUnplaced() {
-    try {
-      for (const w of awaitingWines) await updateCellarWine(w.id, { awaiting_placement: false, awaiting_placement_unit_id: null });
-      notify('The rest stay in Your Full Cellar List, unplaced');
-    } catch (err) {
-      showAlert({ title: 'Could not update', body: errorBody(err) });
-    } finally {
-      await refreshViews();
-    }
-  }
 
   // ---- Placing existing bottles (?placeWine=) ----
 
@@ -519,7 +636,9 @@ export function useRackPlacement({ rack, rackId, slotMap, wines, racks, location
     mode, selected, optimistic, countHere, isTaken, refreshViews,
     // awaiting
     checklist, checklistRow, awaitingBottles, activeAwaitingId, setActiveAwaitingId,
-    placeAwaitingAt, takeBackOut, leaveRestUnplaced,
+    placeAwaitingAt, takeBackOut,
+    // Add a Lineup
+    lineupActive, placeLineupFrom, placeLineupOneByOne,
     // placeExisting
     togglePlaceExisting, cancelPlaceExisting, confirmPlaceExisting,
     // choosing slots

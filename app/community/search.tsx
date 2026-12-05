@@ -48,6 +48,7 @@ export default function CommunitySearchScreen() {
         data={term.length >= 2 ? results : []}
         keyExtractor={(i) => i.id}
         keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
         renderItem={({ item }) => <FeedCard item={item} onPress={() => router.push(`/community/post/${item.id}` as any)} />}
         ListEmptyComponent={term.length >= 2 && !isFetching ? <Text style={styles.empty}>Nothing found for “{term}”.</Text> : null}
         contentContainerStyle={{ paddingBottom: 80 }}

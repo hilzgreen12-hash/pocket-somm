@@ -7,6 +7,9 @@ import { fmtDay } from './format';
 import { showAlert } from '../../AppAlert';
 import { useCellar } from '../../../hooks/useCellar';
 import { WhereToBuyCard } from '../WhereToBuyCard';
+import { PartnerOffersSheet } from '../PartnerOffers';
+import { usePartnerOffers } from '../../../hooks/usePartnerOffers';
+import { offersForVintage, vintageKey, type PartnerOffer } from '../../../api/partners';
 import { usePreferences } from '../../../hooks/usePreferences';
 import { stampPurchasePriceDate } from '../../../api/cellar';
 import { normalisePriceText } from '../../../utils/priceInput';
@@ -114,6 +117,10 @@ function VintageComparison({ wine, market, canEdit, currency }: { wine: CellarWi
   const archived = useArchivedCard();
   const fmtMoney = (n: number) => formatCurrency(n, currency, { decimals: 0 });
   const verdict = market.rows ? vintageVerdict(market.rows, wine.vintage, fmtMoney) : null;
+  // Vintages a Vinster Partner sells (any bottle size): tap the row to buy.
+  const partnerOffers = usePartnerOffers(wine);
+  const partnerVintages = new Set(partnerOffers.map((o) => vintageKey(o.vintage)));
+  const [sheet, setSheet] = useState<{ vintage: string; offers: PartnerOffer[] } | null>(null);
   const refreshLink = canEdit
     ? <TouchableOpacity onPress={() => void market.generate()} activeOpacity={0.7}><Text style={s.diveDeeperLink}>Refresh →</Text></TouchableOpacity>
     : null;
@@ -141,9 +148,11 @@ function VintageComparison({ wine, market, canEdit, currency }: { wine: CellarWi
         {verdict.rows.map((r) => {
           const mine = String(r.vintage) === String(wine.vintage ?? '').trim();
           const best = r.vintage === verdict.bestValueVintage;
+          const buyable = partnerVintages.has(vintageKey(r.vintage));
+          const openBuy = () => setSheet({ vintage: String(r.vintage), offers: offersForVintage(partnerOffers, r.vintage, wine.bottle_size_ml) });
           return (
-            <View key={r.vintage} style={wc.TRow}>
-              <Text style={[wc.TCell, wc.TYear, mine && wc.TMine]}>{r.vintage}{mine ? ' · yours' : ''}</Text>
+            <TouchableOpacity key={r.vintage} style={wc.TRow} disabled={!buyable} onPress={openBuy} activeOpacity={0.7}>
+              <Text style={[wc.TCell, wc.TYear, mine && wc.TMine]}>{r.vintage}{mine ? ' · yours' : ''}{buyable ? <Text style={wc.BestStar}> Buy</Text> : null}</Text>
               {r.noData ? (
                 <Text style={[wc.TCell, wc.TNoData, mine && wc.TMine]}>No market data</Text>
               ) : (
@@ -153,9 +162,16 @@ function VintageComparison({ wine, market, canEdit, currency }: { wine: CellarWi
                   <Text style={[wc.TCell, mine && wc.TMine]}>{r.ppt != null ? `${currencySymbol(currency)}${r.ppt.toFixed(2)}` : '—'}{best ? <Text style={wc.BestStar}> ★</Text> : null}</Text>
                 </>
               )}
-            </View>
+            </TouchableOpacity>
           );
         })}
+        {partnerVintages.size > 0 ? <Text style={[s.vintageFootnote, archived && { color: ARCHIVED.inkMuted }]}>Buy: sold by a Vinster Partner — tap the vintage.</Text> : null}
+        <PartnerOffersSheet
+          title={sheet ? `Buy ${sheet.vintage}` : ''}
+          offers={sheet?.offers ?? null}
+          source="wine-card"
+          onClose={() => setSheet(null)}
+        />
         <Text style={[s.vintageFootnote, archived && { color: ARCHIVED.inkMuted }]}>Wine-Searcher market value and aggregate critic score, by vintage.</Text>
         {verdict.total >= 2 ? (
           <View style={wc.Verdict}>

@@ -89,9 +89,9 @@ export function ReviewedLineEditable({ date, onDate, city, onCity, venue, onVenu
     <View style={styles.editLine}>
       <DateInput style={[styles.editField, styles.editDate]} valueIso={date} onChangeIso={onDate} currency={currency ?? undefined} placeholderTextColor={colors.textMuted} onEndEditing={onEndEditing} />
       <Text style={styles.editDot}>·</Text>
-      <TextInput style={styles.editField} value={city} onChangeText={onCity} placeholder="City" placeholderTextColor={colors.textMuted} onEndEditing={onEndEditing} />
+      <TextInput style={styles.editField} value={city} onChangeText={onCity} placeholder="City" placeholderTextColor={colors.textMuted} onEndEditing={onEndEditing} selectTextOnFocus />
       <Text style={styles.editDot}>·</Text>
-      <TextInput style={[styles.editField, styles.editVenue]} value={venue} onChangeText={onVenue} placeholder="Venue" placeholderTextColor={colors.textMuted} onEndEditing={onEndEditing} />
+      <TextInput style={[styles.editField, styles.editVenue]} value={venue} onChangeText={onVenue} placeholder="Venue" placeholderTextColor={colors.textMuted} onEndEditing={onEndEditing} selectTextOnFocus />
     </View>
   );
 }

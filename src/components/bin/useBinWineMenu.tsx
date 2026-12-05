@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { View, Text, TouchableOpacity, TextInput, Modal, StyleSheet } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { router } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { invalidateCellarViews } from '../../hooks/useCellar';
@@ -139,7 +140,7 @@ export function useBinWineMenu({ binId, binName, entries, canEdit, onHighlight, 
   const sheets = (
     <>
       <Modal visible={deleteTarget !== null} transparent animationType="fade" onRequestClose={() => setDeleteTarget(null)}>
-        <View style={styles.overlay}>
+        <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
           <View style={styles.sheet}>
             <Text style={styles.title}>Delete how many?</Text>
             <Text style={styles.body}>{deleteTarget?.qty} bottles of {deleteTarget?.wine.wine_name} are filed here. How many would you like to permanently delete? This can't be undone.</Text>
@@ -163,7 +164,7 @@ export function useBinWineMenu({ binId, binName, entries, canEdit, onHighlight, 
               <Text style={styles.cancelText}>Cancel</Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {archiveTarget ? (

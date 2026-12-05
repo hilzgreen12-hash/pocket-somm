@@ -121,6 +121,24 @@ export default function ScanLandingScreen() {
   }, []));
 
   // Revisit the last restaurant-list recommendation (long-press Scan a Wine List).
+  // "Use The Last List": the preferences form for the last list read, so new
+  // picks come from it without scanning it again.
+  async function handleUseLastList() {
+    try {
+      const raw = await AsyncStorage.getItem(scanHistoryKey(session?.user.id));
+      const items = raw ? JSON.parse(raw) : [];
+      const last = items[0];
+      if (!last?.extractedWines?.length) {
+        showAlert({ title: 'No previous list', body: 'Once you scan a wine list, you can use it again from here.' });
+        return;
+      }
+      useScanStore.getState().setLastList({ wines: last.extractedWines, restaurantName: last.restaurantName ?? null, savedAt: last.savedAt ?? null });
+      router.push('/scan/wine-list?last=1' as any);
+    } catch {
+      showAlert({ title: 'No previous list', body: 'Once you scan a wine list, you can use it again from here.' });
+    }
+  }
+
   async function handleViewLastListResult() {
     try {
       const raw = await AsyncStorage.getItem(scanHistoryKey(session?.user.id));
@@ -322,6 +340,7 @@ export default function ScanLandingScreen() {
         { text: 'Find Online', onPress: after(() => router.push('/scan/find-online')) },
         { text: 'Scan a List', onPress: after(() => router.push('/scan/wine-list')) },
         { text: 'Upload a List', onPress: after(() => router.push('/scan/wine-list?upload=1')) },
+        { text: 'Use The Last List', onPress: after(handleUseLastList) },
         { text: 'View Last Result', style: 'link', onPress: after(handleViewLastListResult) },
       ],
     });

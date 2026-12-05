@@ -934,7 +934,7 @@ export default function LineupDetailScreen() {
             </View>
           )}
 
-          {/* Foot of the page: Match (white), Share (white), Save Lineup (gold).
+          {/* Foot of the page: Match (white), Share (white, once saved), Save Lineup (gold).
               Once matched, Match becomes "Your Restaurant Review" with an
               "(unmatch)" link beneath — the only way to unmatch. */}
           {matchedRestaurant ? (
@@ -959,9 +959,12 @@ export default function LineupDetailScreen() {
           ) : null}
 
           <ShareSheet visible={shareSheetOpen} heading="Your Lineup" name={name.trim() || lineup?.name || null} detail={lineup?.venue ?? null} onShareExternally={() => void handleShare()} onClose={() => setShareSheetOpen(false)} />
-          <TouchableOpacity style={[styles.whiteButton, styles.footButton]} onPress={() => setShareSheetOpen(true)} disabled={sharing} activeOpacity={0.85}>
-            <Text style={styles.whiteButtonText}>{sharing ? 'Sharing…' : 'Share'}</Text>
-          </TouchableOpacity>
+          {/* Share only once the lineup is saved — never while it's being filled in. */}
+          {!editing ? (
+            <TouchableOpacity style={[styles.whiteButton, styles.footButton]} onPress={() => setShareSheetOpen(true)} disabled={sharing} activeOpacity={0.85}>
+              <Text style={styles.whiteButtonText}>{sharing ? 'Sharing…' : 'Share'}</Text>
+            </TouchableOpacity>
+          ) : null}
 
           {editing ? (
             <TouchableOpacity
@@ -988,7 +991,7 @@ export default function LineupDetailScreen() {
       {/* Edit wine pop-up. The backdrop is a sibling (not a wrapper) so the
           sheet's ScrollView scrolls freely. */}
       <Modal visible={editWineIndex !== null} transparent animationType="fade" onRequestClose={() => setEditWineIndex(null)}>
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView behavior="padding" style={styles.modalOverlay}>
           <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={() => setEditWineIndex(null)} />
           <View style={[styles.modalSheet, styles.editSheet]}>
             <TouchableOpacity style={styles.pickerCloseX} onPress={() => setEditWineIndex(null)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} accessibilityLabel="Close">
@@ -1040,7 +1043,7 @@ export default function LineupDetailScreen() {
               </ScrollView>
             )}
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Match to a restaurant review in Your Restaurants. */}

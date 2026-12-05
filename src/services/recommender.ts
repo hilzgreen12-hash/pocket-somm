@@ -11,6 +11,7 @@ interface RecommendInput {
   budgetMin?: number | null;
   foodPairing: string;
   preferredCountry?: string;
+  preferredGrape?: string;
   favouriteRegions: string[];
   favouriteGrapes: string[];
   dislikedRegions: string[];
@@ -120,6 +121,9 @@ const RecommendationResponseSchema = z.object({
   wines: z.array(z.unknown()).max(3),
   summary: z.string().nullish().transform((v) => v ?? ''),
   topScoringMode: z.boolean().optional(),
+  // Set by scan-start only when the list's prices really were converted.
+  listCurrency: z.string().optional(),
+  convertedTo: z.string().optional(),
 });
 
 // Normalised key for matching a recommendation back to the scanned list.

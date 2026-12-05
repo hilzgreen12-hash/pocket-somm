@@ -1,4 +1,5 @@
 import { View, Text, TouchableOpacity, Pressable, Modal, ActivityIndicator, StyleSheet, ScrollView, TextInput, useWindowDimensions } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useCallback, useRef, useState } from 'react';
 import { captureRef } from 'react-native-view-shot';
 import { CellarShareCard } from '../../src/components/CellarShareCard';
@@ -266,7 +267,7 @@ export default function CellarTab() {
       {/* Cellar Note — asked before the share sheet opens; the note appears on
           the share card (as a recipe's Pairing Note). */}
       <Modal visible={!!pendingExport} transparent animationType="fade" onRequestClose={() => setPendingExport(null)}>
-        <View style={styles.noteOverlay}>
+        <KeyboardAvoidingView behavior="padding" style={styles.noteOverlay}>
           <View style={styles.noteSheet}>
             <Text style={styles.noteTitle}>Cellar Note</Text>
             <Text style={styles.noteList}>Wine Cellar · {pendingExport?.title}</Text>
@@ -296,7 +297,7 @@ export default function CellarTab() {
               <Text style={styles.noteBtnText}>No Note</Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Preparing-export spinner while the PDF builds / placements resolve. */}

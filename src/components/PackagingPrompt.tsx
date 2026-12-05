@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Modal, View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { showAlert } from './AppAlert';
 import { MicButton } from './MicButton';
 import { fetchStorageLocationCases, createStorageCase } from '../api/storageLocations';
@@ -113,7 +114,7 @@ export function PackagingPrompt({ visible, wineId, locationId, count, userId, on
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.overlay}>
+      <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
         <View style={styles.sheet}>
           {step === 'choose' ? (
             <>
@@ -158,7 +159,7 @@ export function PackagingPrompt({ visible, wineId, locationId, count, userId, on
             </>
           )}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Modal, View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { formatCurrency } from '../constants/currency';
 import { Ionicons } from '@expo/vector-icons';
 import { LabelThumb } from './LabelThumb';
@@ -350,7 +351,7 @@ export function ReviewDetailModal({
     />
     {/* "Your Personal Note" popup — view / edit / delete the private note. */}
     <Modal visible={personalNoteEntry !== null} transparent animationType="fade" onRequestClose={() => setPersonalNoteEntry(null)}>
-      <View style={styles.pnOverlay}>
+      <KeyboardAvoidingView behavior="padding" style={styles.pnOverlay}>
         <View style={styles.pnSheet}>
           <TouchableOpacity style={styles.pnClose} onPress={() => setPersonalNoteEntry(null)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} accessibilityLabel="Close" activeOpacity={0.7}>
             <Text style={styles.pnCloseText}>✕</Text>
@@ -376,7 +377,7 @@ export function ReviewDetailModal({
             <Text style={styles.pnDeleteText}>Delete Note</Text>
           </TouchableOpacity>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
     </>
   );

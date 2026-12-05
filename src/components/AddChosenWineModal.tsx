@@ -709,7 +709,7 @@ export function AddChosenWineModal({ visible, onClose, onSaved, initial, labelIm
                 <TextInput style={styles.editInput} value={locName} onChangeText={edited(setLocName)} placeholder="Where you drank it" placeholderTextColor={colors.textSubtle} />
 
                 <Text style={styles.editLabel}>City</Text>
-                <TextInput style={styles.editInput} value={locCity} onChangeText={edited(setLocCity)} placeholder="City" placeholderTextColor={colors.textSubtle} />
+                <TextInput style={styles.editInput} value={locCity} onChangeText={edited(setLocCity)} placeholder="City" placeholderTextColor={colors.textSubtle} selectTextOnFocus />
 
                 <Text style={styles.editLabel}>Date</Text>
                 <DateInput style={styles.editInput} valueIso={reviewDate} onChangeIso={editDate} currency={currency} placeholderTextColor={colors.textSubtle} />

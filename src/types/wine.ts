@@ -84,6 +84,8 @@ export interface RecommendationResponse {
   wines: WineRecommendation[];
   summary: string;
   topScoringMode?: boolean;
+  listCurrency?: string;
+  convertedTo?: string;
 }
 
 // Label scanner types

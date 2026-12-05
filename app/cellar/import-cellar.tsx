@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { View, Text, ScrollView, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, TextInput, Switch } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
@@ -15,6 +16,7 @@ import { fileToSheets, sheetChunks, type ImportSheet } from '../../src/utils/cel
 import { cuveeName, parseKnownSource } from '../../src/utils/cellarImportProfiles';
 import { wineNameKey } from '../../src/utils/wineIdentity';
 import { looseDocMatch } from '../../src/utils/docWineMatch';
+import { matchReceiptToPartnerTaps } from '../../src/api/partners';
 import { addCellarWines, getCellarWineById, getCellarWines, updateCellarWine, type NewCellarWine } from '../../src/api/cellar';
 import { bulkCreateChosenReviews } from '../../src/api/chosenWines';
 import { createLibraryFilter } from '../../src/api/libraryFilters';
@@ -258,6 +260,8 @@ export default function ImportCellarScreen() {
   const [savingPrices, setSavingPrices] = useState(false);
   // The invoice date the receipt reader found (becomes each wine's received date).
   const receiptDate = useRef<string | null>(null);
+  // The shop named on the receipt, to match a Vinster Partner purchase.
+  const receiptMerchant = useRef<string | null>(null);
   const isReviewImport = source === 'vivino-reviews' || source === 'review-spreadsheet';
   // The three CSV/spreadsheet sources share one flow; only the on-screen copy
   // (name, export steps, label-image caveat) differs — driven by CSV_SOURCES.
@@ -373,6 +377,8 @@ export default function ImportCellarScreen() {
       const res = await importCellarDocument(await prepareImageBase64(uri), isReceipt ? 'receipt' : undefined);
       const read = res.wines;
       if (isReceipt && res.purchase_date && /^\d{4}-\d{2}-\d{2}$/.test(res.purchase_date) && res.purchase_date <= new Date().toISOString().slice(0, 10)) receiptDate.current = res.purchase_date;
+      const shop = (res as { merchant?: string | null }).merchant;
+      if (isReceipt && typeof shop === 'string' && shop.trim()) receiptMerchant.current = shop.trim();
       if (total > 1) setProgress({ done: ++done, total });
       return read ?? [];
     });
@@ -996,6 +1002,18 @@ export default function ImportCellarScreen() {
       setUnfiled((prev) => [...prev, ...unfiledRun]);
       setImportedLocationName(location?.name ?? null);
       setImportedLines((prev) => prev + keptIndices.length);
+      // A receipt from a Vinster Partner, for a wine the member tapped Buy on:
+      // recorded as that partner's sale (best effort, in the background).
+      if (isReceipt) {
+        void matchReceiptToPartnerTaps(keptIndices.map((i) => ({
+          producer: wines[i].producer,
+          wineName: wines[i].wineName,
+          vintage: wines[i].vintage,
+          bottles: bottlesOf(wines[i]),
+          pricePerBottle: wines[i].purchasePricePerBottle,
+          currency: wines[i].currency,
+        })), receiptMerchant.current, receiptDate.current);
+      }
       setStage('done');
     } catch (err) {
       if (cancelled.current) return;
@@ -1229,7 +1247,7 @@ export default function ImportCellarScreen() {
           </Text>
         </View>
       ) : stage === 'location' ? (
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <KeyboardAwareScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" bottomOffset={24}>
           <Text style={styles.sectionLabel}>Where are these stored?</Text>
           {locations.map((loc) => (
             <TouchableOpacity key={loc.id} style={styles.locRow} onPress={() => once(() => confirmImport(loc))} activeOpacity={0.7}>
@@ -1290,7 +1308,7 @@ export default function ImportCellarScreen() {
           <TouchableOpacity style={styles.backLink} onPress={() => setStage('review')} activeOpacity={0.7}>
             <Text style={styles.backLinkText}>← Back to review</Text>
           </TouchableOpacity>
-        </ScrollView>
+        </KeyboardAwareScrollView>
       ) : stage === 'adding' ? (
         <View style={styles.centerBlock}>
           <ActivityIndicator color={colors.gold} />

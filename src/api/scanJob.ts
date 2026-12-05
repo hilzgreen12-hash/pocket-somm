@@ -13,6 +13,9 @@ interface ScanJobParams {
   scanPreferences: unknown; // ScanPreferences (wineTypes, budget, foodPairing, …)
   profile: unknown;         // profile filter fields (disliked/favourite, defaultBudget)
   currency: string;
+  // Find Online: the town the diner typed, so the server can tell a list from
+  // the wrong place (priced in another country's currency).
+  listCity?: string;
 }
 
 interface ScanJobResult {
@@ -54,7 +57,11 @@ export async function startScanJob(input: ScanInput, params: ScanJobParams, clie
   // Give big uploads time: 30s plus ~10s per 300 KB, up to 90s.
   const bytes = 'images' in input ? input.images.reduce((n, b) => n + b.length, 0) : 'pdfBase64' in input ? input.pdfBase64.length : 0;
   const timeoutMs = Math.min(90_000, 30_000 + Math.round(bytes / 300_000) * 10_000);
-  const data = await invokeResilient('scan-start', { ...input, params, clientRef }, { timeoutMs, retries: 2 }) as { jobId?: string };
+  // The phone's time zone tells the server which country the diner is in, so a
+  // photographed list with bare numbers is read in the local currency.
+  let timeZone: string | undefined;
+  try { timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { timeZone = undefined; }
+  const data = await invokeResilient('scan-start', { ...input, params: { ...params, ...(timeZone ? { timeZone } : {}) }, clientRef }, { timeoutMs, retries: 2 }) as { jobId?: string };
   if (!data?.jobId) throw new Error('Could not start the scan. Please try again.');
   return { jobId: data.jobId };
 }

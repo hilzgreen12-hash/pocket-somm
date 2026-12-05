@@ -138,10 +138,11 @@ export function RecentScansCarousel() {
   // "Your Recent Label Scans"). listItems is still built above but not surfaced here.
   const merged = [...labelItems].sort((a, b) => b.ts - a.ts).slice(0, 8);
   // Real scans fill the carousel from the left, replacing placeholder tiles in
-  // order; the remaining example tiles stay until there are at least three.
-  // Examples are generic, so they only show before the user's first scan —
-  // never padding out real scans.
-  const fill = merged.length === 0 ? SCAN_EXAMPLES : [];
+  // order; the remaining example tiles stay until there are three scans, and
+  // once the first scan is in they say where the next ones will go.
+  const fill = merged.length === 0
+    ? SCAN_EXAMPLES
+    : SCAN_EXAMPLES.slice(merged.length).map((c) => ({ ...c, overlay: 'Future Label Scans Appear Here' }));
 
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.carousel}>

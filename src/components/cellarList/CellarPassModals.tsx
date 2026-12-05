@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Modal, View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { showAlert } from '../AppAlert';
 import { requestCellarPass, CELLAR_PASS_WINES_PER_DAY, type CellarPass } from '../../api/cellarPass';
 import { colors, spacing } from '../../constants/theme';
@@ -56,7 +57,7 @@ export function CellarPassRequestModal({ visible, defaults, onClose, onSent }: {
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.overlay}>
+      <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
         <View style={styles.sheet}>
           <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             <Text style={styles.title}>Request a Cellar Pass</Text>
@@ -96,7 +97,7 @@ export function CellarPassRequestModal({ visible, defaults, onClose, onSent }: {
             </TouchableOpacity>
           </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

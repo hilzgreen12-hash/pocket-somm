@@ -848,6 +848,7 @@ export default function CellarListScreen() {
           initialNumToRender={12}
           windowSize={7}
           keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
         />
       )}
 

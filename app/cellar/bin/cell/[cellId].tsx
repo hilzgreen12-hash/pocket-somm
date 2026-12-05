@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator, Modal, TextInput } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useLocalSearchParams, router } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
@@ -382,7 +383,7 @@ export default function BinCellScreen() {
       )}
 
       <Modal visible={draft !== null} transparent animationType="fade" onRequestClose={() => setDraft(null)}>
-        <View style={styles.overlay}>
+        <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
           <View style={styles.sheet}>
             <Text style={styles.sheetTitle}>Edit wine</Text>
 
@@ -418,7 +419,7 @@ export default function BinCellScreen() {
               <Text style={styles.cancelBtnText}>Cancel</Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Add-a-wine chooser — the same options as a rack/fridge slot. */}
@@ -461,7 +462,7 @@ export default function BinCellScreen() {
 
       {/* How many of the wine's bottles (those not already here) to move in. */}
       <Modal visible={moveModal !== null} transparent animationType="fade" onRequestClose={() => setMoveModal(null)}>
-        <View style={styles.overlay}>
+        <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
           <View style={styles.sheet}>
             <Text style={styles.sheetTitle}>Move to this {noun}</Text>
             <Text style={[styles.sheetLabel, { textAlign: 'center', textTransform: 'none', letterSpacing: 0 }]}>
@@ -480,7 +481,7 @@ export default function BinCellScreen() {
             </TouchableOpacity>
             <TouchableOpacity style={styles.cancelBtn} onPress={() => setMoveModal(null)}><Text style={styles.cancelBtnText}>Cancel</Text></TouchableOpacity>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );

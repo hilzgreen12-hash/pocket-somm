@@ -842,6 +842,7 @@ export function RestaurantReviewModal({
                     onChangeText={setCityValue}
                     placeholder="City or location"
                     placeholderTextColor="rgba(255,255,255,0.55)"
+                    selectTextOnFocus
                   />
                   {capturedAt != null ? (
                     <DateInput

@@ -243,9 +243,14 @@ async function canonicalQuery(query: string): Promise<string | null> {
     const rest = q.slice(0, q.length - w.length);
     const restDistinct = rest.filter((x) => x.length >= 4 && !GENERIC_WORDS.has(x));
     const producerDistinct = distinctiveWords(producer);
+    // The shared word must be the producer's own name — its LAST distinctive
+    // word ("West", "Mitjavile", "Fournier") — not a first name: "Mark Haisma
+    // Bourgogne Pinot Noir" shares only "Mark" with "Mark West Pinot Noir" and
+    // was being looked up (and scored) as Mark West.
+    const surname = producerDistinct.at(-1);
     const sameProducer = rest.length === 0
       || rest.join(' ') === w.join(' ')
-      || restDistinct.some((x) => producerDistinct.some((y) => closeWord(x, y)));
+      || (!!surname && restDistinct.some((x) => closeWord(x, surname)));
     if (sameProducer) found.add(canon);
   }
   // Two different catalogue wines fit: too unsure to rename.
