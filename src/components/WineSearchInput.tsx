@@ -53,7 +53,13 @@ export function WineSearchInput({ onSelect, initialQuery, onQueryChange }: Props
     return () => clearTimeout(t);
   }, [query]);
 
-  function choose(r: WineSearchResult) {
+  function choose(picked: WineSearchResult) {
+    // A vintage typed into the bar always rides along with the pick. The listed
+    // suggestions can be from the search BEFORE the year was typed (the next
+    // search is still debouncing / in flight), and those rows carry no vintage —
+    // picking one used to drop the year and the vintage pop-up then asked for it.
+    const typedVintage = query.match(/\b(?:19|20)\d{2}\b/)?.[0] ?? null;
+    const r = picked.vintage || !typedVintage ? picked : { ...picked, vintage: typedVintage };
     onSelect(r);
     // Keep the chosen wine in the bar (rather than clearing it) so the user can
     // see what they picked; suppress the follow-up search it would trigger.
