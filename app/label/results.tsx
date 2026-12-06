@@ -11,7 +11,7 @@ import { SpiritBadge } from '../../src/components/SpiritBadge';
 import { SearchProgress } from '../../src/components/SearchProgress';
 import { RangeWineNoteSheet } from '../../src/components/RangeWineNoteSheet';
 import { NoIntelPrompt } from '../../src/components/NoIntelPrompt';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLabelStore } from '../../src/stores/labelStore';
 import { uploadLabelImage } from '../../src/api/labelPhotos';
@@ -52,7 +52,7 @@ import { useRackStore } from '../../src/stores/rackStore';
 import { useRacks } from '../../src/hooks/useRacks';
 import { getBinCell } from '../../src/api/bins';
 import { getRackSlots, getSlotAssignments } from '../../src/api/racks';
-import { generateWineIntel, fetchVintageComparison, isWineNotFound, isWineSearcherUnavailable, withCanonicalName, VINTAGES_INCOMPLETE_NOTE, type VintageComparisonRow } from '../../src/services/pricing';
+import { generateWineIntel, fetchVintageComparison, isWineNotFound, isWineSearcherUnavailable, withCanonicalName, VINTAGES_INCOMPLETE_NOTE, type VintageComparisonRow, type EarlyStats } from '../../src/services/pricing';
 import { generateServingSuggestion, generateRarity, generateVintageVerdict, generateMarketVintage, generatePairingIngredients, type VintageVerdictAI, type PairingIngredient } from '../../src/api/wineExtras';
 import { PairingIngredientsCard } from '../../src/components/winecard/PairingIngredientsCard';
 import { GenerateRecipesCard, ServingGlance, ComplementaryPairings, CellarPickRow } from '../../src/components/winecard/ServeSections';
@@ -122,6 +122,9 @@ export default function LabelResultsScreen() {
   // on "No results available" and the wine never saves (regression from 7e9deec).
   const isAddFlow = context === 'add' || context === 'add-location';
   const { wineDetailsConfirmed, intelligence, imageUri, setImageUri, setWineDetailsConfirmed, setIntelligence } = useLabelStore();
+  // Whether this card is the screen in front — see the vintage pop-up.
+  const [isFocused, setIsFocused] = useState(true);
+  useFocusEffect(useCallback(() => { setIsFocused(true); return () => setIsFocused(false); }, []));
   // When the intel card has no stored/selected photo — e.g. a wine named by Voice
   // Command or typed in manually — fall back to a web-fetched label for the wine's
   // identity so the card always shows a thumbnail (same source the Discover
@@ -207,6 +210,10 @@ export default function LabelResultsScreen() {
   // user sees the card shell instantly; we generate on this screen and swirl the
   // score/price/window + Inside Line until it lands. genError surfaces a retry.
   const [genError, setGenError] = useState(false);
+  // Stats-bar figures that landed before the full card (Wine-Searcher's real
+  // score/price, then the quick score/value/window) — shown in place of the
+  // swirls while the rest of the card is still being written.
+  const [earlyStats, setEarlyStats] = useState<EarlyStats | null>(null);
   // Re-running a card whose Wine-Searcher lookup couldn't get through.
   const [wsRetrying, setWsRetrying] = useState(false);
   // Vinster couldn't confirm the wine exists (identity gate) — no card is built.
@@ -231,12 +238,13 @@ export default function LabelResultsScreen() {
     }
     setGenError(false);
     setNotFound(false);
+    setEarlyStats(null);
     try {
       // Generation can start before preferences load (it runs on arrival):
       // use this session's currency choice, else the profile's — never a guess.
       const currency = peekIntelCurrency(preferences?.defaultCurrency)
         ?? (await fetchHomeCurrency(preferences?.defaultCurrency));
-      const generated = await generateWineIntel(details, currency);
+      const generated = await generateWineIntel(details, currency, null, (st) => setEarlyStats((prev) => ({ ...(prev ?? {}), ...st })));
       // Show the wine's correct spelling when Vinster recognised a garbled name.
       const named = withCanonicalName(details, generated);
       if (named !== details) setWineDetailsConfirmed(named);
@@ -618,10 +626,13 @@ export default function LabelResultsScreen() {
     // Fire immediately after the scan (not after intel lands) so the user confirms
     // the vintage up front and the card then builds ONCE for that year.
     if (!isIntelOnlyFlow || fresh !== '1' || awaitingConfirm) return;
-    if ((wineDetailsConfirmed?.vintage ?? '').trim()) return;
+    // No wine at all = the store was reset (a new search / Search Again) while
+    // this card is still mounted — that's not a missing vintage, never ask.
+    if (!wineDetailsConfirmed || !isFocused) return;
+    if ((wineDetailsConfirmed.vintage ?? '').trim()) return;
     vintagePromptedRef.current = true;
     setVintagePromptOpen(true);
-  }, [isIntelOnlyFlow, fresh, awaitingConfirm, wineDetailsConfirmed]);
+  }, [isIntelOnlyFlow, fresh, awaitingConfirm, wineDetailsConfirmed, isFocused]);
 
   // Save the entered vintage → rebuild the card for it (score / value / drinking
   // window all depend on the year). Reuses resolveConfirm's regenerate path.
@@ -1061,7 +1072,10 @@ export default function LabelResultsScreen() {
   const vintagePromptModal = (
     <>
       {/* Vintage prompt — the label had no readable vintage. */}
-      <Modal visible={vintagePromptOpen} transparent animationType="fade" onRequestClose={confirmNoVintage}>
+      {/* Focused screens only: a card left lower in the stack (a View link
+          pushed a screen on top) must never surface its pop-up over a NEW
+          search — a Modal draws above every screen, mounted or not. */}
+      <Modal visible={vintagePromptOpen && isFocused} transparent animationType="fade" onRequestClose={confirmNoVintage}>
         {/* The box auto-focuses, so on iPhone the keyboard opens at once: lift the
             sheet above it, or Save and Skip sit under the keyboard with no way out. */}
         <KeyboardAvoidingView behavior="padding" style={styles.candOverlay}>
@@ -1988,15 +2002,28 @@ export default function LabelResultsScreen() {
             <View style={wc.Facts}>
               <TouchableOpacity style={wc.Fact} onPress={openScoreInfo} disabled={intelLoading || intel.criticScore == null} activeOpacity={0.7}>
                 <Text style={wc.FactLabel}>Critic</Text>
-                {intelLoading ? <ActivityIndicator size="small" color={colors.gold} /> : <Text style={wc.FactValue}>{intel.criticScore != null ? intel.criticScore : '—'}</Text>}
+                {intelLoading ? (earlyStats?.criticScore !== undefined ? <Text style={wc.FactValue}>{earlyStats.criticScore != null ? earlyStats.criticScore : '—'}</Text> : <ActivityIndicator size="small" color={colors.gold} />) : <Text style={wc.FactValue}>{intel.criticScore != null ? intel.criticScore : '—'}</Text>}
               </TouchableOpacity>
               <TouchableOpacity style={wc.Fact} onPress={openValueInfo} disabled={intelLoading || intel.estimatedValue == null} activeOpacity={0.7}>
                 <Text style={wc.FactLabel}>Value</Text>
-                {intelLoading ? <ActivityIndicator size="small" color={colors.gold} /> : <Text style={wc.FactValue}>{intel.estimatedValue != null ? <>{fmt(intel.estimatedValue)}<Text style={styles.per75}>{PER_75CL}</Text></> : '—'}</Text>}
+                {intelLoading ? (earlyStats?.estimatedValue !== undefined ? <Text style={wc.FactValue}>{earlyStats.estimatedValue != null ? <>{fmt(earlyStats.estimatedValue)}<Text style={styles.per75}>{PER_75CL}</Text></> : '—'}</Text> : <ActivityIndicator size="small" color={colors.gold} />) : <Text style={wc.FactValue}>{intel.estimatedValue != null ? <>{fmt(intel.estimatedValue)}<Text style={styles.per75}>{PER_75CL}</Text></> : '—'}</Text>}
               </TouchableOpacity>
               <TouchableOpacity style={[wc.Fact, wc.FactLast]} onPress={openWindowInfo} disabled={intelLoading || intel.isSpirit || (!windowYears && intel.drinkingWindowStatus === 'unknown')} activeOpacity={0.7}>
                 <Text style={wc.FactLabel}>Window</Text>
-                {intelLoading ? <ActivityIndicator size="small" color={colors.gold} /> : intel.isSpirit ? (
+                {intelLoading ? (earlyStats?.drinkingWindowStatus !== undefined ? (() => {
+                  // Early window (quick answer) — drawn exactly as the final one is.
+                  if (earlyStats.isSpirit) return <Text style={wc.FactValue}>NA</Text>;
+                  const ef = earlyStats.drinkingWindowFrom ?? null;
+                  const et = earlyStats.drinkingWindowTo ?? null;
+                  const stage = stageFrom(ef, et, (earlyStats.drinkingWindowStatus ?? 'unknown') as typeof intel.drinkingWindowStatus);
+                  const meta = windowMeta(stage);
+                  return (
+                    <>
+                      <Text style={[wc.FactValue, { color: meta.color }]} numberOfLines={1}>{stage === 'unknown' ? '—' : meta.text}</Text>
+                      {ef && et ? <Text style={wc.FactSub}>{`${ef}–${et}`}</Text> : null}
+                    </>
+                  );
+                })() : <ActivityIndicator size="small" color={colors.gold} />) : intel.isSpirit ? (
                   <Text style={wc.FactValue}>NA</Text>
                 ) : (
                   <>
@@ -2034,7 +2061,27 @@ export default function LabelResultsScreen() {
             )}
 
             <View style={wc.Body}>
-              <WineHistorySection lines={lines} />
+              {/* Order under the stats bar: Vinster's Review (with the Add Your Wine
+                  Review line), the user's own review if any, The Inside Line, then
+                  any history. */}
+              {/* Vinster's Review, ending in the gold "Add Your Wine Review >" line
+                  when the user hasn't reviewed this wine yet (replaces the old
+                  "+ Add Wine Review" box). With no notes, the line stands alone. */}
+              {intel.tastingNotes || !latestIntelReview ? (
+                <View style={wc.Card}>
+                  {intel.tastingNotes ? (
+                    <>
+                      <Text style={wc.H2}>Vinster's Review</Text>
+                      <Text style={wc.BodyText}>{intel.tastingNotes}</Text>
+                    </>
+                  ) : null}
+                  {!latestIntelReview ? (
+                    <TouchableOpacity onPress={handleSaveToReviews} activeOpacity={0.7}>
+                      <Text style={[wc.H2, { color: colors.gold }]}>Add Your Wine Review &gt;</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+              ) : null}
 
               {latestIntelReview ? (
                 <View style={wc.Card}>
@@ -2046,30 +2093,20 @@ export default function LabelResultsScreen() {
                   {latestIntelReview.note ? <Text style={wc.BodyText} numberOfLines={6}>{latestIntelReview.note}</Text> : null}
                   <TouchableOpacity onPress={latestIntelReview.open} activeOpacity={0.7}><Text style={wc.Link}>View full review ›</Text></TouchableOpacity>
                 </View>
-              ) : (
-                <TouchableOpacity style={wc.addReview} onPress={handleSaveToReviews} activeOpacity={0.8}>
-                  <View style={{ flex: 1, gap: 4 }}>
-                    <Text style={[wc.H2, { color: colors.gold }]}>+ Add Wine Review</Text>
-                    <Text style={wc.PairingsSub}>Score it, note where you drank it and what you thought</Text>
-                  </View>
-                  <Text style={wc.Chevron}>›</Text>
-                </TouchableOpacity>
-              )}
-
-              {intel.tastingNotes ? (
-                <View style={wc.Card}>
-                  <Text style={wc.H2}>Vinster's Review</Text>
-                  <Text style={wc.BodyText}>{intel.tastingNotes}</Text>
-                </View>
               ) : null}
 
               <View style={[wc.Card, wc.Inside]}>
-                <Text style={wc.insideTitle}>The Inside Line</Text>
-                <Text style={wc.insideBody}>{hasRealInsiderNote(intel.insiderNote) ? intel.insiderNote?.trim() : 'Generating…'}</Text>
+                {/* Same heading + text styles as Vinster's Review (white). */}
+                <Text style={wc.H2}>The Inside Line</Text>
+                <Text style={wc.BodyText}>{hasRealInsiderNote(intel.insiderNote) ? intel.insiderNote?.trim() : 'Generating…'}</Text>
                 <TouchableOpacity onPress={handleDiveDeeper} activeOpacity={0.7}>
                   <Text style={styles.diveDeeperLink}>Dive deeper into this wine →</Text>
                 </TouchableOpacity>
               </View>
+
+              {/* Only when there IS history — most searched wines have none, and
+                  an empty "no history yet" box is just noise on the Intel card. */}
+              {lines.length > 0 ? <WineHistorySection lines={lines} /> : null}
 
               {producerRangeLoading || rangeWines.length > 0 ? (
                 <View style={wc.Card}>

@@ -21,7 +21,13 @@ Deno.serve(async (req) => {
     // webResearch: what Vinster's live web lookup (resolve-wine) found for a wine
     // the model and Wine-Searcher don't know — a page confirming it exists, plus
     // any prices and critic scores those pages show.
-    const { producer, region, wineName, vintage, style, colour, grape, currency, wsScore, wsScoreScope, webResearch } = await req.json();
+    const { producer, region, wineName, vintage, style, colour, grape, currency, wsScore, wsScoreScope, webResearch, quick: quickIn } = await req.json();
+    // QUICK mode: the same wine, prompt and identity gate, but only the stats-bar
+    // fields (score, value, drinking window) — a short answer, so it lands well
+    // before the full card and the stats bar can fill in early. The full call
+    // that runs alongside it adopts these numbers (see QUICK_SUFFIX below), so
+    // what the user sees first never changes when the rest of the card arrives.
+    const quick = quickIn === true;
     const anchorAllVintage = wsScoreScope === 'all-vintage';
     // Optional Wine-Searcher aggregated critic score (0–100). When present it
     // becomes the "north star" anchor for criticScore — the Vinster score is
@@ -118,9 +124,13 @@ Return only the raw JSON — no markdown, no explanation.`;
         return new Response(JSON.stringify(saved), { headers: { 'Content-Type': 'application/json' } });
       }
     }
+    // The quick answer is kept under its own key so a full lookup never gets the
+    // short result back as if it were a whole card.
+    const quickKey = cacheKey ? `${cacheKey}${QUICK_SUFFIX}` : '';
 
-    // New generation from here on — this is what the usage limit counts.
-    const limited = await checkRateLimit(auth.userId, 'wine-intelligence', HOURLY_LIMIT, DAILY_LIMIT);
+    // New generation from here on — this is what the usage limit counts. The
+    // quick call has its own allowance so it never eats into the card's.
+    const limited = await checkRateLimit(auth.userId, quick ? 'wine-intelligence-quick' : 'wine-intelligence', HOURLY_LIMIT, DAILY_LIMIT);
     if (limited) return limited;
 
     const recorded = catalogKey && vKey ? await readVintageFacts(catalogKey, vKey) : null;
@@ -159,7 +169,7 @@ Return only the raw JSON — no markdown, no explanation.`;
     const userContent = `Provide intelligence on this wine:
 - Producer: ${producer}
 - Region: ${region}${wineNameStr}
-- Vintage: ${vintageStr}${styleStr}${grapeStr}${wsScoreStr}${scoreGuidance}${recordedGuidance}${knownWinesStr}${brandWinesStr}${researchStr}`;
+- Vintage: ${vintageStr}${styleStr}${grapeStr}${wsScoreStr}${scoreGuidance}${recordedGuidance}${knownWinesStr}${brandWinesStr}${researchStr}${quick ? QUICK_INSTRUCTION : ''}`;
 
     // Up to 2 attempts. Claude is non-deterministic, so an occasional response
     // that leads with a non-text block, wraps the JSON in prose/markdown, or gets
@@ -172,7 +182,7 @@ Return only the raw JSON — no markdown, no explanation.`;
       const response = await client.messages.create({
         model: 'claude-sonnet-5-5',
         thinking: { type: 'between_tools' },
-        max_tokens: 10000,
+        max_tokens: quick ? 1500 : 10000,
         system: [{ type: 'text', text: systemPrompt, cache_control: { type: 'ephemeral' } }],
         messages: [{ role: 'user', content: userContent }],
       });
@@ -227,6 +237,29 @@ Return only the raw JSON — no markdown, no explanation.`;
       }), { headers: { 'Content-Type': 'application/json' } });
     }
     parsed.identified = true;
+
+    if (quick) {
+      const stats: Record<string, unknown> = { identified: true, isSpirit: parsed.isSpirit === true };
+      for (const f of QUICK_FIELDS) stats[f] = parsed[f] ?? null;
+      if (stats.isSpirit) { stats.drinkingWindowFrom = null; stats.drinkingWindowTo = null; stats.drinkingWindowStatus = null; }
+      // Held for the full call running alongside (it adopts these numbers).
+      if (quickKey) {
+        const store = saveIntelCache(quickKey, stats);
+        try { (globalThis as any).EdgeRuntime?.waitUntil?.(store); } catch { await store; }
+      }
+      return new Response(JSON.stringify(stats), { headers: { 'Content-Type': 'application/json' } });
+    }
+
+    // The quick answer for this same request (if it has landed — it usually
+    // has, being short) is what the user already sees in the stats bar: use its
+    // numbers so the card, the saved card and Vinster's record all agree.
+    if (quickKey) {
+      const q = await readIntelCache(quickKey);
+      if (q && q.identified === true) {
+        for (const f of QUICK_FIELDS) if (q[f] !== undefined) parsed[f] = q[f];
+      }
+    }
+
     parsed.canonicalProducer = typeof parsed.canonicalProducer === 'string' && parsed.canonicalProducer.trim() ? parsed.canonicalProducer.trim() : null;
     parsed.canonicalWineName = typeof parsed.canonicalWineName === 'string' && parsed.canonicalWineName.trim() ? parsed.canonicalWineName.trim() : null;
 
@@ -306,6 +339,16 @@ Return only the raw JSON — no markdown, no explanation.`;
     );
   }
 });
+
+const QUICK_SUFFIX = '|quick';
+// The stats-bar fields the quick call returns (plus identified / isSpirit).
+const QUICK_FIELDS = [
+  'criticScore', 'criticScoreNote', 'estimatedValue', 'estimatedValueLow', 'estimatedValueHigh', 'valueConfidence',
+  'drinkingWindowFrom', 'drinkingWindowTo', 'drinkingWindowStatus',
+] as const;
+const QUICK_INSTRUCTION = `
+
+QUICK ANSWER: return ONLY a JSON object with these keys from the structure above — "identified", ${QUICK_FIELDS.map((f) => `"${f}"`).join(', ')}, "isSpirit" — and nothing else. Every rule above (the IDENTITY GATE, score anchoring, valuation, drinking window) applies to these fields exactly as it would in the full answer.`;
 
 type ResearchPrice = { amount: number; currency: string; vintage: string | null; url: string };
 type ResearchScore = { critic: string; score: number; vintage: string | null; url: string };

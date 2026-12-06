@@ -1,6 +1,7 @@
 import { fetchWinePrice } from '../api/wine-searcher';
+import { shareInFlight } from '../utils/inFlight';
 import { recordLookupMiss } from '../api/lookupMisses';
-import { getWineIntelligence, resolveWine, type ResolvedWine, type WebResearch } from '../api/label';
+import { getWineIntelligence, getQuickStats, resolveWine, type QuickStats, type ResolvedWine, type WebResearch } from '../api/label';
 import { fetchWineFacts } from '../api/wineFacts';
 import { estimateFormatValue } from '../api/wineExtras';
 import { isStandardBottle } from '../utils/bottleValue';
@@ -343,11 +344,38 @@ export async function valueWine(
 // (vintage/rarity assessments, drinking window, per-critic scores, etc.), with
 // the real WS market price + WS-anchored score + grape gap-fill merged in.
 // fetchPricing already returns prices in the user's currency (proxy converts).
-export async function generateWineIntel(
+export function generateWineIntel(
   wineIn: WineDetailsComplete,
   currency: string = 'GBP',
   // Internal: set on the retry after a web lookup (so it can't loop) — what it found.
   research: WebResearch | null = null,
+  // Called as the stats-bar figures become known, before the full card lands
+  // (Wine-Searcher's real score/price first, then the quick score/value/window).
+  // Only the caller that starts the build gets these; a shared build doesn't.
+  onEarly?: (stats: EarlyStats) => void,
+): Promise<WineIntelligence> {
+  // The same wine asked for again while its card is still being built shares
+  // that build (see shareInFlight) instead of starting a second, full one.
+  const key = ['intel', wineIn.producer, wineIn.wineName, wineIn.region, wineIn.vintage, wineIn.style, wineIn.grape, currency, research ? JSON.stringify(research) : '']
+    .map((v) => String(v ?? '').trim().toLowerCase()).join('|');
+  return shareInFlight(key, () => generateWineIntelOnce(wineIn, currency, research, onEarly));
+}
+
+// The stats-bar figures known so far. A field that's absent isn't known yet.
+export interface EarlyStats {
+  criticScore?: number | null;
+  estimatedValue?: number | null;
+  drinkingWindowFrom?: number | null;
+  drinkingWindowTo?: number | null;
+  drinkingWindowStatus?: string | null;
+  isSpirit?: boolean;
+}
+
+async function generateWineIntelOnce(
+  wineIn: WineDetailsComplete,
+  currency: string,
+  research: WebResearch | null,
+  onEarly?: (stats: EarlyStats) => void,
 ): Promise<WineIntelligence> {
   // Classified Bordeaux: fill classification (wine name) + appellation (region)
   // when blank, so intel is complete on EVERY path (scan, lineup, search…).
@@ -368,11 +396,47 @@ export async function generateWineIntel(
   let anchorScope: 'vintage' | 'all-vintage' | undefined;
   // Set when nothing recognised the wine: the card shows only the details given.
   let labelOnly = false;
+
+  // EARLY STATS (top-level builds only). Mirrors how the final card picks each
+  // figure below, so what shows first is what the card keeps: Wine-Searcher's
+  // real score / price when it lists the wine, else the quick answer's figures
+  // (same prompt + identity gate, adopted by the full call on the server); the
+  // window always from the quick answer. Nothing is shown for a wine the quick
+  // answer doesn't recognise — unless Wine-Searcher really lists it.
+  let wsEarly: PricingData | null = null;
+  let quickEarly: QuickStats | null = null;
+  const emitEarly = () => {
+    if (!onEarly) return;
+    const out: EarlyStats = {};
+    const matched = !!wsEarly && wsEarly.source === 'wine-searcher' && wsEarly.matched !== false;
+    const wsScore = wsEarly ? (matched ? wsEarly.criticScore : (facts?.criticScore ?? null)) : null;
+    const q = quickEarly?.identified === true ? quickEarly : null;
+    if (wsScore != null) out.criticScore = wsScore;
+    else if (q) out.criticScore = q.criticScore ?? null;
+    if (matched && wsEarly!.averageMarketPrice != null) out.estimatedValue = wsEarly!.averageMarketPrice;
+    else if (q) out.estimatedValue = q.estimatedValue ?? null;
+    if (q) {
+      out.isSpirit = q.isSpirit === true;
+      out.drinkingWindowFrom = q.drinkingWindowFrom ?? null;
+      out.drinkingWindowTo = q.drinkingWindowTo ?? null;
+      out.drinkingWindowStatus = q.drinkingWindowStatus ?? null;
+    }
+    if (Object.keys(out).length) { try { onEarly(out); } catch { /* display only */ } }
+  };
+  const startQuick = (anchorScore: number | null | undefined, scope: 'vintage' | 'all-vintage' | undefined) => {
+    if (!onEarly || research) return;
+    getQuickStats(wine, currency, anchorScore, scope)
+      .then((q) => { quickEarly = q; emitEarly(); })
+      .catch(() => { /* the full card still brings the figures */ });
+  };
+
   if (facts?.criticScore != null) {
     // Fast path: we already hold a real WS score to anchor Claude, so fetch the
     // (volatile) price and generate intel IN PARALLEL rather than waiting for WS.
+    startQuick(facts.criticScore, 'vintage');
     [first, intel] = await Promise.all([
-      fetchPricingWithAlt(queryName, wineQueryAltName(wine.producer, wine.wineName, wine.region), vintageArg, currency).then((r) => r.pricing),
+      fetchPricingWithAlt(queryName, wineQueryAltName(wine.producer, wine.wineName, wine.region), vintageArg, currency)
+        .then((r) => { wsEarly = r.pricing; emitEarly(); return r.pricing; }),
       getWineIntelligence(wine, currency, facts.criticScore, 'vintage', research),
     ]);
     anchorScope = 'vintage';
@@ -380,11 +444,14 @@ export async function generateWineIntel(
     // No permanent score yet → keep the original sequence so Claude is still
     // anchored to THIS session's WS score when there is one (no regression).
     first = await fetchPricingWithAlt(queryName, wineQueryAltName(wine.producer, wine.wineName, wine.region), vintageArg, currency).then((r) => r.pricing);
+    wsEarly = first;
+    emitEarly();
     const firstMatched = first.source === 'wine-searcher' && first.matched !== false;
     // Claude fills the rich fields; wsScore anchors its critic score to WS. It also
     // returns wsSearchName — the canonical WS query we retry with on a miss.
     const anchor = scoreAnchor(first, firstMatched);
     anchorScope = anchor[1];
+    startQuick(...anchor);
     intel = await getWineIntelligence(wine, currency, ...anchor, research);
   }
 

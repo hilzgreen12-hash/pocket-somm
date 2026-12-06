@@ -1,4 +1,5 @@
 import * as ImageManipulator from 'expo-image-manipulator';
+import { shareInFlight } from '../utils/inFlight';
 import { File, Paths } from 'expo-file-system';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Image as RNImage } from 'react-native';
@@ -273,7 +274,13 @@ export interface ProducerRange {
 // card can show WHERE the scanned wine sits — the "range" context most wine
 // apps don't offer. Best-effort: returns an empty range when the producer
 // can't be confidently placed, so the caller simply omits the section.
-export async function fetchProducerRange(input: { producer?: string | null; region?: string | null; wineName?: string | null; vintage?: string | null }): Promise<ProducerRange> {
+export function fetchProducerRange(input: { producer?: string | null; region?: string | null; wineName?: string | null; vintage?: string | null }): Promise<ProducerRange> {
+  // One request per wine at a time (see shareInFlight).
+  const key = ['producer-range', input.producer, input.region, input.wineName, input.vintage].map((v) => (v ?? '').trim().toLowerCase()).join('|');
+  return shareInFlight(key, () => fetchProducerRangeOnce(input));
+}
+
+async function fetchProducerRangeOnce(input: { producer?: string | null; region?: string | null; wineName?: string | null; vintage?: string | null }): Promise<ProducerRange> {
   const data = await invokeFunction('producer-range', {
     producer: input.producer ?? '',
     region: input.region ?? '',
@@ -554,6 +561,44 @@ export async function getWineIntelligence(
     webResearch: webResearch ?? null,
   }) as WineIntelligence;
   return data;
+}
+
+// Just the stats-bar figures (score, value, drinking window) for the same
+// request — a short answer that lands before the full card, so the stats bar
+// fills in early. Same identity gate: an unrecognised wine gets no figures.
+export interface QuickStats {
+  identified: boolean;
+  isSpirit?: boolean;
+  criticScore?: number | null;
+  estimatedValue?: number | null;
+  estimatedValueLow?: number | null;
+  estimatedValueHigh?: number | null;
+  valueConfidence?: 'high' | 'medium' | 'low' | null;
+  drinkingWindowFrom?: number | null;
+  drinkingWindowTo?: number | null;
+  drinkingWindowStatus?: string | null;
+}
+export async function getQuickStats(
+  wine: WineDetailsComplete,
+  currency: string,
+  wsScore?: number | null,
+  wsScoreScope?: 'vintage' | 'all-vintage',
+): Promise<QuickStats> {
+  // One short attempt: the full card is already on its way, so a slow or failed
+  // quick answer just means the stats wait for it as before.
+  return await invokeResilient('wine-intelligence', {
+    producer: wine.producer,
+    region: wine.region,
+    wineName: wine.wineName,
+    vintage: wine.vintage,
+    style: wine.style ?? null,
+    grape: wine.grape ?? null,
+    currency,
+    wsScore: wsScore ?? null,
+    wsScoreScope: wsScoreScope ?? null,
+    webResearch: null,
+    quick: true,
+  }, { retries: 0 }) as QuickStats;
 }
 
 interface WineKnowledge {
