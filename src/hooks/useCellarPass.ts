@@ -6,7 +6,7 @@ import { usePreferences } from './usePreferences';
 import { showAlert } from '../components/AppAlert';
 import { updateCellarIntelBatch } from '../services/bulkIntel';
 import {
-  acceptCellarPassTerms, claimCellarPassWines, fetchMyCellarPass, finishCellarPass, type CellarPass,
+  acceptCellarPassTerms, claimCellarPassWines, fetchMyCellarPass, finishCellarPass, releaseCellarPassWines, type CellarPass,
 } from '../api/cellarPass';
 import type { CellarWine } from '../types/wine';
 
@@ -69,13 +69,18 @@ export function useCellarPass(targets: CellarWine[], onFinished: () => void) {
     abortRef.current = controller;
     const tried = await loadTried(pass.id);
     let filledThisRun = 0;
-    let outcome: 'done' | 'allowance' | 'stopped' | 'error' = 'stopped';
+    let outcome: 'done' | 'limit' | 'allowance' | 'stopped' | 'error' = 'stopped';
+    // Wines this Pass may still claim (the database enforces the same cap).
+    let approvedLeft = Math.max(0, (pass.wine_count ?? 0) - (pass.wines_done ?? 0));
     try {
       while (!controller.signal.aborted) {
         const todo = targets.filter((w) => !tried.has(w.id));
         if (todo.length === 0) { outcome = 'done'; break; }
-        const granted = await claimCellarPassWines(pass.id, Math.min(25, todo.length));
+        // Every wine the Pass was approved for has been done → the Pass is complete.
+        if (approvedLeft <= 0) { outcome = 'limit'; break; }
+        const granted = await claimCellarPassWines(pass.id, Math.min(25, todo.length, approvedLeft));
         if (granted === 0) { outcome = 'allowance'; break; }
+        approvedLeft -= granted;
         const batch = todo.slice(0, granted);
         // Progress across the whole Pass, not just this bunch.
         const before = targets.length - todo.length;
@@ -92,11 +97,16 @@ export function useCellarPass(targets: CellarWine[], onFinished: () => void) {
         // Stopped part-way: wines that never started are tried next time (the
         // allowance already counted them — the safe side for Wine-Searcher).
         const doneNow = controller.signal.aborted ? batch.slice(0, finished) : batch;
+        // ...but give the never-started ones back, so they don't count against the
+        // Pass's approved number or the day's allowance.
+        if (controller.signal.aborted && finished < batch.length) {
+          await releaseCellarPassWines(pass.id, batch.length - finished).catch(() => {});
+        }
         for (const w of doneNow) tried.add(w.id);
         filledThisRun += doneNow.length;
         await saveTried(pass.id, tried);
       }
-      if (outcome === 'done') await finishCellarPass(pass.id);
+      if (outcome === 'done' || outcome === 'limit') await finishCellarPass(pass.id);
     } catch {
       outcome = 'error';
     } finally {
@@ -109,6 +119,11 @@ export function useCellarPass(targets: CellarWine[], onFinished: () => void) {
     const left = targets.filter((w) => !tried.has(w.id)).length;
     if (outcome === 'done') {
       showAlert({ title: 'Cellar Pass complete', body: "Vinster has filled every imported wine it could identify. Wines it couldn't identify are left as they were." });
+    } else if (outcome === 'limit') {
+      showAlert({
+        title: 'Cellar Pass complete',
+        body: `Your Cellar Pass has filled the ${pass.wine_count} ${pass.wine_count === 1 ? 'wine' : 'wines'} it was approved for.${left > 0 ? ` ${left} imported ${left === 1 ? 'wine is' : 'wines are'} still missing details — request a new Cellar Pass to fill ${left === 1 ? 'it' : 'them'}.` : ''}`,
+      });
     } else if (outcome === 'allowance') {
       showAlert({
         title: "Today's Cellar Pass allowance is used",

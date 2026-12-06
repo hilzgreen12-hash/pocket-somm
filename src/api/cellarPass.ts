@@ -71,6 +71,14 @@ export async function claimCellarPassWines(passId: string, wanted: number): Prom
   return Number(data) || 0;
 }
 
+// Give back wines claimed but never started (the run was stopped part-way), so
+// they don't count against the Pass's approved number or today's allowance.
+export async function releaseCellarPassWines(passId: string, unused: number): Promise<void> {
+  if (unused <= 0) return;
+  const { error } = await supabase.rpc('cellar_pass_release', { p_pass: passId, p_unused: unused });
+  if (error) throw error;
+}
+
 export async function finishCellarPass(passId: string): Promise<void> {
   const { error } = await supabase.rpc('cellar_pass_finish', { p_pass: passId });
   if (error) throw error;
