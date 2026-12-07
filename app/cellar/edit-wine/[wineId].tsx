@@ -387,7 +387,7 @@ export default function EditWineScreen() {
             style={styles.input}
             value={quantity}
             onChangeText={(t) => setQuantity(t.replace(/[^0-9]/g, '').slice(0, 4))}
-            keyboardType="number-pad" inputAccessoryViewID="numpadDone"
+            keyboardType="number-pad" returnKeyType="done"
             placeholder="e.g. 6"
             placeholderTextColor={colors.textMuted}
           />

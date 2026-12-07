@@ -74,7 +74,7 @@ function PurchasePriceCard({ wine, canEdit }: { wine: CellarWine; canEdit: boole
       <Text style={wc.Label}>Purchase Price</Text>
       {editing ? (
         <>
-          <TextInput style={s.statInput} value={draft} onChangeText={setDraft} keyboardType="decimal-pad" inputAccessoryViewID="numpadDone" placeholder="0.00" placeholderTextColor={colors.textMuted} autoFocus />
+          <TextInput style={s.statInput} value={draft} onChangeText={setDraft} keyboardType="decimal-pad" returnKeyType="done" placeholder="0.00" placeholderTextColor={colors.textMuted} autoFocus />
           <View style={s.statActions}>
             <TouchableOpacity onPress={() => setEditing(false)}><Text style={s.statCancel}>Cancel</Text></TouchableOpacity>
             <TouchableOpacity onPress={save} disabled={saving}>

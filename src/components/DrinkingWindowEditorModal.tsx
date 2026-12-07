@@ -96,7 +96,7 @@ export function DrinkingWindowEditorModal({ visible, wines, altAction, onClose, 
           onChangeText={(t) => set(w, 'from', t)}
           placeholder="From"
           placeholderTextColor={colors.textMuted}
-          keyboardType="number-pad" inputAccessoryViewID="numpadDone"
+          keyboardType="number-pad" returnKeyType="done"
           maxLength={4}
         />
         <Text style={styles.dash}>–</Text>
@@ -106,7 +106,7 @@ export function DrinkingWindowEditorModal({ visible, wines, altAction, onClose, 
           onChangeText={(t) => set(w, 'to', t)}
           placeholder="To"
           placeholderTextColor={colors.textMuted}
-          keyboardType="number-pad" inputAccessoryViewID="numpadDone"
+          keyboardType="number-pad" returnKeyType="done"
           maxLength={4}
         />
       </View>

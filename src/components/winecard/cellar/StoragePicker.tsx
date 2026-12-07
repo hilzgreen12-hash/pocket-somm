@@ -78,7 +78,7 @@ export function BottleCountPrompt({ visible, body, initial, actionLabel, busy, b
             style={s.cnInput}
             value={text}
             onChangeText={(t) => setText(t.replace(/[^0-9]/g, '').slice(0, 3))}
-            keyboardType="number-pad" inputAccessoryViewID="numpadDone"
+            keyboardType="number-pad" returnKeyType="done"
             autoFocus
             selectTextOnFocus
           />

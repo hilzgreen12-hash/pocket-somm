@@ -2871,7 +2871,7 @@ export default function LabelResultsScreen() {
                       }}
                       placeholder="e.g. 62"
                       placeholderTextColor={colors.textMuted}
-                      keyboardType="number-pad" inputAccessoryViewID="numpadDone"
+                      keyboardType="number-pad" returnKeyType="done"
                       maxLength={4}
                     />
                     <Text style={styles.customSizeSuffix}>cl</Text>
@@ -2910,7 +2910,7 @@ export default function LabelResultsScreen() {
                       }}
                       placeholder="e.g. 62"
                       placeholderTextColor={colors.textMuted}
-                      keyboardType="number-pad" inputAccessoryViewID="numpadDone"
+                      keyboardType="number-pad" returnKeyType="done"
                       maxLength={4}
                     />
                     <Text style={styles.customSizeSuffix}>cl</Text>
@@ -2927,7 +2927,7 @@ export default function LabelResultsScreen() {
                   }}
                   placeholder="1"
                   placeholderTextColor={colors.textSubtle}
-                  keyboardType="number-pad" inputAccessoryViewID="numpadDone"
+                  keyboardType="number-pad" returnKeyType="done"
                 />
 
                 {pendingCaseId ? (
@@ -3000,7 +3000,7 @@ export default function LabelResultsScreen() {
                 onChangeText={(t) => { setPurchasePrice(t); setPurchasePriceUserEdited(true); }}
                 placeholder="0.00"
                 placeholderTextColor={colors.textSubtle}
-                keyboardType="decimal-pad" inputAccessoryViewID="numpadDone"
+                keyboardType="decimal-pad" returnKeyType="done"
               />
             </View>
 

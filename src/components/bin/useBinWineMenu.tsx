@@ -148,7 +148,7 @@ export function useBinWineMenu({ binId, binName, entries, canEdit, onHighlight, 
               style={styles.input}
               value={deleteCount}
               onChangeText={(t) => setDeleteCount(t.replace(/[^0-9]/g, '').slice(0, 3))}
-              keyboardType="number-pad" inputAccessoryViewID="numpadDone"
+              keyboardType="number-pad" returnKeyType="done"
               placeholder="1"
               placeholderTextColor={colors.textMuted}
               autoFocus

@@ -71,11 +71,11 @@ export function CellarPassRequestModal({ visible, defaults, onClose, onSent }: {
             <View style={styles.pair}>
               <View style={styles.pairItem}>
                 <Text style={styles.label}>How Many Wines?</Text>
-                <TextInput style={styles.input} value={wines} onChangeText={(t) => setWines(t.replace(/[^0-9]/g, ''))} keyboardType="number-pad" inputAccessoryViewID="numpadDone" maxLength={6} />
+                <TextInput style={styles.input} value={wines} onChangeText={(t) => setWines(t.replace(/[^0-9]/g, ''))} keyboardType="number-pad" returnKeyType="done" maxLength={6} />
               </View>
               <View style={styles.pairItem}>
                 <Text style={styles.label}>How Many Bottles?</Text>
-                <TextInput style={styles.input} value={bottles} onChangeText={(t) => setBottles(t.replace(/[^0-9]/g, ''))} keyboardType="number-pad" inputAccessoryViewID="numpadDone" maxLength={7} />
+                <TextInput style={styles.input} value={bottles} onChangeText={(t) => setBottles(t.replace(/[^0-9]/g, ''))} keyboardType="number-pad" returnKeyType="done" maxLength={7} />
               </View>
             </View>
 

@@ -860,7 +860,7 @@ export default function LabelConfirmScreen() {
               style={styles.binQtyInput}
               value={binQty}
               onChangeText={(t) => setBinQty(t.replace(/[^0-9]/g, '').slice(0, 4))}
-              keyboardType="number-pad" inputAccessoryViewID="numpadDone"
+              keyboardType="number-pad" returnKeyType="done"
               placeholder="e.g. 6"
               placeholderTextColor={colors.textMuted}
             />
@@ -873,7 +873,7 @@ export default function LabelConfirmScreen() {
                 style={[styles.binQtyInput, styles.binPriceInput]}
                 value={binPrice}
                 onChangeText={(t) => { setBinPriceEdited(true); setBinPrice(t.replace(/[^0-9.]/g, '').slice(0, 10)); }}
-                keyboardType="decimal-pad" inputAccessoryViewID="numpadDone"
+                keyboardType="decimal-pad" returnKeyType="done"
                 placeholder={binPriceEstimating ? 'Estimating…' : 'e.g. 45'}
                 placeholderTextColor={colors.textMuted}
               />

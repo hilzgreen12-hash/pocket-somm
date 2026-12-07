@@ -313,7 +313,7 @@ export function ChosenWineModal({ wine, visible, scanSessionId, initialRestauran
               }}
               placeholder="e.g. 88"
               placeholderTextColor={colors.textMuted}
-              keyboardType="numeric" inputAccessoryViewID="numpadDone"
+              keyboardType="numeric" returnKeyType="done"
               maxLength={3}
             />
 
@@ -355,7 +355,7 @@ export function ChosenWineModal({ wine, visible, scanSessionId, initialRestauran
                 onChangeText={(t) => setDrinkingFrom(t.replace(/[^0-9]/g, '').slice(0, 4))}
                 placeholder="From (e.g. 2026)"
                 placeholderTextColor={colors.textMuted}
-                keyboardType="number-pad" inputAccessoryViewID="numpadDone"
+                keyboardType="number-pad" returnKeyType="done"
                 maxLength={4}
               />
               <Text style={styles.dwDash}>–</Text>
@@ -365,7 +365,7 @@ export function ChosenWineModal({ wine, visible, scanSessionId, initialRestauran
                 onChangeText={(t) => setDrinkingTo(t.replace(/[^0-9]/g, '').slice(0, 4))}
                 placeholder="To (e.g. 2032)"
                 placeholderTextColor={colors.textMuted}
-                keyboardType="number-pad" inputAccessoryViewID="numpadDone"
+                keyboardType="number-pad" returnKeyType="done"
                 maxLength={4}
               />
             </View>
@@ -384,7 +384,7 @@ export function ChosenWineModal({ wine, visible, scanSessionId, initialRestauran
               }}
               placeholder={wine.menuPrice != null ? String(wine.menuPrice) : 'e.g. 65'}
               placeholderTextColor={colors.textMuted}
-              keyboardType="decimal-pad" inputAccessoryViewID="numpadDone"
+              keyboardType="decimal-pad" returnKeyType="done"
             />
 
             {saved ? (

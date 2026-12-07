@@ -168,7 +168,7 @@ export function WineValueEditorModal({ visible, title, subtitle, field, seedFiel
           onChangeText={(t) => setVal(w.id, t)}
           placeholder="0"
           placeholderTextColor={colors.textMuted}
-          keyboardType="decimal-pad" inputAccessoryViewID="numpadDone"
+          keyboardType="decimal-pad" returnKeyType="done"
         />
       </View>
     </View>

@@ -31,7 +31,7 @@ export function CountPromptModal({ visible, title, body, max, initial, confirmTe
             style={sheet.input}
             value={value}
             onChangeText={(t) => setValue(t.replace(/[^0-9]/g, '').slice(0, 4))}
-            keyboardType="number-pad" inputAccessoryViewID="numpadDone"
+            keyboardType="number-pad" returnKeyType="done"
             placeholder="Number of bottles"
             placeholderTextColor={colors.textSubtle}
             autoFocus
