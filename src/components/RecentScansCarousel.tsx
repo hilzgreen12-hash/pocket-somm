@@ -2,6 +2,7 @@ import { Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { WineCardThumb } from './WineCardThumb';
+import { FadedTile } from './FadedTile';
 import { PlaceholderCardView, type PlaceholderCard, NAMED_LABELS } from './ExamplePlaceholder';
 import { useLabels } from '../hooks/useLabels';
 import { useLabelStore } from '../stores/labelStore';
@@ -25,6 +26,12 @@ type Recent =
 // Shared date format for the "date · location" stamp beneath each thumbnail.
 function stampDate(d: Date): string {
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+// The scan date over the faded label: day and month, then the year.
+function scanDateLines(ts: number): string[] {
+  const d = new Date(ts);
+  return [d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }), String(d.getFullYear())];
 }
 
 // Example cards shown when a new user has no scans yet.
@@ -51,16 +58,19 @@ function RecentCard({ item }: { item: Recent }) {
           <Text style={styles.addImageText} allowFontScaling={false}>+ Add Image</Text>
         </TouchableOpacity>
       ) : (
-        <WineCardThumb
-          compact
-          path={item.path}
-          producer={item.kind === 'label' ? item.producer : null}
-          wineName={item.kind === 'label' ? item.wineName : null}
-          fallbackText={item.title}
-        />
+        // Faded label with the scan date over it in gold — "12 December" over
+        // "2026" (owner, 2026-12-07); the wine name stays beneath in white.
+        <FadedTile lines={scanDateLines(item.ts)}>
+          <WineCardThumb
+            compact
+            path={item.path}
+            producer={item.kind === 'label' ? item.producer : null}
+            wineName={item.kind === 'label' ? item.wineName : null}
+            fallbackText={item.title}
+          />
+        </FadedTile>
       )}
       <Text style={styles.cardName} numberOfLines={2} allowFontScaling={false}>{item.title}</Text>
-      {item.stamp ? <Text style={styles.cardStamp} numberOfLines={1} allowFontScaling={false}>{item.stamp}</Text> : null}
     </TouchableOpacity>
   );
 }
@@ -163,6 +173,4 @@ const styles = StyleSheet.create({
   addImageThumb: { width: HOME_TILE.w, height: HOME_TILE.h, borderRadius: 12, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.gold, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', gap: 6 },
   addImageText: { fontFamily: fonts.headingSemibold, fontSize: 14, color: colors.gold, letterSpacing: 0.3 },
   cardName: { fontFamily: fonts.headingSemibold, fontSize: 14, color: colors.text, marginTop: 6, letterSpacing: 0.2 },
-  // Date line in gold caps, matching Cellar Insights.
-  cardStamp: { fontFamily: fonts.bodySemibold, fontSize: 12, color: colors.gold, marginTop: 3, textTransform: 'uppercase', letterSpacing: 0.4 },
 });

@@ -4,6 +4,7 @@ import { useCellar, useArchive } from '../hooks/useCellar';
 import { wineNameKey } from '../utils/wineIdentity';
 import { wineDrinkingStage } from '../utils/maturity';
 import { WineCardThumb } from './WineCardThumb';
+import { FadedTile } from './FadedTile';
 import { PlaceholderCardView, type PlaceholderCard, NAMED_LABELS } from './ExamplePlaceholder';
 import { wineHeaderLine } from '../utils/wineHeader';
 import type { CellarWine } from '../types/wine';
@@ -169,45 +170,40 @@ export function DrinkNowCarousel() {
   // Examples only before there's anything real to show — never beside real tiles.
   const fill = owned.length === 0 ? CELLAR_EXAMPLES : [];
 
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+  // Each tile is faded with its category over it in gold and the detail
+  // beneath in white (owner, 2026-12-07).
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.carousel}>
       {lastCall.length > 0 ? (
-        <GroupTile title="Last Call, Drink Now" wines={lastCall} onPress={() => router.push('/cellar/last-call' as any)} />
+        <GroupTile title="Drink Now" caption={plural(lastCall.length, 'Wine', 'Wines')} wines={lastCall} onPress={() => router.push('/cellar/last-call' as any)} />
       ) : null}
       {runningLow.length > 0 ? (
-        <GroupTile title="Running Low" wines={runningLow.map((r) => r.wine)} onPress={() => router.push('/cellar/running-low' as any)} />
+        <GroupTile title="Running Low" caption={plural(runningLow.length, 'Wine', 'Wines')} wines={runningLow.map((r) => r.wine)} onPress={() => router.push('/cellar/running-low' as any)} />
       ) : null}
       {topRegion && regionBottles > 0 ? (
         <GroupTile
-          title={`Most Collected · ${topRegion}`}
-          sub={`${regionBottles} ${regionBottles === 1 ? 'Bottle' : 'Bottles'}`}
+          title="Most Collected"
+          caption={`${topRegion} · ${plural(regionBottles, 'Bottle', 'Bottles')}`}
           wines={regionWines}
           onPress={() => router.push(`/cellar/list?region=${encodeURIComponent(topRegion)}` as any)}
         />
       ) : null}
-      {owned.length > 0 ? (
-        <GroupTile
-          title="Cellar Stats"
-          sub={`${totalBottles} ${totalBottles === 1 ? 'Bottle' : 'Bottles'}${valueText ? ` · ${valueText}` : ''}`}
-          wines={statsPicture}
-          onPress={() => router.push('/cellar/stats' as any)}
-        />
+      {owned.length > 0 && valueText ? (
+        <GroupTile title="Cellar Value" caption={valueText} wines={statsPicture} onPress={() => router.push('/cellar/stats' as any)} />
       ) : null}
       {owned.length > 0 ? (
-        <GroupTile
-          title="Bottle Count"
-          sub={`${owned.length} ${owned.length === 1 ? 'Wine' : 'Wines'} · ${totalBottles} ${totalBottles === 1 ? 'Bottle' : 'Bottles'}`}
-          wines={byBottles}
-          onPress={() => router.push('/cellar/stats' as any)}
-        />
+        <GroupTile title="Bottle Count" caption={plural(totalBottles, 'Bottle', 'Bottles')} wines={byBottles} onPress={() => router.push('/cellar/stats' as any)} />
       ) : null}
       {tiles.map(({ wine: w, badge, meta }) => (
         <TouchableOpacity key={`${w.id}-${badge}`} style={styles.card} onPress={() => router.push(`/cellar/${w.id}` as any)} activeOpacity={0.85}>
-          <WineCardThumb compact path={w.label_image_path} producer={w.producer} wineName={w.wine_name} fallbackText={w.wine_name} />
-          <Text style={styles.cardName} numberOfLines={2} allowFontScaling={false}>{wineHeaderLine(w.producer, w.wine_name, w.vintage)}</Text>
-          {/* The insight (Running Low, Top Rated…) now leads the gold line —
-              the title overlay on the picture is gone. */}
-          <Text style={styles.cardMeta} numberOfLines={1} allowFontScaling={false}>{badge} · {meta}</Text>
+          <FadedTile lines={[badge]}>
+            <WineCardThumb compact path={w.label_image_path} producer={w.producer} wineName={w.wine_name} fallbackText={w.wine_name} />
+          </FadedTile>
+          <Text style={styles.cardName} numberOfLines={2} allowFontScaling={false}>
+            {wineHeaderLine(w.producer, w.wine_name, w.vintage)}{badge === 'Top Rated' ? ` · ${meta}` : ''}
+          </Text>
         </TouchableOpacity>
       ))}
       {fill.map((c, i) => <PlaceholderCardView compact key={`ph-${i}`} card={c} />)}
@@ -215,29 +211,28 @@ export function DrinkNowCarousel() {
   );
 }
 
-// One tile standing for a group of wines (Last Call, Running Low, Most
-// Collected, Cellar Stats): up to four labels as the picture, the title in
-// white, then a gold line — "X Wines · View All" unless `sub` is given. Without
-// onPress the tile isn't tappable.
-function GroupTile({ title, sub, wines, onPress }: { title: string; sub?: string; wines: CellarWine[]; onPress?: () => void }) {
+// One tile standing for a group of wines: up to four labels as the faded
+// picture, the category over it in gold, the detail beneath in white.
+function GroupTile({ title, caption, wines, onPress }: { title: string; caption: string; wines: CellarWine[]; onPress?: () => void }) {
   const collage = wines.slice(0, wines.length >= 4 ? 4 : Math.min(2, wines.length));
   return (
     <TouchableOpacity style={styles.card} onPress={onPress} disabled={!onPress} activeOpacity={0.85}>
-      <View style={styles.collage}>
-        {collage.map((w) => (
-          <WineCardThumb
-            key={w.id}
-            compact
-            path={w.label_image_path}
-            producer={w.producer}
-            wineName={w.wine_name}
-            fallbackText={w.wine_name}
-            style={collage.length === 1 ? styles.cellFull : collage.length === 2 ? styles.cellHalf : styles.cellQuarter}
-          />
-        ))}
-      </View>
-      <Text style={styles.cardName} numberOfLines={1} allowFontScaling={false}>{title}</Text>
-      <Text style={styles.cardCount} numberOfLines={1} allowFontScaling={false}>{sub ?? `${wines.length} ${wines.length === 1 ? 'Wine' : 'Wines'} · View All`}</Text>
+      <FadedTile lines={[title]}>
+        <View style={styles.collage}>
+          {collage.map((w) => (
+            <WineCardThumb
+              key={w.id}
+              compact
+              path={w.label_image_path}
+              producer={w.producer}
+              wineName={w.wine_name}
+              fallbackText={w.wine_name}
+              style={collage.length === 1 ? styles.cellFull : collage.length === 2 ? styles.cellHalf : styles.cellQuarter}
+            />
+          ))}
+        </View>
+      </FadedTile>
+      <Text style={styles.cardName} numberOfLines={2} allowFontScaling={false}>{caption}</Text>
     </TouchableOpacity>
   );
 }
@@ -247,11 +242,8 @@ const styles = StyleSheet.create({
   carousel: { paddingHorizontal: spacing.xl, gap: spacing.md },
   card: { width: HOME_TILE.w },
   cardName: { fontFamily: fonts.headingSemibold, fontSize: 14, color: colors.text, marginTop: 6, letterSpacing: 0.2 },
-  cardMeta: { fontFamily: fonts.bodySemibold, fontSize: 12, color: colors.gold, marginTop: 2, textTransform: 'uppercase', letterSpacing: 0.4 },
-  // Group tiles: gold count line in capitals, matching Vinster's Insights.
-  cardCount: { fontFamily: fonts.bodySemibold, fontSize: 12, color: colors.gold, marginTop: 2, textTransform: 'uppercase', letterSpacing: 0.4 },
   // Last Call picture: up to four labels inside one white-outlined tile.
-  collage: { width: HOME_TILE.w, height: HOME_TILE.h, borderRadius: 12, borderWidth: 1, borderColor: colors.borderWhite, overflow: 'hidden', flexDirection: 'row', flexWrap: 'wrap', backgroundColor: colors.surface },
+  collage: { width: '100%', height: '100%', overflow: 'hidden', flexDirection: 'row', flexWrap: 'wrap' },
   cellFull: { width: '100%', height: '100%', borderWidth: 0, borderRadius: 0 },
   cellHalf: { width: '50%', height: '100%', borderWidth: 0, borderRadius: 0 },
   cellQuarter: { width: '50%', height: '50%', borderWidth: 0, borderRadius: 0 },

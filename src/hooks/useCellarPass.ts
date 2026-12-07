@@ -7,7 +7,7 @@ import { showAlert } from '../components/AppAlert';
 import { updateCellarIntelBatch } from '../services/bulkIntel';
 import { CELLAR_PASS_WINES_PER_DAY } from '../api/cellarPass';
 import {
-  acceptCellarPassTerms, cellarPassSummary, claimCellarPassWines, fetchMyCellarPass, finishCellarPass, releaseCellarPassWines, type CellarPass,
+  acceptCellarPassTerms, cellarPassNumbers, cellarPassSummary, claimCellarPassWines, fetchMyCellarPass, finishCellarPass, releaseCellarPassWines, type CellarPass,
 } from '../api/cellarPass';
 import type { CellarWine } from '../types/wine';
 
@@ -65,6 +65,15 @@ export function useCellarPass(targets: CellarWine[], onFinished: () => void) {
 
   async function run() {
     if (!pass || !userId || runningRef.current || pass.status !== 'approved') return;
+    // Today's allowance already used: say so at once — no claim, no reload
+    // (owner, 2026-12-07: the message took too long to appear).
+    if (cellarPassNumbers(pass).leftToday === 0 && pass.wines_done < pass.wine_count) {
+      showAlert({
+        title: "Today's Cellar Pass allowance is used",
+        body: `Each Cellar Pass fills up to ${CELLAR_PASS_WINES_PER_DAY} wines a day. Come back tomorrow, tap Update beside your imported wines, then Continue Cellar Pass.\n\n${cellarPassSummary(pass)}`,
+      });
+      return;
+    }
     runningRef.current = true;
     const controller = new AbortController();
     abortRef.current = controller;
@@ -139,13 +148,16 @@ export function useCellarPass(targets: CellarWine[], onFinished: () => void) {
       runningRef.current = false;
       if (abortRef.current === controller) abortRef.current = null;
       setProgress(null);
-      await refreshPass();
-      onFinished();
     }
+    // Nothing filled (refused or stopped at once): the message straight away,
+    // with the Pass as it stands; the lists only reload when something changed.
+    const changed = filledThisRun > 0;
+    void refreshPass();
+    if (changed) onFinished();
     const left = targets.filter((w) => !tried.has(w.id)).length;
     // Every pause/finish message ends with the Pass's numbers: approved, used,
     // to go, and today's 40 (owner, 2026-12-07).
-    const fresh = await fetchMyCellarPass(userId).catch(() => null);
+    const fresh = changed ? await fetchMyCellarPass(userId).catch(() => null) : pass;
     const tally = fresh && fresh.id === pass.id ? `\n\n${cellarPassSummary(fresh)}` : '';
     if (outcome === 'done') {
       showAlert({ title: 'Cellar Pass complete', body: `Vinster has filled every imported wine it could identify. Wines it couldn't identify are left as they were.${tally}` });

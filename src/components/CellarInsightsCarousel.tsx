@@ -13,6 +13,7 @@ import { wineNameKey } from '../utils/wineIdentity';
 import { isSomeoneElsesBottle } from '../utils/cellarReview';
 import { LabelThumb } from './LabelThumb';
 import { WineCardThumb } from './WineCardThumb';
+import { FadedTile } from './FadedTile';
 import { PlaceholderCardView, type PlaceholderCard, RESTAURANT_IMG, RESTAURANT_WARM_IMG, KITCHEN_IMG, placeholderLabelImages, NAMED_LABELS } from './ExamplePlaceholder';
 import { splitPersonality } from '../utils/personalityText';
 import { fetchRecentWhereToBuy, WHERE_TO_BUY_RECENT_KEY } from '../api/merchantLinks';
@@ -33,7 +34,7 @@ const INSIGHT_OVERLAY = "Vinster's Insights appear here as you use Vinster";
 const INSIGHT_EXAMPLES: PlaceholderCard[] = [
   { kind: 'labelCollage', images: placeholderLabelImages(0, 4), title: 'Your Personality Sketch', stamp: 'The Quiet Collector', overlay: INSIGHT_OVERLAY },
   { kind: 'image', image: RESTAURANT_WARM_IMG, title: 'Dined Out Last Month', stamp: '3 restaurants', overlay: INSIGHT_OVERLAY },
-  { kind: 'image', image: KITCHEN_IMG, title: 'Recipes in Your Cookbook', stamp: '12 Recipes', overlay: INSIGHT_OVERLAY },
+  { kind: 'image', image: KITCHEN_IMG, title: 'Recipes In Your Cookbook', stamp: '12 Recipes', overlay: INSIGHT_OVERLAY },
 ];
 
 // Every insight tile shows a real IMAGE — a label collage or a photo. Tiles with
@@ -165,7 +166,7 @@ export function CellarInsightsCarousel() {
   if (archivedBottles > 0 && archivedThumbs.length > 0) {
     tiles.push({
       key: 'archived',
-      title: 'Archived Last Month', meta: `${archivedBottles} bottle${archivedBottles === 1 ? '' : 's'}`,
+      title: 'Archived Last Month', meta: `${archivedBottles} Bottle${archivedBottles === 1 ? '' : 's'}`,
       collage: archivedThumbs,
       onTap: () => router.push('/cellar/list?archived=1'),
     });
@@ -186,7 +187,7 @@ export function CellarInsightsCarousel() {
   if (userId && distinctRestos.size > 0) {
     tiles.push({
       key: 'restaurants',
-      title: 'Dined Out Last Month', meta: `${distinctRestos.size} restaurant${distinctRestos.size === 1 ? '' : 's'}`,
+      title: 'Dined Out Last Month', meta: `${distinctRestos.size} Restaurant${distinctRestos.size === 1 ? '' : 's'}`,
       collage: restoPhotos,
       image: restoPhotos.length ? undefined : RESTAURANT_IMG, // bundled restaurant photo when no visit has one
       onTap: () => router.push('/restaurants/reviews' as any),
@@ -220,7 +221,7 @@ export function CellarInsightsCarousel() {
     }
     if (reviewCount > 0) tiles.push({
       key: 'wine-reviews',
-      title: 'Wines Reviewed Last Month', meta: `${reviewCount} review${reviewCount === 1 ? '' : 's'}`,
+      title: 'Wines Reviewed Last Month', meta: `${reviewCount} Review${reviewCount === 1 ? '' : 's'}`,
       collage: pics,
       image: pics.length ? undefined : NAMED_LABELS.tollotBeaut,
       onTap: () => router.push('/wines/chosen' as any),
@@ -232,7 +233,7 @@ export function CellarInsightsCarousel() {
   if (recipeSessions.length > 0) {
     tiles.push({
       key: 'cookbook',
-      title: 'Recipes in Your Cookbook',
+      title: 'Recipes In Your Cookbook',
       meta: `${recipeSessions.length} ${recipeSessions.length === 1 ? 'Recipe' : 'Recipes'}`,
       collage: [],
       image: KITCHEN_IMG,
@@ -245,27 +246,14 @@ export function CellarInsightsCarousel() {
   if (whereToBuy.length > 0) {
     tiles.push({
       key: 'where-to-buy',
-      title: 'Where to Buy Search List',
+      title: 'Where to Buy Searches',
       meta: `${whereToBuy.length} Wine${whereToBuy.length === 1 ? '' : 's'}`,
       collage: whereToBuy.slice(0, 4).map((w) => ({ producer: w.producer, wineName: w.wine_name })),
       onTap: () => router.push('/wines/where-to-buy' as any),
     });
   }
 
-  // 5) Labels scanned last month — a collage of those label thumbnails. Only
-  // shown when we have at least one label image.
-  {
-    const since = Date.now() - MONTH_MS;
-    const recentLabels = (labels as any[]).filter((l) => l.created_at && new Date(l.created_at).getTime() >= since);
-    const labelThumbs = recentLabels.filter((l) => l.label_image_path).map((l) => l.label_image_path as string).slice(0, 4);
-    if (recentLabels.length > 0 && labelThumbs.length > 0) {
-      tiles.push({
-        key: 'labels-month',
-        title: 'Labels Scanned Last Month', meta: `${recentLabels.length} Wine Label${recentLabels.length === 1 ? '' : 's'}`,
-        collage: labelThumbs,
-      });
-    }
-  }
+  // (Labels Scanned Last Month dropped — owner's six tiles, 2026-12-07.)
 
   // Only tiles with a real image (collage) ever render — no brown/icon tiles.
   const shown = tiles.filter((t) => t.collage.length > 0 || t.image != null).slice(0, MAX_TILES);
@@ -279,11 +267,14 @@ export function CellarInsightsCarousel() {
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.carousel}>
       {shown.map((t) => (
         <TouchableOpacity key={t.key} style={styles.card} onPress={t.onTap} activeOpacity={t.onTap ? 0.85 : 1}>
-          {t.image != null ? (
-            <View style={styles.collageBox}><Image source={t.image} style={styles.collageFull} resizeMode="cover" /></View>
-          ) : <Collage paths={t.collage} />}
-          <Text style={styles.cardName} numberOfLines={2} allowFontScaling={false}>{t.title}</Text>
-          <Text style={styles.cardMeta} numberOfLines={1} allowFontScaling={false}>{t.meta}</Text>
+          {/* Faded picture, the insight over it in gold, the detail beneath in
+              white (owner, 2026-12-07). */}
+          <FadedTile lines={[t.title]}>
+            {t.image != null ? (
+              <View style={styles.collageBox}><Image source={t.image} style={styles.collageFull} resizeMode="cover" /></View>
+            ) : <Collage paths={t.collage} />}
+          </FadedTile>
+          <Text style={styles.cardName} numberOfLines={2} allowFontScaling={false}>{t.meta}</Text>
         </TouchableOpacity>
       ))}
       {fill.map((c, i) => <PlaceholderCardView key={`ph-${i}`} card={c} compact />)}
@@ -338,9 +329,9 @@ const styles = StyleSheet.create({
   carousel: { paddingHorizontal: spacing.xl, gap: spacing.md },
   card: { width: HOME_TILE.w },
   cardName: { fontFamily: fonts.headingSemibold, fontSize: 14, color: colors.text, marginTop: 6, letterSpacing: 0.2 },
-  cardMeta: { fontFamily: fonts.bodySemibold, fontSize: 12, color: colors.gold, marginTop: 2, textTransform: 'uppercase', letterSpacing: 0.4 },
   // Home tile: images edge to edge inside a white outline (no inset frame).
-  collageBox: { width: HOME_TILE.w, height: HOME_TILE.h, borderRadius: 12, borderWidth: 1, borderColor: colors.borderWhite, backgroundColor: colors.surface, overflow: 'hidden' },
+  // Inside the FadedTile frame, which carries the outline.
+  collageBox: { width: '100%', height: '100%', overflow: 'hidden' },
   collageInner: { width: HOME_TILE.w - 2, height: HOME_TILE.h - 2, overflow: 'hidden' },
   collageFull: { width: HOME_TILE.w - 2, height: HOME_TILE.h - 2 },
   collageGrid: { width: HOME_TILE.w - 2, height: HOME_TILE.h - 2, flexDirection: 'row', flexWrap: 'wrap' },
