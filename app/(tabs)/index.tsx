@@ -47,6 +47,14 @@ let welcomeShownThisSession = false;
 // Generate Wine Intel tile: one label, Dönnhoff.
 const SD_INTEL_IMAGE = NAMED_LABELS.donnhoff;
 
+// "How Vinster Reads Wine Lists" (owner, 2026-12-07): how the picks are made,
+// not how the list gets in.
+const LIST_HOW_IT_WORKS = `Vinster matches every wine on the list to its own catalogue and Wine-Searcher's market prices, then weighs each one on critic score, list price against market value, vintage quality and readiness to drink.
+
+Your preferences narrow the list first — colour, style, budget, food and country — and Vinster leans gently towards the regions and grapes you've enjoyed before.
+
+It then picks its top three: the best balance of quality and value. It favours wines it knows well and never invents details for one it doesn't recognise.`;
+
 // The Home carousels take no props, so memoised copies don't redraw when only
 // Home's own state changes (e.g. while a section is being dragged).
 const RecentScansMemo = memo(RecentScansCarousel);
@@ -168,6 +176,32 @@ export default function ScanLandingScreen() {
     ls.setWineDetailsConfirmed(wine);
     ls.setIntelligence(intel);
     router.push('/label/results?context=intel');
+  }
+
+  // Upload a List: pick the photos first, then set preferences on Wine List
+  // Preferences, which reads them (one photo is shown to check it first).
+  async function handleUploadList() {
+    try {
+      if (!(await ensureMediaPermission('library'))) return;
+      const result = await launchImageLibrary({
+        mediaTypes: ['images'],
+        allowsMultipleSelection: true,
+        // Up to 4 pages (each may be sent as a few tiles; see prepareScanTiles).
+        selectionLimit: 4,
+        quality: 1,
+      });
+      if (result.canceled || result.assets.length === 0) return;
+      const store = useScanStore.getState();
+      if (result.assets.length === 1) {
+        store.setImage(result.assets[0].uri, 'upload');
+        router.push('/scan/preview?first=1' as any);
+      } else {
+        store.setImageUris(result.assets.map((a) => a.uri), 'upload');
+        router.push('/scan/wine-list?shared=1' as any);
+      }
+    } catch (err) {
+      showAlert({ title: 'Could not open your photos', body: err instanceof Error ? err.message : 'Please try again.' });
+    }
   }
 
   async function handleUploadLabel() {
@@ -344,13 +378,15 @@ export default function ScanLandingScreen() {
       showCloseX: true,
       buttons: [
         // Owner's order (2026-12-07): Scan · | · Find Online, Upload · | · Reuse.
-        { text: 'Scan a List', onPress: after(() => router.push('/scan/wine-list')) },
+        // The list first, then preferences — as Find List Online does (owner, 2026-12-07).
+        { text: 'Scan a List', onPress: after(() => router.push('/scan/camera?first=1' as any)) },
         { text: '', separator: true },
         { text: 'Find List Online', onPress: after(() => router.push('/scan/find-online')) },
-        { text: 'Upload a List', onPress: after(() => router.push('/scan/wine-list?upload=1')) },
+        { text: 'Upload a List', onPress: after(handleUploadList) },
         { text: '', separator: true },
         { text: 'Reuse Last List', onPress: after(handleUseLastList) },
         { text: 'View Last Result', style: 'link', onPress: after(handleViewLastListResult) },
+        { text: 'How Vinster Reads Wine Lists', style: 'link', onPress: after(() => showAlert({ title: 'How Vinster Reads Wine Lists', body: LIST_HOW_IT_WORKS })) },
       ],
     });
   }

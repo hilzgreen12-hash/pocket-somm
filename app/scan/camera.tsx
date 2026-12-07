@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { View, Text, StyleSheet, Dimensions, Modal, TouchableOpacity } from 'react-native';
 import { showAlert } from '../../src/components/AppAlert';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as Haptics from 'expo-haptics';
@@ -60,6 +60,7 @@ export default function CameraScreen() {
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView>(null);
   const { setImage } = useScanStore();
+  const { first } = useLocalSearchParams<{ first?: string }>();
   const [autofocus, setAutofocus] = useState<'on' | 'off'>('on');
   // "Steady!" prompt — fires on every mount of the scan camera so the
   // user is reminded about lighting / focus / framing before each
@@ -104,7 +105,8 @@ export default function CameraScreen() {
       const upright = await normaliseOrientation(photo.uri, { width: photo.width ?? 0, height: photo.height ?? 0 });
       const framed = await cropToPreview(upright.uri, upright.dims);
       setImage(framed);
-      router.push('/scan/preview');
+      // first=1: the list comes before preferences (Home → Scan a List).
+      router.push((first === '1' ? '/scan/preview?first=1' : '/scan/preview') as any);
     } catch (err) {
       console.error('[Camera] Capture failed:', err);
       showAlert({ title: 'Camera error', body: 'Could not capture the photo. Please try again.' });

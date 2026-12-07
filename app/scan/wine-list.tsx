@@ -2,7 +2,6 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { View, Text, TouchableOpacity, StyleSheet, LayoutAnimation, Platform, UIManager, Modal } from 'react-native';
 import { showAlert } from '../../src/components/AppAlert';
-import { HelpButton } from '../../src/components/HelpButton';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 if (Platform.OS === 'android') {
@@ -21,12 +20,6 @@ import { FoodPairingInput } from '../../src/components/preferences/FoodPairingIn
 import { PreferredCountryInput } from '../../src/components/preferences/PreferredCountryInput';
 import { colors, spacing } from '../../src/constants/theme';
 import { fontsSpectral as fonts } from '../../src/constants/fonts';
-
-const LIST_HELP = `Point your camera at any wine list — or upload a screenshot — and Vinster reads every bottle on the page.
-
-It weighs each one against your preferences — wine type, style, what you're eating, your budget — and against its own criteria of critic score, value compared to market, vintage quality, and readiness for drinking, before handing you its top three.
-
-Record and/or review the bottle you ordered, as well as the restaurant you enjoyed it in, which all quietly helps Vinster know you better. Share results with friends and the community.`;
 
 export default function WineListScreen() {
   // upload=1 / online=1 / shared=1 say how the list will arrive (see `mode`).
@@ -222,7 +215,8 @@ export default function WineListScreen() {
   // sets preferences first; Read Wine List then starts that route.
   // shared: a screenshot of a list shared into Vinster — the photo is already in hand.
   const sharedImage = useScanStore((st) => st.imageUri);
-  const readingShared = sharedParam === '1' && !!sharedImage;
+  const sharedPages = useScanStore((st) => st.imageUris?.length ?? 0);
+  const readingShared = sharedParam === '1' && (!!sharedImage || sharedPages > 0);
   const lastList = useScanStore((st) => st.lastList);
   const readingLast = lastParam === '1' && !!lastList;
   const mode: 'scan' | 'upload' | 'online' | 'shared' | 'last' = readingLast ? 'last' : readingOnline ? 'online' : readingShared ? 'shared' : uploadParam === '1' ? 'upload' : 'scan';
@@ -264,8 +258,7 @@ export default function WineListScreen() {
         <View style={styles.titleRow}>
           <Text style={styles.appName}>Wine List Preferences</Text>
         </View>
-        <Text style={styles.subtitle}>Set your preferences and Vinster will tailor its top three picks accounting for overall quality and value. Then input the wine list for Vinster to read.</Text>
-        <HelpButton label="More About Scan" title="How Scan works" body={LIST_HELP} />
+        <Text style={styles.subtitle}>Set your preferences and Vinster will tailor its top three picks for overall quality and value.</Text>
       </View>
 
       <View style={styles.body}>
@@ -345,7 +338,7 @@ export default function WineListScreen() {
           </View>
         ) : readingShared ? (
           <View style={styles.onlineCard}>
-            <Text style={styles.onlineLabel}>Wine list from your photo</Text>
+            <Text style={styles.onlineLabel}>{sharedPages > 1 ? 'Wine list from your photos' : 'Wine list from your photo'}</Text>
             <Text style={styles.onlineTitle}>Ready to read</Text>
           </View>
         ) : null}
@@ -362,7 +355,7 @@ export default function WineListScreen() {
         {/* One button: opens the camera, the photo library, or reads the online
             list — whichever way the user chose on Home. */}
         <TouchableOpacity style={[styles.buttonFullOnline, isUploading && { opacity: 0.5 }]} onPress={handleFindMyPicks} disabled={isUploading} activeOpacity={0.85}>
-          <Text style={styles.buttonHalfText}>{isUploading ? 'Opening…' : forAlternative ? 'Generate Alternative List' : 'Read Wine List'}</Text>
+          <Text style={styles.readBtnText}>{isUploading ? 'Opening…' : forAlternative ? 'Generate Alternative List' : 'Read Wine List'}</Text>
         </TouchableOpacity>
 
       </View>
@@ -499,7 +492,9 @@ const styles = StyleSheet.create({
   onlineLabel: { fontFamily: fonts.bodySemibold, fontSize: 11, color: colors.gold, textTransform: 'uppercase', letterSpacing: 0.8 },
   onlineTitle: { fontFamily: fonts.headingSemibold, fontSize: 17, color: '#FFFFFF', textAlign: 'center', marginTop: 4 },
   onlineDomain: { fontFamily: fonts.bodySemibold, fontSize: 12, color: colors.gold, marginTop: 2 },
-  buttonFullOnline: { borderWidth: 1, borderColor: '#FFFFFF', borderRadius: 14, paddingVertical: spacing.sm, alignItems: 'center' },
+  // Read Wine List — the large gold button (owner, 2026-12-07).
+  buttonFullOnline: { borderWidth: 1.5, borderColor: colors.gold, borderRadius: 14, paddingVertical: spacing.md, minHeight: 56, justifyContent: 'center', alignItems: 'center' },
+  readBtnText: { fontFamily: fonts.headingSemibold, color: colors.gold, fontSize: 19, letterSpacing: 0.5, textAlign: 'center' },
   // Gold underlined link ("Choose a different list").
   lastResultLink: {
     fontFamily: fonts.bodyRegular,

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, TouchableOpacity, Text, StyleSheet, Animated } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useScanStore } from '../../src/stores/scanStore';
 import { colors, spacing, typography } from '../../src/constants/theme';
 
@@ -11,6 +11,8 @@ const MAX_PAGES = 4;
 export default function PreviewScreen() {
   const { imageUri, imageSource, cameraPages, addCameraPage, setImageUris, clearCameraPages } = useScanStore();
   const fromCamera = imageSource === 'camera';
+  // first=1 (Home → Scan/Upload a List): preferences come next, then the read.
+  const { first } = useLocalSearchParams<{ first?: string }>();
   const pageNumber = cameraPages.length + 1;
 
   // Pinch-to-zoom + pan so the user can actually read the uploaded wine list
@@ -109,7 +111,7 @@ export default function PreviewScreen() {
       setImageUris(sentPages.current, 'camera');
       clearCameraPages();
     }
-    router.push('/scan/extracting');
+    router.push((first === '1' ? '/scan/wine-list?shared=1' : '/scan/extracting') as any);
   }
 
   // Back from the scan: the buttons work again, and a multi-page list is
