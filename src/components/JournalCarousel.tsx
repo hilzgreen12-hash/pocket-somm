@@ -81,8 +81,8 @@ const styles = StyleSheet.create({
   carousel: { paddingHorizontal: spacing.xl, gap: spacing.sm, paddingBottom: spacing.md },
   card: { width: 190, height: 134, borderWidth: 1, borderColor: colors.borderWhite, borderRadius: 12, padding: spacing.md, justifyContent: 'center', alignItems: 'center', gap: spacing.xs, backgroundColor: colors.surface, overflow: 'hidden' },
   // The post's own image, faded under a dark scrim so the title stays legible.
-  cardBg: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, opacity: 0.7 },
-  cardScrim: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: 'rgba(18,11,10,0.32)' },
+  cardBg: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, opacity: 0.63 },
+  cardScrim: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: 'rgba(18,11,10,0.39)' },
   cardName: { fontSize: 19, fontFamily: fonts.headingSemibold, color: colors.gold, lineHeight: 24, textAlign: 'center' },
   cardDate: { fontSize: 14, fontFamily: fonts.headingRegular, color: colors.textMuted, textAlign: 'center' },
   cardCol: { width: 190 },

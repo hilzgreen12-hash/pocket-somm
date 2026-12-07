@@ -407,22 +407,30 @@ export default function ScanLandingScreen() {
     <TabSwipeView style={styles.container}>
     <GHScrollView {...homeScroll.scrollProps} style={{ flex: 1 }} scrollEnabled={!scrollLocked} contentContainerStyle={[styles.scroll, { paddingTop }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
 
-      {/* This scroll has paddingHorizontal (other tabs pad per-section), which
-          would push the mark inward — pull it back to the screen edge so the V
-          sits where it does on every other tab. */}
-      <View style={styles.headerBleed}><VinsterHeader /></View>
+      {/* The same room the mark takes on every tab, so the title stays level
+          with the other tabs; on Home the V sits beside the title instead. */}
+      <VinsterHeader blank />
       <View style={styles.titleRow}>
-        {/* "Vinster", not underlined and not a link — the old "How Home works"
-            info is gone; Learn More in the blurb opens About Vinster (owner, 2026-12-07). */}
-        <Text style={styles.appName}>Vinster</Text>
+        {/* "Vinster" stays centred; the V mark sits just to its left on the same
+            line and opens About Vinster (owner, 2026-12-07 — replaces Learn More). */}
+        <View>
+          <TouchableOpacity
+            onPress={() => router.push('/about')}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="About Vinster"
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            style={styles.titleMark}
+          >
+            <Image source={require('../../assets/vinster-mark.png')} style={styles.titleMarkImg} resizeMode="contain" />
+          </TouchableOpacity>
+          <Text style={styles.appName}>Vinster</Text>
+        </View>
         {/* "Ask Vinster" (Home voice command) is archived: voice command now lives
             only on Pair and Cellar. HomeVoiceModal stays (Cellar still uses it). */}
       </View>
 
-      <Text style={styles.homeSubtitle}>
-        Real Wine Experience, AI Delivered.{' '}
-        <Text style={styles.learnMore} onPress={() => router.push('/about')} accessibilityRole="link">Learn More</Text>
-      </Text>
+      <Text style={styles.homeSubtitle}>Real Wine Experience, AI Delivered.</Text>
 
       {/* Search & Discover — locked at the top of Home (owner, 2026-12-07):
           not part of the reorderable carousels below. */}
@@ -568,8 +576,9 @@ const styles = StyleSheet.create({
   // Rule beneath the title row, above Search & Discover.
   // Short line under the Home title — same look as the Cellar tab's subtitle.
   homeSubtitle: { fontSize: 19, fontFamily: fonts.headingRegular, color: '#FFFFFF', textAlign: 'center', lineHeight: 26 },
-  // Same white as the blurb, underlined — opens About Vinster.
-  learnMore: { textDecorationLine: 'underline' },
+  // The V mark, just left of the centred "Vinster" title, vertically centred on it.
+  titleMark: { position: 'absolute', right: '100%', top: 0, bottom: 0, marginRight: 12, justifyContent: 'center' },
+  titleMarkImg: { width: 48, height: 48 },
   // Search & Discover sits straight under the blurb (no rule between them).
   sdHeader: { marginTop: 22 },
 
@@ -589,8 +598,8 @@ const styles = StyleSheet.create({
   sdThumb: { borderRadius: 12, overflow: 'hidden', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderWhite, justifyContent: 'center', alignItems: 'center', padding: spacing.sm },
   // Faded like the Community Musings cards: photo at 55% under a dark scrim,
   // the name over it in gold.
-  sdImage: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, width: undefined, height: undefined, opacity: 0.7 },
-  sdScrim: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: 'rgba(18,11,10,0.32)' },
+  sdImage: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, width: undefined, height: undefined, opacity: 0.63 },
+  sdScrim: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: 'rgba(18,11,10,0.39)' },
   sdOverlay: { fontSize: 19, fontFamily: fonts.headingSemibold, color: colors.gold, lineHeight: 24, textAlign: 'center' },
   // Beneath the tile, in white — as the wine names under Label Scan Library.
   sdCaption: { fontFamily: fonts.headingSemibold, fontSize: 14, color: colors.text, marginTop: 6, letterSpacing: 0.2, textAlign: 'center' },
