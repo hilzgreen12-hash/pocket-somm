@@ -390,21 +390,29 @@ export default function ReviewRequirementsScreen() {
 
         <View style={styles.divider} />
 
-        <TouchableOpacity style={styles.chooserOption} onPress={handleScan} activeOpacity={0.8}>
-          <Text style={styles.chooserOptionText}>Scan a Wine Label</Text>
+        {/* Owner's layout (2026-12-07): white buttons in three groups split by
+            separator lines, then View Last Result as a gold underlined link. */}
+        <TouchableOpacity style={styles.wineChoiceBtn} onPress={handleScan} activeOpacity={0.8}>
+          <Text style={styles.wineChoiceText}>Scan a Label</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.chooserOption} onPress={() => void handleUpload()} activeOpacity={0.8}>
-          <Text style={styles.chooserOptionText}>Upload Wine Label</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.chooserOption} onPress={() => setCellarPickerOpen(true)} activeOpacity={0.8}>
-          <Text style={styles.chooserOptionText}>Select From Your Cellar</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.chooserOption} onPress={() => setWineSearchOpen(true)} activeOpacity={0.8}>
-          <Text style={styles.chooserOptionText}>Search a Wine</Text>
+        <TouchableOpacity style={styles.wineChoiceBtn} onPress={() => void handleUpload()} activeOpacity={0.8}>
+          <Text style={styles.wineChoiceText}>Upload a Label</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.lastResultBtn} onPress={handleViewLastResult}>
-          <Text style={styles.lastResultBtnText}>View Last Result</Text>
+        <View style={styles.divider} />
+
+        <TouchableOpacity style={styles.wineChoiceBtn} onPress={() => setCellarPickerOpen(true)} activeOpacity={0.8}>
+          <Text style={styles.wineChoiceText}>Select from Your Cellar</Text>
+        </TouchableOpacity>
+
+        <View style={styles.divider} />
+
+        <TouchableOpacity style={styles.wineChoiceBtn} onPress={() => setWineSearchOpen(true)} activeOpacity={0.8}>
+          <Text style={styles.wineChoiceText}>Search a Wine</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity style={styles.lastResultLink} onPress={handleViewLastResult} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+          <Text style={styles.lastResultLinkText}>View Last Result</Text>
         </TouchableOpacity>
 
         {wineModals}
@@ -583,6 +591,11 @@ const styles = StyleSheet.create({
   // Yellow "View Last Result" bubble — same footprint, gold outline + text.
   lastResultBtn: { borderWidth: 1, borderColor: colors.gold, borderRadius: 12, padding: spacing.sm, alignItems: 'center', width: '100%', marginTop: spacing.sm },
   lastResultBtnText: { color: colors.gold, fontFamily: fonts.headingSemibold, fontSize: 15 },
+  // Choose Your Wine step: white outline buttons + gold underlined link.
+  wineChoiceBtn: { borderWidth: 1, borderColor: colors.text, borderRadius: 14, paddingVertical: spacing.md, paddingHorizontal: spacing.md, alignItems: 'center', marginBottom: spacing.sm },
+  wineChoiceText: { color: colors.text, fontFamily: fonts.headingSemibold, fontSize: 15, textAlign: 'center' },
+  lastResultLink: { alignSelf: 'center', marginTop: spacing.md, paddingVertical: spacing.xs },
+  lastResultLinkText: { color: colors.gold, fontFamily: fonts.headingSemibold, fontSize: 15, textDecorationLine: 'underline' },
   // Rows inside the "Choose Your Wine" chooser popup.
   chooserOption: { borderWidth: 1, borderColor: colors.gold, borderRadius: 14, paddingVertical: spacing.md, paddingHorizontal: spacing.md, alignItems: 'center', marginBottom: spacing.sm },
   chooserOptionText: { color: colors.gold, fontFamily: fonts.headingSemibold, fontSize: 15, textAlign: 'center' },
