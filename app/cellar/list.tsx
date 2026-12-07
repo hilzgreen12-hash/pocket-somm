@@ -38,8 +38,7 @@ import { PackagingPrompt } from '../../src/components/PackagingPrompt';
 import { BulkIntelProgress } from '../../src/components/BulkIntelProgress';
 import { CellarPassRequestModal, CellarPassTermsModal } from '../../src/components/cellarList/CellarPassModals';
 import { useCellarPass } from '../../src/hooks/useCellarPass';
-import { explainImportIntel } from '../../src/components/cellarList/explainImportIntel';
-import { CELLAR_PASS_MIN_WINES } from '../../src/api/cellarPass';
+import { ImportIntelModal, type ImportPassAction } from '../../src/components/cellarList/ImportIntelModal';
 import { RenameModal } from '../../src/components/RenameModal';
 import { LibraryFilterModal } from '../../src/components/LibraryFilterModal';
 import { CellarListRow } from '../../src/components/cellarList/CellarListRow';
@@ -605,11 +604,17 @@ export default function CellarListScreen() {
     };
     return bulkEligible(filters.missingIntel).filter((w) => !externalOnly(w));
   }, [isArchiveView, bulkEligible, filters.missingIntel, externalPlacementsOf]);
-  // Imported wines still without intel: not in Update all, so say why.
+  // Imported wines (live, this cellar) and those still without intel — the one
+  // "X Wines Imported · X Require Intelligence · Update" line and its pop-up.
+  const importedAll = useMemo(
+    () => (isArchiveView ? 0 : wines.filter((w) => isImported(w) && !w.archived_at).length),
+    [isArchiveView, wines],
+  );
   const importsMissingIntel = useMemo(
     () => (isArchiveView ? 0 : filters.missingIntel.filter(isImported).length),
     [isArchiveView, filters.missingIntel],
   );
+  const [importInfoOpen, setImportInfoOpen] = useState(false);
 
   // ---- Cellar Pass: every imported wine filled in one go ----
   // Offered on the user's own cellar once more than CELLAR_PASS_MIN_WINES wines
@@ -624,8 +629,11 @@ export default function CellarListScreen() {
   const pass = cellarPass.pass;
   const [passFormOpen, setPassFormOpen] = useState(false);
   const [passTermsOpen, setPassTermsOpen] = useState(false);
-  const passOpen = pass && (pass.status === 'requested' || pass.status === 'approved');
-  const canRequestPass = canEdit && ownCellar && !passOpen && importedWines.length > CELLAR_PASS_MIN_WINES && passTargets.length > 0;
+  function onImportPassAction(action: ImportPassAction) {
+    setImportInfoOpen(false);
+    if (action === 'request') setPassFormOpen(true);
+    else startCellarPass();
+  }
   function startCellarPass() {
     if (!pass) return;
     if (!pass.terms_accepted_at) setPassTermsOpen(true);
@@ -732,29 +740,10 @@ export default function CellarListScreen() {
             </Text>
           </TouchableOpacity>
         ) : null}
-        {importsMissingIntel > 0 ? (
-          <TouchableOpacity onPress={explainImportIntel} activeOpacity={0.7} style={styles.missingIntelBtn}>
+        {importedAll > 0 ? (
+          <TouchableOpacity onPress={() => setImportInfoOpen(true)} activeOpacity={0.7} style={styles.missingIntelBtn} accessibilityRole="button">
             <Text style={styles.missingIntelText}>
-              {importsMissingIntel} imported {importsMissingIntel === 1 ? 'wine gets its' : 'wines get their'} intel when opened · <Text style={styles.missingIntelLink}>Why?</Text>
-            </Text>
-          </TouchableOpacity>
-        ) : null}
-        {canRequestPass && !isArchiveView ? (
-          <TouchableOpacity onPress={() => setPassFormOpen(true)} activeOpacity={0.7} style={styles.missingIntelBtn}>
-            <Text style={styles.missingIntelText}>
-              Fill all your imported wines in one go · <Text style={styles.missingIntelLink}>Request a Cellar Pass</Text>
-            </Text>
-          </TouchableOpacity>
-        ) : null}
-        {canEdit && ownCellar && !isArchiveView && pass?.status === 'requested' ? (
-          <Text style={[styles.missingIntelText, styles.missingIntelBtn]}>Cellar Pass requested · Awaiting approval</Text>
-        ) : null}
-        {canEdit && ownCellar && !isArchiveView && pass?.status === 'approved' ? (
-          <TouchableOpacity onPress={startCellarPass} activeOpacity={0.7} style={styles.missingIntelBtn}>
-            <Text style={styles.missingIntelText}>
-              {pass.terms_accepted_at
-                ? <>Cellar Pass · {passTargets.length} {passTargets.length === 1 ? 'wine' : 'wines'} to go · <Text style={styles.missingIntelLink}>Continue Cellar Pass</Text></>
-                : <>Your Cellar Pass is approved · <Text style={styles.missingIntelLink}>Start Cellar Pass</Text></>}
+              {importedAll} {importedAll === 1 ? 'Wine' : 'Wines'} Imported · {importsMissingIntel} {importsMissingIntel === 1 ? 'Requires' : 'Require'} Intelligence · <Text style={styles.missingIntelLink}>Update</Text>
             </Text>
           </TouchableOpacity>
         ) : null}
@@ -879,6 +868,15 @@ export default function CellarListScreen() {
             void cellarPass.run();
           }
         }}
+      />
+      <ImportIntelModal
+        visible={importInfoOpen}
+        imported={importedAll}
+        needIntel={importsMissingIntel}
+        pass={pass}
+        canUsePass={canEdit && ownCellar}
+        onAction={onImportPassAction}
+        onClose={() => setImportInfoOpen(false)}
       />
       <UpdateIntelSheet visible={updateSheetOpen} wines={intelTargets} onClose={() => setUpdateSheetOpen(false)} onUpdate={(ws) => bulkIntel.runNow(ws)} />
 

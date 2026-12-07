@@ -110,7 +110,7 @@ export function cellarPassTerms(wineCount: number): string[] {
   return [
     "Your Cellar Pass fills in critic scores, market values, drinking windows, tasting notes, Inside Line notes and label images for the imported wines in your cellar that don't have them yet.",
     `Vinster fills up to ${CELLAR_PASS_WINES_PER_DAY} wines a day, shared across every Cellar Pass, so a large cellar takes several days — yours, at ${wineCount} wines, will take around ${days(wineCount)} ${days(wineCount) === 1 ? 'day' : 'days'}. Vinster may also pause your Pass for the day when it is busy, so scans and wine cards keep working for everyone.`,
-    'Keep Vinster open on Your Full Cellar List while your Pass runs. If you leave, it stops safely — tap Continue Cellar Pass to carry on where you left off.',
+    'Keep Vinster open on Your Full Cellar List while your Pass runs. If you leave, it stops safely — tap Update beside your imported wines, then Continue Cellar Pass, to carry on where you left off.',
     'Vinster only fills blanks. Anything you or your import already supplied — names, regions, prices, notes — is never changed.',
     "Market values come from Wine-Searcher where it lists your wine; otherwise they are Vinster's own estimate, as on any wine card. Values and scores are a guide, not a valuation for insurance or sale.",
     'Label images are found on the web. They show the wine, but may not show your exact bottle or vintage.',
@@ -159,7 +159,7 @@ export function CellarPassTermsModal({ visible, wineCount, onAccept, onCancel }:
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', paddingHorizontal: spacing.lg, paddingVertical: spacing.xl },
+  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', paddingHorizontal: spacing.lg, paddingTop: 64, paddingBottom: 40 },
   sheet: { maxHeight: '100%', backgroundColor: colors.background, borderRadius: 16, borderWidth: 1, borderColor: colors.gold, padding: spacing.lg },
   title: { fontFamily: fonts.headingBold, fontSize: 20, color: colors.text, textAlign: 'center', letterSpacing: 0.5, marginBottom: spacing.sm },
   body: { fontFamily: fonts.bodyRegular, fontSize: 15, lineHeight: 21, color: colors.text, textAlign: 'center', marginBottom: spacing.md },

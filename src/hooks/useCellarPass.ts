@@ -152,16 +152,16 @@ export function useCellarPass(targets: CellarWine[], onFinished: () => void) {
     } else if (outcome === 'allowance') {
       showAlert({
         title: "Today's Cellar Pass allowance is used",
-        body: `${filledThisRun > 0 ? `Vinster filled ${filledThisRun} ${filledThisRun === 1 ? 'wine' : 'wines'} this time. ` : ''}${left} ${left === 1 ? 'wine is' : 'wines are'} still to go — come back tomorrow and tap Continue Cellar Pass to carry on.`,
+        body: `${filledThisRun > 0 ? `Vinster filled ${filledThisRun} ${filledThisRun === 1 ? 'wine' : 'wines'} this time. ` : ''}${left} ${left === 1 ? 'wine is' : 'wines are'} still to go — come back tomorrow, tap Update beside your imported wines, then Continue Cellar Pass.`,
       });
     } else if (outcome === 'retry') {
       const missed = targets.filter((w) => !tried.has(w.id)).length;
       showAlert({
         title: 'Your Cellar Pass paused',
-        body: `${filledThisRun > 0 ? `Vinster filled ${filledThisRun} ${filledThisRun === 1 ? 'wine' : 'wines'} this time. ` : ''}It couldn't reach ${missed} ${missed === 1 ? 'wine' : 'wines'} — usually the connection. Every wine already filled is saved; tap Continue Cellar Pass to try ${missed === 1 ? 'it' : 'them'} again.`,
+        body: `${filledThisRun > 0 ? `Vinster filled ${filledThisRun} ${filledThisRun === 1 ? 'wine' : 'wines'} this time. ` : ''}It couldn't reach ${missed} ${missed === 1 ? 'wine' : 'wines'} this time. Every wine already filled is saved — tap Update beside your imported wines, then Continue Cellar Pass, to try ${missed === 1 ? 'it' : 'them'} again.`,
       });
     } else if (outcome === 'error') {
-      showAlert({ title: 'Your Cellar Pass paused', body: 'Vinster lost its connection. Every wine already filled is saved — tap Continue Cellar Pass to carry on.' });
+      showAlert({ title: 'Your Cellar Pass paused', body: 'Vinster lost its connection. Every wine already filled is saved — tap Update beside your imported wines, then Continue Cellar Pass, to carry on.' });
     }
   }
 
