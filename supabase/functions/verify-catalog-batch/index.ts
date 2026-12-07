@@ -220,24 +220,9 @@ Deno.serve(async (req) => {
 
     const body = await req.json().catch(() => ({}));
 
-    // One-time admin SQL runner (DDL/migrations) via the direct DB connection that
-    // edge functions get (SUPABASE_DB_URL) — lets migrations be applied without the
-    // SQL editor. Gated behind the admin secret + --no-verify-jwt. Uses the simple
-    // protocol so multi-statement migrations (incl. $$ blocks) run as one script.
-    if (body?.runsql && typeof body.sql === 'string') {
-      const dbUrl = Deno.env.get('SUPABASE_DB_URL');
-      if (!dbUrl) return json({ error: 'SUPABASE_DB_URL not available' }, 500);
-      const postgres = (await import('npm:postgres')).default;
-      const sql = postgres(dbUrl, { prepare: false, max: 1, idle_timeout: 5 });
-      try {
-        await sql.unsafe(body.sql).simple();
-        return json({ ok: true }, 200);
-      } catch (e) {
-        return json({ ok: false, error: e instanceof Error ? e.message : String(e) }, 500);
-      } finally {
-        try { await sql.end({ timeout: 5 }); } catch { /* ignore */ }
-      }
-    }
+    // The old "runsql" admin SQL runner was removed (2026-12-07 sweep): it could
+    // run any SQL behind just the admin secret. Migrations go through the SQL
+    // editor or `supabase db query`.
 
     // Diagnostic probe: replicate the generate-pairings-style Sonnet call (buffered AND
     // streamed) so we can see exactly what the model returns / why pairings fail.

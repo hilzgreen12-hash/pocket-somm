@@ -16,6 +16,9 @@ interface ScanJobParams {
   // Find Online: the town the diner typed, so the server can tell a list from
   // the wrong place (priced in another country's currency).
   listCity?: string;
+  // The currency the budget slider is in (the home currency), so the server
+  // can convert it when the scan runs in a local one.
+  budgetCurrency?: string;
 }
 
 interface ScanJobResult {
@@ -30,13 +33,17 @@ interface ScanJobResult {
   // Photos sent / photos that couldn't be read (a done scan can still have some).
   photosSent?: number | null;
   photosFailed?: number | null;
+  // Of those, how many were turned away by the hourly reading limit.
+  photosBusy?: number | null;
 }
 
 // A started job, read back from the scan_jobs table with the user's session.
 export interface StartedScanJob { jobId: string }
 
 const POLL_INTERVAL_MS = 3000;
-const POLL_TIMEOUT_MS = 180000; // 3 min hard ceiling — well past a normal scan
+// 4 min hard ceiling: the server's slowest path (OCR 75s + recommend + one
+// retry) runs to ~200s, and the app used to give up at 180s (2026-12-07 sweep).
+const POLL_TIMEOUT_MS = 240000;
 // A running job whose row hasn't moved for this long has lost its worker.
 // Kept under the photo ceiling above so it can fire before the timeout does.
 const STALLED_AFTER_MS = 150000;
@@ -69,7 +76,7 @@ export async function startScanJob(input: ScanInput, params: ScanJobParams, clie
 // Read one job's state from the table.
 type JobState = {
   status: string; extracted_wines: any; result: any; error: string | null;
-  failure?: string | null; photosSent?: number | null; photosFailed?: number | null;
+  failure?: string | null; photosSent?: number | null; photosFailed?: number | null; photosBusy?: number | null;
   updated_at?: string | null;
 };
 
@@ -81,7 +88,7 @@ async function readJob(job: StartedScanJob): Promise<JobState | null> {
     .maybeSingle();
   if (error || !data) return null;
   const params = (data as any).params ?? {};
-  return { ...data, failure: params.failure ?? null, photosSent: params.photosSent ?? null, photosFailed: params.photosFailed ?? null };
+  return { ...data, failure: params.failure ?? null, photosSent: params.photosSent ?? null, photosFailed: params.photosFailed ?? null, photosBusy: params.photosBusy ?? null };
 }
 
 // Report a failure that happened on the phone (before or while sending), with
@@ -124,7 +131,7 @@ export async function pollScanJob(
         return { status: 'error', wines: null, recommendation: null, error: STALLED_MESSAGE, failure: 'stalled' };
       }
       if (data.status === 'done') {
-        return { status: 'done', wines: data.extracted_wines ?? null, recommendation: data.result ?? null, error: null, photosSent: data.photosSent ?? null, photosFailed: data.photosFailed ?? null };
+        return { status: 'done', wines: data.extracted_wines ?? null, recommendation: data.result ?? null, error: null, photosSent: data.photosSent ?? null, photosFailed: data.photosFailed ?? null, photosBusy: data.photosBusy ?? null };
       }
       if (data.status === 'error') {
         return { status: 'error', wines: data.extracted_wines ?? null, recommendation: null, error: data.error ?? null, failure: data.failure ?? null };

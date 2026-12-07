@@ -8,8 +8,10 @@ const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY')! });
 // Roughly 1-3 photo scans per dining outing × multiple outings/day is well
 // under these limits. Anyone hitting them is making sustained automated
 // calls.
-const OCR_HOURLY_LIMIT = 30;
-const OCR_DAILY_LIMIT = 100;
+// Counted per TILE (a long page is up to 4 tiles, a scan up to 16), so these
+// allow ~5 big scans an hour (2026-12-07: 30/100 cut the 3rd scan short).
+const OCR_HOURLY_LIMIT = 80;
+const OCR_DAILY_LIMIT = 240;
 
 const WINE_FIELDS = `For each wine return a JSON object with these fields:
 - name: the wine name (string)

@@ -35,7 +35,9 @@ const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 
 // Photos per scan, and the size of each (base64 characters ≈ 0.75 bytes each).
 // The app sends a page as up to 3 overlapping tiles, so 12 covers ~4 pages.
-const MAX_IMAGES = 12;
+// 4 pages × up to 4 tiles each (src/services/ocr.ts MAX_TILES) — it was 12,
+// so 4 long screenshots failed outright (2026-12-07 sweep).
+const MAX_IMAGES = 16;
 const MAX_IMAGE_CHARS = 4_000_000;
 const MAX_PDF_CHARS = 14_000_000;   // ≈10 MB PDF
 
@@ -138,6 +140,7 @@ interface ScanPrefs {
   preferredGrape?: string;
   favouriteRegions?: string[]; favouriteGrapes?: string[]; dislikedRegions?: string[]; dislikedGrapes?: string[];
   profileWineTypes?: string[]; profileStyleProfiles?: string[];
+  topScoringMode?: boolean;
 }
 // For each currency on the list, the multiplier into the user's currency
 // (null when no rate is known).
@@ -478,6 +481,18 @@ async function runScanJob(job: ScanJob): Promise<void> {
     // Preference filters (colour, budget) BEFORE the 80-wine cap, so a long
     // list isn't cut to its first 80 (often all sparkling/white) first.
     const rates = await ratesToUserCurrency(admin, wines, currency);
+    // The budget slider is in the diner's HOME currency; abroad with "use local
+    // currency" the scan runs in the local one, so convert the budget into it
+    // first — £100 used to be read as 100 DKK and filter out almost every wine.
+    const budgetCurrency = typeof params.budgetCurrency === 'string' && /^[A-Za-z]{3}$/.test(params.budgetCurrency) ? params.budgetCurrency.toUpperCase() : null;
+    if (budgetCurrency && budgetCurrency !== currency.toUpperCase() && (scanPreferences.budget || scanPreferences.budgetMin)) {
+      const r = await conversionRate(admin, budgetCurrency, currency);
+      const conv = (v: number | null | undefined) => (v && r ? Math.round(v * r) : null);
+      // No known rate: drop the budget rather than filter on the wrong number.
+      scanPreferences.budget = conv(scanPreferences.budget);
+      scanPreferences.budgetMin = conv(scanPreferences.budgetMin);
+      log('budget_converted', { from: budgetCurrency, to: currency, rate: r });
+    }
     const candidates = applyScanFilters(wines, scanPreferences, currency, rates);
     const knowledge = await fetchListKnowledge(admin, candidates);
     const shortlist = preFilterWines(candidates, profile, knowledge, { place: scanPreferences.preferredCountry, grape: scanPreferences.preferredGrape });
@@ -503,6 +518,9 @@ async function runScanJob(job: ScanJob): Promise<void> {
       dislikedGrapes: scanPreferences.dislikedGrapes,
       profileWineTypes: scanPreferences.profileWineTypes,
       profileStyleProfiles: scanPreferences.profileStyleProfiles,
+      // No preferences set = top-scoring picks, as the results screen says
+      // (and as Fresh alternatives already asked for).
+      topScoringMode: scanPreferences.topScoringMode === true,
       currency,
       stream: false,
       // Already filtered and shortlisted here — recommend mustn't do it again.
@@ -555,7 +573,7 @@ async function runScanJob(job: ScanJob): Promise<void> {
     // say the picks come from part of the list.
     const photos = fromWeb
       ? { photosSent: webParts.read + webParts.unread, photosFailed: webParts.unread }
-      : { photosSent: images.length, photosFailed: failures.length };
+      : { photosSent: images.length, photosFailed: failures.length, photosBusy: failures.filter((f) => f.status === 429).length };
     // Say when the list was priced in another currency and converted for the
     // budget (the app shows a line on the results).
     const listCurrency = listCurrencyOf(wines);

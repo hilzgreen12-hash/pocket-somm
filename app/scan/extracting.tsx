@@ -151,7 +151,7 @@ export default function ExtractingScreen() {
     const input = onlineSource?.fileUri
       ? { pdfBase64: await new File(onlineSource.fileUri).base64() }
       : onlineSource ? { sourceUrl: onlineSource.url } : { images };
-    const job = await startScanJob(input, { scanPreferences: preferences, profile, currency, ...(onlineSource?.city ? { listCity: onlineSource.city } : {}) }, clientRef);
+    const job = await startScanJob(input, { scanPreferences: preferences, profile, currency, budgetCurrency: profileCurrency, ...(onlineSource?.city ? { listCity: onlineSource.city } : {}) }, clientRef);
     return { job, currency };
   }
 
@@ -217,7 +217,9 @@ export default function ExtractingScreen() {
       if (outcome.photosFailed && outcome.photosFailed > 0) {
         setTimeout(() => showAlert({
           title: "Part of the list couldn't be read",
-          body: onlineSource
+          body: outcome.photosBusy && outcome.photosBusy > 0
+            ? "Vinster has read a lot of lists for you this hour, so part of this one was skipped. Your picks come from the rest of it — scan again in a little while for the full list."
+            : onlineSource
             ? 'Your picks come from the rest of it.'
             : 'Your picks come from the rest of it. For the full list next time, take each page straight on, well lit and in focus.',
         }), 600);
