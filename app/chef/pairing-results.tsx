@@ -7,7 +7,6 @@ import { askShareNote, afterNoteRedraw } from '../../src/services/shareNote';
 import { captureRef } from 'react-native-view-shot';
 import { showAlert } from '../../src/components/AppAlert';
 import { VINSTER_TEXT_SHARE_FOOTER } from '../../src/constants/share';
-import { SearchProgress } from '../../src/components/SearchProgress';
 import { PairMasthead } from '../../src/components/PairMasthead';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -19,11 +18,11 @@ import { usePreferences } from '../../src/hooks/usePreferences';
 import { fetchPlacementsForWines } from '../../src/api/placements';
 import { archiveBottles, ARCHIVE_NOTE_MAX } from '../../src/services/archiveNight';
 import { todayYmd } from '../../src/utils/reviewDate';
-import { findFoodWinePairing } from '../../src/api/label';
 import { currencySymbol } from '../../src/constants/currency';
 import { colors, spacing } from '../../src/constants/theme';
 import { fonts } from '../../src/constants/fonts';
 import type { CellarWine } from '../../src/types/wine';
+import { cellarWinesForStyle } from '../../src/utils/cellarStyleMatch';
 
 function isPriceBandExample(ex: PriceBandExample | string): ex is PriceBandExample {
   return typeof ex === 'object' && ex !== null && 'priceBand' in ex;
@@ -152,8 +151,10 @@ function CellarResults({ recommendations, wines, onSelect }: {
   );
 }
 
-function GeneralResults({ results, summary, currency }: { results: GeneralRecommendation[]; summary: string | null; currency: string }) {
+function GeneralResults({ results, summary, currency, wines }: { results: GeneralRecommendation[]; summary: string | null; currency: string; wines: CellarWine[] }) {
   const sym = currencySymbol(currency);
+  // "Find in My Cellar" per style: which results have been checked.
+  const [checked, setChecked] = useState<Set<number>>(() => new Set());
   return (
     <>
       {summary ? <Text style={styles.summary}>{summary}</Text> : null}
@@ -207,6 +208,34 @@ function GeneralResults({ results, summary, currency }: { results: GeneralRecomm
           >
             <Text style={styles.cardBtnText}>Find Wine Near Me</Text>
           </TouchableOpacity>
+
+          {/* Find in My Cellar (owner, 2026-12-07): home wines that fit this
+              style, matched on the phone — no lookup. */}
+          <TouchableOpacity
+            style={styles.cardBtn}
+            activeOpacity={0.8}
+            onPress={() => setChecked((prev) => new Set(prev).add(i))}
+          >
+            <Text style={styles.cardBtnText}>Find in My Cellar</Text>
+          </TouchableOpacity>
+          {checked.has(i) ? (() => {
+            const found = cellarWinesForStyle(wines, result.wineStyle, result.region);
+            if (!found.length) return <Text style={styles.cellarNone}>There are no wines that match currently in your cellar</Text>;
+            return (
+              <View style={styles.cellarFound}>
+                {found.slice(0, 8).map((w) => {
+                  const name = [w.producer, w.wine_name].filter(Boolean).join(' ');
+                  return (
+                    <TouchableOpacity key={w.id} onPress={() => router.push(`/cellar/${w.id}` as any)} activeOpacity={0.7} style={styles.cellarFoundRow}>
+                      <Text style={styles.cellarFoundName} numberOfLines={2}>{name}{w.vintage ? ` ${w.vintage}` : ''}</Text>
+                      <Text style={styles.cellarFoundMeta}>{w.quantity} {w.quantity === 1 ? 'bottle' : 'bottles'} · View Wine Intel</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+                {found.length > 8 ? <Text style={styles.cellarFoundMore}>and {found.length - 8} more in your cellar</Text> : null}
+              </View>
+            );
+          })() : null}
         </View>
       ))}
     </>
@@ -215,7 +244,7 @@ function GeneralResults({ results, summary, currency }: { results: GeneralRecomm
 
 export default function PairingResultsScreen() {
   const { savedAt, city } = useLocalSearchParams<{ fromHistory?: string; savedAt?: string; city?: string }>();
-  const { dish, mode, cellarResult, generalResult, generalSummary, stylePreference, budget, minBudget, setCellarResult, setMode } = useFoodPairingStore();
+  const { dish, mode, cellarResult, generalResult, generalSummary } = useFoodPairingStore();
   // Only bottles kept at home are recommended (never external storage).
   const { wines } = useHomeCellarWines();
   const { session } = useAuth();
@@ -223,7 +252,6 @@ export default function PairingResultsScreen() {
   const userCurrency = preferences?.defaultCurrency ?? 'GBP';
   const qc = useQueryClient();
   const [renderedAt] = useState(() => new Date().toISOString());
-  const [requerying, setRequerying] = useState(false);
   // Share the whole results area as a high-resolution PNG so the print stays
   // crisp. captureRef renders at the device pixel ratio (no upscaling blur);
   // we capture the laid-out content view so off-screen results are included.
@@ -252,43 +280,6 @@ export default function PairingResultsScreen() {
     } finally {
       setSharing(false);
       setShareUserNote(null);
-    }
-  }
-
-  // "Show me all of the wines from my cellar that could work" — re-runs the
-  // same brief against the user's cellar without sending them back to the
-  // form. Reuses the stored style preference + budget range.
-  async function handleShowCellarOptions() {
-    if (wines.length === 0) return;
-    setRequerying(true);
-    try {
-      const cellarSummary = wines.map((w) => ({
-        id: w.id,
-        wine_name: w.wine_name,
-        producer: w.producer,
-        region: w.region,
-        vintage: w.vintage,
-        grape_variety: w.grape_variety,
-        drinking_window_status: w.drinking_window_status,
-        purchase_price: w.purchase_price ?? null,
-        purchase_price_currency: w.purchase_price_currency ?? null,
-      }));
-      const result = await findFoodWinePairing(
-        dish,
-        'cellar',
-        cellarSummary,
-        undefined,
-        preferences ? (preferences as unknown as Record<string, unknown>) : null,
-        stylePreference,
-        budget,
-        minBudget,
-      ) as any;
-      setCellarResult(result.recommendations as CellarRecommendation[]);
-      setMode('cellar');
-    } catch {
-      showAlert({ title: 'Error', body: 'Could not search your cellar. Please try again.' });
-    } finally {
-      setRequerying(false);
     }
   }
 
@@ -352,17 +343,6 @@ export default function PairingResultsScreen() {
     }
   }
 
-  if (requerying) {
-    return (
-      <SearchProgress
-        title="Searching your cellar…"
-        subtitle="Vinster needs up to a minute for your result"
-        body="Our sommelier is searching your cellar for the ideal match"
-        durationMs={60000}
-      />
-    );
-  }
-
   return (
     <ScrollView keyboardShouldPersistTaps="handled" style={styles.container} contentContainerStyle={{ paddingBottom: 80 }}>
       <TouchableOpacity onPress={handleBack} style={styles.backRow}>
@@ -383,13 +363,6 @@ export default function PairingResultsScreen() {
           title={titleCase(dish)}
           meta={mode === 'cellar' ? 'Selected from Cellar' : 'Selected from Market'}
         />
-        {mode === 'general' && wines.length > 0 && (
-          <View style={styles.cellarPromptWrap}>
-            <TouchableOpacity onPress={handleShowCellarOptions} activeOpacity={0.7}>
-              <Text style={styles.cellarPromptLink}>Show me all of the wines from my cellar that could work</Text>
-            </TouchableOpacity>
-          </View>
-        )}
 
         <View style={styles.section}>
           {mode === 'general' && <Text style={styles.sectionTitle}>Style Recommendations</Text>}
@@ -397,7 +370,7 @@ export default function PairingResultsScreen() {
             <CellarResults recommendations={cellarResult} wines={wines} onSelect={openSelect} />
           )}
           {mode === 'general' && generalResult && (
-            <GeneralResults results={generalResult} summary={generalSummary} currency={userCurrency} />
+            <GeneralResults results={generalResult} summary={generalSummary} currency={userCurrency} wines={wines} />
           )}
         </View>
 
@@ -504,8 +477,12 @@ const styles = StyleSheet.create({
   stampDate: { fontFamily: fonts.bodySemibold, fontSize: 13, color: colors.gold, textTransform: 'uppercase', letterSpacing: 1 },
   stampLocation: { fontFamily: fonts.bodyItalic, fontSize: 15, color: colors.textMuted, textAlign: 'center' },
 
-  cellarPromptWrap: { paddingHorizontal: spacing.xl, alignItems: 'center' },
-  cellarPromptLink: { fontSize: 14, fontFamily: fonts.headingSemibold, color: '#FFFFFF', textDecorationLine: 'underline', marginTop: spacing.md, textAlign: 'center' },
+  cellarNone: { fontSize: 15, fontFamily: fonts.bodyItalic, color: colors.text, textAlign: 'center', marginTop: spacing.sm },
+  cellarFound: { marginTop: spacing.sm },
+  cellarFoundRow: { paddingVertical: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border },
+  cellarFoundName: { fontSize: 15, fontFamily: fonts.headingSemibold, color: colors.text },
+  cellarFoundMeta: { fontSize: 13, fontFamily: fonts.bodyItalic, color: colors.gold, marginTop: 2 },
+  cellarFoundMore: { fontSize: 13, fontFamily: fonts.bodyItalic, color: colors.text, textAlign: 'center', marginTop: spacing.xs },
   successTick: { fontFamily: fonts.headingBold, fontSize: 56, color: colors.gold, textAlign: 'center', marginBottom: spacing.sm },
   successCount: { fontFamily: fonts.headingBold, fontSize: 18, color: colors.gold, textAlign: 'center', marginTop: spacing.xs, marginBottom: spacing.sm },
   section: { padding: spacing.xl },

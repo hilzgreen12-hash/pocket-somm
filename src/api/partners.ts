@@ -5,6 +5,7 @@ import { supabase } from './supabase';
 import { phoneRegion } from './accountActivity';
 import { showAlert } from '../components/AppAlert';
 import { looseDocMatch, wineTokens } from '../utils/docWineMatch';
+import { STYLE_GENERIC } from '../utils/styleWords';
 
 // Vinster Partners (migration 162): UK merchants who work with Vinster
 // directly. A wine card offers "Buy from a Vinster Partner" when a partner's
@@ -97,14 +98,6 @@ export async function fetchPartnerOffers(wine: PartnerWine): Promise<PartnerOffe
 }
 
 // Words too broad to tie a stock line to a suggested style on their own.
-const STYLE_GENERIC = new Set([
-  'red', 'white', 'rose', 'sparkling', 'dry', 'sweet', 'off', 'style', 'aged', 'young', 'old', 'new', 'world',
-  'blend', 'cuvee', 'reserve', 'reserva', 'riserva', 'classic', 'premium', 'fine', 'quality', 'good', 'crisp', 'rich',
-  'light', 'full', 'bodied', 'medium', 'oaked', 'unoaked', 'region', 'valley', 'coast', 'hills',
-  'france', 'italy', 'spain', 'germany', 'austria', 'portugal', 'usa', 'us', 'united', 'states', 'australia',
-  'zealand', 'south', 'africa', 'chile', 'argentina', 'england', 'uk', 'greece', 'lebanon', 'canada',
-]);
-
 // Partner stock for a suggested STYLE (Pair → Suggest a Style), e.g. "Oregon
 // Pinot Noir" / "Willamette Valley, Oregon, USA". Stock carries names only (no
 // grape or region columns), so a line qualifies on the STYLE's own specific

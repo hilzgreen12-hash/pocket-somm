@@ -291,7 +291,7 @@ export default function FindPairingScreen() {
           style={[styles.toggleBtn, mode === 'cellar' && styles.toggleBtnActive]}
           onPress={() => setModeLocal('cellar')}
         >
-          <Text style={[styles.toggleText, mode === 'cellar' && styles.toggleTextActive]}>From My Cellar</Text>
+          <Text style={[styles.toggleText, mode === 'cellar' && styles.toggleTextActive]}>From Home Storage</Text>
           <Text style={[styles.toggleSub, mode === 'cellar' && styles.toggleSubActive]}>{wines.length} {wines.length === 1 ? 'Wine' : 'Wines'}</Text>
         </TouchableOpacity>
 
