@@ -2,7 +2,10 @@ import { View, Text, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator
 import { router } from 'expo-router';
 import { useChosenWines, useWineReviewCards } from '../hooks/useChosenWines';
 import { useScanHistory } from '../hooks/useScanHistory';
-import { UNNAMED_RESTAURANT, formatVisitDate, hasRestaurantReview, isRestaurantVisit, sessionsWithWines, visitStats } from '../utils/restaurantReview';
+import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '../hooks/useAuth';
+import { listLineupArchives } from '../api/lineups';
+import { UNNAMED_RESTAURANT, formatVisitDate, hasRestaurantReview, isRestaurantVisit, sessionsWithLineups, sessionsWithWines, visitStats } from '../utils/restaurantReview';
 import { LabelThumb } from './LabelThumb';
 import { WineCardThumb } from './WineCardThumb';
 import { PlaceholderCardView, type PlaceholderCard, NAMED_LABELS, RESTAURANT_IMG, RESTAURANT_WARM_IMG, RESTAURANT_LANTERNS_IMG } from './ExamplePlaceholder';
@@ -96,11 +99,18 @@ export function WineReviewsCarousel({ onViewAll }: { onViewAll: () => void }) {
 export function RestaurantReviewsCarousel({ onViewAll }: { onViewAll: () => void }) {
   const { archive, archiveLoading } = useScanHistory();
   const { chosenWines } = useChosenWines();
+  const { session } = useAuth();
+  const { data: lineups = [] } = useQuery({
+    queryKey: ['lineup-archives', session?.user.id],
+    queryFn: () => listLineupArchives(session!.user.id),
+    enabled: !!session?.user.id,
+  });
   if (archiveLoading) return <View style={styles.loading}><ActivityIndicator color={colors.gold} /></View>;
   // The same visits and counts as Your Restaurant Reviews.
   const withWines = sessionsWithWines(chosenWines);
+  const withLineups = sessionsWithLineups(lineups);
   const all = archive
-    .filter((a) => isRestaurantVisit(a, withWines))
+    .filter((a) => isRestaurantVisit(a, withWines, withLineups))
     .sort((a, b) => new Date(b.capturedAt).getTime() - new Date(a.capturedAt).getTime());
   // Only reviewed visits get a tile: one awaiting review has no photo yet, so it's
   // listed (marked Awaiting Review) on the View All page instead — as wines are.

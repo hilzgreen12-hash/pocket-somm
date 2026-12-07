@@ -1,6 +1,11 @@
 import { useMemo, useState } from 'react';
 import { Modal, View, Text, TextInput, TouchableOpacity, StyleSheet, FlatList, ActivityIndicator } from 'react-native';
+import { useQuery } from '@tanstack/react-query';
 import { useScanHistory, type RestaurantVisit } from '../hooks/useScanHistory';
+import { useChosenWines } from '../hooks/useChosenWines';
+import { useAuth } from '../hooks/useAuth';
+import { listLineupArchives } from '../api/lineups';
+import { isRestaurantVisit, sessionsWithLineups, sessionsWithWines } from '../utils/restaurantReview';
 import { colors, spacing } from '../constants/theme';
 import { fonts } from '../constants/fonts';
 
@@ -17,14 +22,29 @@ export function RestaurantVisitPicker({ visible, currentSessionId, onPick, onRem
   onClose: () => void;
 }) {
   const { archive, archiveLoading } = useScanHistory();
+  const { chosenWines } = useChosenWines();
+  const { session } = useAuth();
+  const { data: lineups = [] } = useQuery({
+    queryKey: ['lineup-archives', session?.user.id],
+    queryFn: () => listLineupArchives(session!.user.id),
+    enabled: !!session?.user.id,
+  });
   const [search, setSearch] = useState('');
+
+  // Only the visits listed in Your Restaurant Reviews — never the nameless
+  // rows every wine-list scan creates.
+  const restaurantVisits = useMemo(() => {
+    const withWines = sessionsWithWines(chosenWines);
+    const withLineups = sessionsWithLineups(lineups);
+    return archive.filter((v) => isRestaurantVisit(v, withWines, withLineups));
+  }, [archive, chosenWines, lineups]);
 
   const visits = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return [...archive]
+    return [...restaurantVisits]
       .filter((v) => !q || `${v.restaurantName ?? ''} ${v.city ?? ''}`.toLowerCase().includes(q))
       .sort((a, b) => b.capturedAt.localeCompare(a.capturedAt));
-  }, [archive, search]);
+  }, [restaurantVisits, search]);
 
   const close = () => { setSearch(''); onClose(); };
 
@@ -44,7 +64,7 @@ export function RestaurantVisitPicker({ visible, currentSessionId, onPick, onRem
           {archiveLoading && archive.length === 0 ? (
             <ActivityIndicator color={colors.gold} style={{ marginVertical: spacing.lg }} />
           ) : visits.length === 0 ? (
-            <Text style={styles.empty}>{archive.length === 0 ? 'No restaurant reviews yet.' : 'No restaurant reviews match.'}</Text>
+            <Text style={styles.empty}>{restaurantVisits.length === 0 ? 'No restaurant reviews yet.' : 'No restaurant reviews match.'}</Text>
           ) : (
             <FlatList
               style={styles.list}

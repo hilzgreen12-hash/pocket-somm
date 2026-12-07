@@ -40,7 +40,9 @@ export async function setRestaurantPhotoPath(sessionId: string, path: string | n
 }
 
 // Delete a visit and (best-effort) its photo. Wines linked to it stay in Your
-// Wine Reviews — the chosen_wines FK is ON DELETE SET NULL.
+// Wine Reviews — the chosen_wines FK is ON DELETE SET NULL. Lineups matched to
+// it stay in the Lineup Library, unmatched: lineup_archives.restaurant_session_id
+// has no FK, so it is cleared here rather than left pointing at a deleted visit.
 export async function deleteScanSession(id: string): Promise<void> {
   const { data, error } = await supabase
     .from('scan_sessions')
@@ -50,6 +52,11 @@ export async function deleteScanSession(id: string): Promise<void> {
   if (error) throw error;
   if (!data?.length) throw new Error('That visit could not be deleted — please refresh and try again.');
   void removeRestaurantPhoto(data[0].restaurant_photo_path as string | null);
+  const { error: unlinkErr } = await supabase
+    .from('lineup_archives')
+    .update({ restaurant_session_id: null })
+    .eq('restaurant_session_id', id);
+  if (unlinkErr) console.warn('[deleteScanSession] lineup unmatch failed', unlinkErr.message);
 }
 
 const CONTENT_COLUMNS = [
@@ -59,7 +66,7 @@ const CONTENT_COLUMNS = [
 
 // A hand-made visit ("Add +") is created before the user types anything. If
 // they back out, delete it — but only when nothing at all was saved on it (no
-// name, note, rating or photo, and no wines). Checked against the database, not
+// name, note, rating or photo, no wines and no matched lineup). Checked against the database, not
 // the screen's cache, so a bottle added a moment ago still counts. Returns
 // whether the row was deleted.
 export async function discardEmptyVisit(id: string): Promise<boolean> {
@@ -76,6 +83,12 @@ export async function discardEmptyVisit(id: string): Promise<boolean> {
     .select('id', { count: 'exact', head: true })
     .eq('scan_session_id', id);
   if (count !== 0) return false;
+  // A lineup added from the visit ("+ Add a lineup") is content too.
+  const { count: lineups, error: lineupErr } = await supabase
+    .from('lineup_archives')
+    .select('id', { count: 'exact', head: true })
+    .eq('restaurant_session_id', id);
+  if (lineupErr || lineups !== 0) return false;
   await deleteScanSession(id);
   return true;
 }

@@ -86,7 +86,7 @@ export default function LineupDetailScreen() {
   const qc = useQueryClient();
   const { session } = useAuth();
 
-  const { data: lineup, isLoading } = useQuery({
+  const { data: lineup, isLoading, isError: lineupLoadFailed, refetch: refetchLineup, isFetching: lineupFetching } = useQuery({
     queryKey: ['lineup', id],
     queryFn: () => getLineupArchive(id!),
     enabled: !!id,
@@ -202,13 +202,15 @@ export default function LineupDetailScreen() {
     // review in Your Wine Reviews, or a new one seeded with its name. Your Wine
     // Reviews finds the bottle live or archived, and opens a new entry when it
     // has no review yet.
+    const q = (v: string | number | null | undefined) => encodeURIComponent(v != null ? String(v) : '');
     if (w.cellar_wine_id) {
-      router.push(`/wines/chosen?openCellarReview=${w.cellar_wine_id}${backToLineup}` as any);
+      // The wine's name rides along so a bottle since gone from the cellar (or
+      // in someone else's shared cellar) falls back to the review by name.
+      router.push(`/wines/chosen?openCellarReview=${w.cellar_wine_id}&sp=${q(w.producer)}&sw=${q(w.wine_name)}&sv=${q(w.vintage)}${backToLineup}` as any);
       return;
     }
-    const existing = findExistingReview(chosenWines, { producer: w.producer ?? '', wineName: w.wine_name ?? '', vintage: w.vintage != null ? String(w.vintage) : null });
+    const existing = findExistingReview(chosenWines, { producer: w.producer ?? '', wineName: w.wine_name ?? '', vintage: w.vintage != null ? String(w.vintage) : null }, { preferReviewed: true });
     if (existing) { router.push(`/wines/chosen?openReview=${existing.id}${backToLineup}` as any); return; }
-    const q = (v: string | number | null | undefined) => encodeURIComponent(v != null ? String(v) : '');
     router.push(`/wines/chosen?seedAdd=1&sp=${q(w.producer)}&sw=${q(w.wine_name)}&sv=${q(w.vintage)}${backToLineup}` as any);
   }
   function openWineIntel(w: LineupWine) {
@@ -751,6 +753,16 @@ export default function LineupDetailScreen() {
       subtitle="Vinster needs a few seconds"
       body="Vinster is reading each label in your photo. A clear, well-lit shot with the fronts facing forward gives the best results."
       durationMs={30000}
+    />
+  );
+  // A failed fetch (offline, nothing cached) isn't a missing lineup.
+  if (!lineup && lineupLoadFailed) return (
+    <MessageScreen
+      title="Couldn’t load this lineup"
+      body="Check your connection and try again."
+      action={{ label: 'Try Again', onPress: () => { void refetchLineup(); } }}
+      busy={lineupFetching}
+      onBack={() => router.back()}
     />
   );
   if (!lineup) return (

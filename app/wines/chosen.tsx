@@ -8,6 +8,7 @@ import * as Sharing from 'expo-sharing';
 import { captureRef } from 'react-native-view-shot';
 import { useQueryClient } from '@tanstack/react-query';
 import { getCellarWineById } from '../../src/api/cellar';
+import { findExistingReview } from '../../src/utils/reviewDedup';
 import { patchChosenWine, bulkDeleteChosenWines, clearChosenReview, deleteChosenWine } from '../../src/api/chosenWines';
 import { deleteLibraryFilter, type LibraryFilter } from '../../src/api/libraryFilters';
 import { getCachedLabelUri } from '../../src/api/labelImageCache';
@@ -126,8 +127,8 @@ export default function ChosenWinesScreen() {
   const qc = useQueryClient();
   const { chosenWines, dismissAwaiting } = useChosenWines();
   const { cards, awaiting, isLoading } = useWineReviewCards();
-  const { wines: liveWines, updateWine } = useCellar();
-  const { wines: archivedWines } = useArchive();
+  const { wines: liveWines, updateWine, isLoading: cellarLoading } = useCellar();
+  const { wines: archivedWines, isLoading: archiveLoading } = useArchive();
   const { preferences } = usePreferences();
   const attachPhoto = useAttachLabelPhoto();
   const params = useLocalSearchParams<{
@@ -144,6 +145,10 @@ export default function ChosenWinesScreen() {
   const ownLive = useMemo(() => liveWines.filter((w) => w.user_id === userId), [liveWines, userId]);
   const ownArchived = useMemo(() => archivedWines.filter((w) => w.user_id === userId), [archivedWines, userId]);
   const findBottle = (id: string) => ownLive.find((w) => w.id === id) ?? ownArchived.find((w) => w.id === id);
+  // A deep-linked bottle not in the lists above (a shared household cellar is
+  // selected, so the lists hold the owner's bottles; or it was deleted/merged)
+  // is fetched once by id: null = genuinely gone.
+  const [fetchedBottles, setFetchedBottles] = useState<Record<string, CellarWine | null>>({});
 
   // ---- Arriving for one wine -------------------------------------------------
   // A deep link to a specific wine (a wine card, Wine Intel, a lineup, the
@@ -394,11 +399,64 @@ export default function ChosenWinesScreen() {
     }
     const bottleId = params.openCellarReview ?? params.openCellarReviewInput ?? params.openCellarReviewEdit;
     if (bottleId) {
-      const bottle = findBottle(bottleId);
-      if (!bottle || !once(`bottle:${bottleId}`)) return;
+      let bottle = findBottle(bottleId);
+      if (!bottle) {
+        // Not among the user's own loaded bottles: wait for the cellar lists,
+        // then look it up directly (never a silent no-op).
+        if (cellarLoading || archiveLoading) return;
+        if (!(bottleId in fetchedBottles)) {
+          if (!once(`fetch:${bottleId}`)) return;
+          getCellarWineById(bottleId)
+            .then((b) => setFetchedBottles((prev) => ({ ...prev, [bottleId]: b })))
+            .catch(() => setFetchedBottles((prev) => ({ ...prev, [bottleId]: null })));
+          return;
+        }
+        const fetched = fetchedBottles[bottleId];
+        if (fetched && fetched.user_id === userId) bottle = fetched;
+        else {
+          if (!once(`fallback:${bottleId}`)) return;
+          // Someone else's bottle (a shared household cellar — its reviews are
+          // the owner's) or one no longer in the cellar: open the user's own
+          // review of that wine by name/vintage, or start one.
+          const ident = fetched
+            ? { producer: fetched.producer, wineName: fetched.wine_name, vintage: fetched.vintage }
+            : (params.sp || params.sw) ? { producer: params.sp || null, wineName: params.sw || null, vintage: params.sv || null } : null;
+          const existing = ident ? findExistingReview(chosenWines, ident, { preferReviewed: true }) : null;
+          if (existing) {
+            const card = cards.find((c) => c.chosenRows.some((r) => r.id === existing.id));
+            if (card) setDetailKey(card.key);
+            else setEditingWine(existing);
+            return;
+          }
+          const seedNew = () => {
+            if (!ident) return;
+            setAddInitial({ producer: ident.producer ?? null, wineName: ident.wineName ?? null, vintage: ident.vintage != null ? String(ident.vintage) : null, region: fetched?.region ?? null });
+            setPendingReviewLabelUri(null);
+            setAddConfirmed(true);
+            setAddLabelPath(null);
+            setAddOpen(true);
+          };
+          if (fetched) { seedNew(); return; }
+          showAlert({
+            title: 'No longer in the cellar',
+            body: ident
+              ? 'This bottle is no longer in the cellar, and you have no review of this wine yet.'
+              : 'This bottle is no longer in the cellar.',
+            buttons: ident
+              ? [
+                  { text: 'Cancel', style: 'cancel', onPress: () => { if (arrivedForOneWine) returnToCaller(); } },
+                  { text: 'Review This Wine', onPress: seedNew },
+                ]
+              : [{ text: 'OK', onPress: () => { if (arrivedForOneWine) returnToCaller(); } }],
+          });
+          return;
+        }
+      }
+      if (!once(`bottle:${bottleId}`)) return;
       const card = cards.find((c) => c.cellarWines.some((w) => w.id === bottleId));
       if (params.openCellarReview && card) { setDetailKey(card.key); return; }
-      const latest = params.openCellarReviewEdit ? latestEntry(entriesOf(bottle)) : null;
+      // A fetched bottle (not in the loaded lists) has no card: show its latest entry.
+      const latest = params.openCellarReviewEdit || (params.openCellarReview && !card) ? latestEntry(entriesOf(bottle)) : null;
       if (!latest) {
         const seed = params.fromArchive === '1' ? { date: isoToYmd(bottle.archived_at), venue: bottle.archive_note ?? null } : undefined;
         openCellarEditor(bottle, null, seed);
@@ -427,7 +485,7 @@ export default function ChosenWinesScreen() {
       setAddOpen(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLoading, params.openReview, params.openCellarReview, params.openCellarReviewInput, params.openCellarReviewEdit, params.seedAdd, params.addManual, params.sp, params.sw, params.sv, chosenWines, cards, liveWines, archivedWines]);
+  }, [isLoading, params.openReview, params.openCellarReview, params.openCellarReviewInput, params.openCellarReviewEdit, params.seedAdd, params.addManual, params.sp, params.sw, params.sv, chosenWines, cards, liveWines, archivedWines, cellarLoading, archiveLoading, fetchedBottles]);
 
   // ---- Awaiting-review prompt --------------------------------------------------------
   // One-time, dismissible nudge listing the picks waiting for a review. Only
@@ -612,26 +670,56 @@ export default function ChosenWinesScreen() {
       ],
     });
   }
+  // The chosen rows an "Import" folder brought in — and ONLY those. A tasting
+  // the user later added to an imported card ("+ Add Review" joins its group)
+  // and restaurant picks stay. The folder holds the imported row ids; a folder
+  // edited since may hold group ids instead, so rows are also matched by the
+  // import's shape (no visit, no restaurant, source 'other') and its insert
+  // batch (reviewed_at is stamped per insert, so one import shares a stamp).
+  function importRowIds(f: LibraryFilter): string[] {
+    const listed = new Set(f.itemIds);
+    const ids = new Set<string>();
+    const stamps: number[] = [];
+    for (const r of chosenWines) {
+      if (!listed.has(r.id)) continue;
+      ids.add(r.id);
+      const t = r.reviewed_at ? Date.parse(r.reviewed_at) : NaN;
+      if (!Number.isNaN(t)) stamps.push(t);
+    }
+    const importShaped = (r: ChosenWine) => !r.scan_session_id && !r.restaurant_name && r.source === 'other';
+    const WINDOW = 2 * 60 * 1000;
+    for (const it of items) {
+      if (it.kind !== 'review' || !itemMemberIds(it).some((id) => listed.has(id))) continue;
+      const shaped = it.card.chosenRows.filter(importShaped);
+      // No listed rows to date the import by: use this card's earliest import-shaped row.
+      const own = stamps.length > 0 ? stamps
+        : shaped.map((r) => (r.reviewed_at ? Date.parse(r.reviewed_at) : NaN)).filter((t) => !Number.isNaN(t)).sort((a, b) => a - b).slice(0, 1);
+      if (own.length === 0) continue;
+      const lo = Math.min(...own) - WINDOW;
+      const hi = Math.max(...own) + WINDOW;
+      for (const r of shaped) {
+        const t = r.reviewed_at ? Date.parse(r.reviewed_at) : NaN;
+        if (!Number.isNaN(t) && t >= lo && t <= hi) ids.add(r.id);
+      }
+    }
+    return [...ids];
+  }
   function confirmDeleteImport(f: LibraryFilter) {
-    const n = f.itemIds.length;
+    const rowIds = importRowIds(f);
+    const n = rowIds.length;
     showAlert({
       title: 'Delete this import?',
-      body: `This permanently deletes the folder “${f.name}” and all ${n} review${n === 1 ? '' : 's'} it imported. This can’t be undone.`,
+      body: n > 0
+        ? `This permanently deletes the folder “${f.name}” and the ${n} review${n === 1 ? '' : 's'} it imported. Reviews you added yourself stay. This can’t be undone.`
+        : `None of the reviews this folder imported are still here. This deletes the folder “${f.name}” only.`,
       buttons: [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete Everything', style: 'destructive', onPress: async () => {
+        { text: n > 0 ? 'Delete Everything' : 'Delete Folder', style: 'destructive', onPress: async () => {
           setDeletingImport(true);
           try {
             if (activeCustomId === f.id) setActiveCustomId(null);
-            // The folder's own ids are row ids (imports) or group ids; delete
-            // the chosen rows of every review in it. Cellar entries are untouched.
-            const rowIds = new Set(f.itemIds);
-            for (const it of items) {
-              if (it.kind === 'review' && itemMemberIds(it).some((id) => f.itemIds.includes(id))) {
-                for (const r of it.card.chosenRows) rowIds.add(r.id);
-              }
-            }
-            await bulkDeleteChosenWines([...rowIds]);
+            // Only the import's own rows (see importRowIds). Cellar entries are untouched.
+            if (rowIds.length > 0) await bulkDeleteChosenWines(rowIds);
             await deleteLibraryFilter(f.id);
             qc.invalidateQueries({ queryKey: ['chosen-wines'] });
             qc.invalidateQueries({ queryKey: ['library-filters'] });

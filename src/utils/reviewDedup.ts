@@ -1,5 +1,6 @@
 import type { ChosenWine } from '../types/wine';
 import { wineNameKey, looseWineMatch } from './wineIdentity';
+import { chosenHasReview, chosenGroupId } from './reviewModel';
 
 // Helpers for the "you've reviewed this wine before" prompt: when a user
 // reviews a wine they already have a review of, the review modals offer to add
@@ -21,7 +22,10 @@ interface WineIdentity {
 // Matches by Wine-Searcher id when both sides carry one, else by an order- and
 // placement-independent name key, else by the looser subset match (the same
 // wine filed with extra winery/appellation words on one side).
-export function findExistingReview(reviews: ChosenWine[], identity: WineIdentity): ChosenWine | null {
+// preferReviewed: prefer a row whose review group holds a real review (so a
+// bare pick, or one dismissed from Awaiting Review, isn't opened as an empty
+// input when the wine already has a review card); picks are the fallback.
+export function findExistingReview(reviews: ChosenWine[], identity: WineIdentity, opts?: { preferReviewed?: boolean }): ChosenWine | null {
   const wantId = identity.wsWineId ?? null;
   const wantKey = wineNameKey(identity.producer, identity.wineName);
   const v = norm(identity.vintage != null ? String(identity.vintage) : '');
@@ -35,6 +39,15 @@ export function findExistingReview(reviews: ChosenWine[], identity: WineIdentity
       )),
   );
   if (matches.length === 0) return null;
+  if (opts?.preferReviewed) {
+    const reviewedGroups = new Set(reviews.filter(chosenHasReview).map(chosenGroupId));
+    const inCards = matches.filter((r) => reviewedGroups.has(chosenGroupId(r)));
+    if (inCards.length > 0) return newest(inCards);
+  }
+  return newest(matches);
+}
+
+function newest(matches: ChosenWine[]): ChosenWine {
   return matches.reduce((a, b) =>
     new Date(b.chosen_at).getTime() > new Date(a.chosen_at).getTime() ? b : a,
   );

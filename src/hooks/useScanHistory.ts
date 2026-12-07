@@ -130,13 +130,24 @@ export function useScanHistory() {
     queryFn: async () => {
       const userId = session?.user.id;
       if (!userId) return [];
-      const { data, error } = await supabase
-        .from('scan_sessions')
-        .select('id, captured_at, extracted_wines, recommendation, city, restaurant_name, restaurant_note, rating_food, rating_service, rating_wine_list, rating_overall, rating_value, rating_atmosphere, rating_glassware, is_favourite, restaurant_photo_path')
-        .eq('user_id', userId)
-        .order('captured_at', { ascending: false });
-      if (error) throw error;
-      return (data ?? []).map((row: any) => ({
+      // Paged: a single request stops at the ~1000-row cap and older visits
+      // would silently drop off. id breaks captured_at ties so pages are stable.
+      const PAGE = 500;
+      const data: any[] = [];
+      for (let from = 0; ; from += PAGE) {
+        const { data: page, error } = await supabase
+          .from('scan_sessions')
+          .select('id, captured_at, extracted_wines, recommendation, city, restaurant_name, restaurant_note, rating_food, rating_service, rating_wine_list, rating_overall, rating_value, rating_atmosphere, rating_glassware, is_favourite, restaurant_photo_path')
+          .eq('user_id', userId)
+          .order('captured_at', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, from + PAGE - 1);
+        if (error) throw error;
+        const rows = page ?? [];
+        data.push(...rows);
+        if (rows.length < PAGE) break;
+      }
+      return data.map((row: any) => ({
         id: row.id,
         capturedAt: row.captured_at,
         extractedWines: row.extracted_wines as ExtractedWine[],
@@ -330,6 +341,9 @@ export function useScanHistory() {
       qc.invalidateQueries({ queryKey: ['scan-archive'] });
       qc.invalidateQueries({ queryKey: ['scan-sessions'] });
       qc.invalidateQueries({ queryKey: ['chosen-wines', session?.user.id] });
+      // Its matched lineups were unmatched (deleteScanSession).
+      qc.invalidateQueries({ queryKey: ['lineup-archives'] });
+      qc.invalidateQueries({ queryKey: ['lineup'] });
     },
   });
 

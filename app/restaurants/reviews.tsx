@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator, Modal, TextInput } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { listLineupArchives } from '../../src/api/lineups';
 import { useScanHistory, type RestaurantVisit } from '../../src/hooks/useScanHistory';
 import { useChosenWines } from '../../src/hooks/useChosenWines';
 import { useAuth } from '../../src/hooks/useAuth';
@@ -24,7 +25,7 @@ import type { LibraryFilter } from '../../src/api/libraryFilters';
 import { wineHeaderLine } from '../../src/utils/wineHeader';
 import { foldAccents } from '../../src/utils/wineIdentity';
 import {
-  UNNAMED_RESTAURANT, formatVisitDate, hasRestaurantReview, isRestaurantVisit, lineupForVisitHref, sessionsWithWines, visitStats,
+  UNNAMED_RESTAURANT, formatVisitDate, hasRestaurantReview, isRestaurantVisit, lineupForVisitHref, sessionsWithLineups, sessionsWithWines, visitStats,
 } from '../../src/utils/restaurantReview';
 import { colors, spacing } from '../../src/constants/theme';
 import { fonts } from '../../src/constants/fonts';
@@ -58,6 +59,12 @@ export default function RestaurantReviewsScreen() {
   const attachRestaurantPhoto = useAttachRestaurantPhoto();
   const { session } = useAuth();
   const qc = useQueryClient();
+  // Lineups matched to a visit count as its content (a lineup-only visit is listed).
+  const { data: lineups = [] } = useQuery({
+    queryKey: ['lineup-archives', session?.user.id],
+    queryFn: () => listLineupArchives(session!.user.id),
+    enabled: !!session?.user.id,
+  });
   const [editing, setEditing] = useState<RestaurantVisit | null>(null);
   // The restaurant "photo of the night" opened full-screen (zoomable viewer).
   const [viewerPhoto, setViewerPhoto] = useState<{ path: string; name: string } | null>(null);
@@ -350,8 +357,9 @@ export default function RestaurantReviewsScreen() {
 
   const visits = useMemo(() => {
     const withWines = sessionsWithWines(chosenWines);
-    return archive.filter((v) => isRestaurantVisit(v, withWines));
-  }, [archive, chosenWines]);
+    const withLineups = sessionsWithLineups(lineups);
+    return archive.filter((v) => isRestaurantVisit(v, withWines, withLineups));
+  }, [archive, chosenWines, lineups]);
 
   // Month options — one per month that has a visit, newest first.
   const availableMonths = useMemo(() => {
