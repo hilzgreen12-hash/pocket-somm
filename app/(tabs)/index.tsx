@@ -15,7 +15,6 @@ import { useCompareStore } from '../../src/stores/compareStore';
 import { ensureConnectionForUpload } from '../../src/utils/connectionGuard';
 import { TabSwipeView } from '../../src/components/TabSwipeView';
 import { VinsterHeader } from '../../src/components/VinsterHeader';
-import { HelpTitle } from '../../src/components/HelpTitle';
 import { RecentScansCarousel } from '../../src/components/RecentScansCarousel';
 import { DrinkNowCarousel } from '../../src/components/DrinkNowCarousel';
 import { CellarInsightsCarousel } from '../../src/components/CellarInsightsCarousel';
@@ -71,10 +70,6 @@ const SHARE_REPEAT_MS = 15000;
 let lastSharedHandled: { key: string; at: number } | null = null;
 const HOME_ORDER_KEY = 'home_section_order_v1';
 const HOME_SECTION_DEFAULT = ['scans', 'cellar', 'insights', 'musings'];
-
-const SCAN_HELP = `Expert training + Wine Searcher Market API result in the most comprehensive and customized experience in wine exploration.
-
-Home is your starting point. Scan a label for instant Wine Intel — critic scores, tasting notes, drinking windows and today's value — or scan a wine list for tailored picks from the menu. No label to hand? Search a Wine from Vinster's catalogue. Below, revisit your Recent Scans, see which cellar bottles are drinking now, and catch up on Community Musings.`;
 
 // The Scan landing — the app's home tab. A 2×2 grid of scan actions (each with
 // a corner "Upload" button) plus a Search tile, then the Your Lineup Archive
@@ -417,12 +412,17 @@ export default function ScanLandingScreen() {
           sits where it does on every other tab. */}
       <View style={styles.headerBleed}><VinsterHeader /></View>
       <View style={styles.titleRow}>
-        <HelpTitle label="Home" title="How Home works" body={SCAN_HELP} textStyle={styles.appName} />
+        {/* "Vinster", not underlined and not a link — the old "How Home works"
+            info is gone; Learn More in the blurb opens About Vinster (owner, 2026-12-07). */}
+        <Text style={styles.appName}>Vinster</Text>
         {/* "Ask Vinster" (Home voice command) is archived: voice command now lives
             only on Pair and Cellar. HomeVoiceModal stays (Cellar still uses it). */}
       </View>
 
-      <Text style={styles.homeSubtitle}>The launchpad into your Vinous endeavours</Text>
+      <Text style={styles.homeSubtitle}>
+        Real Wine Experience, AI Delivered.{' '}
+        <Text style={styles.learnMore} onPress={() => router.push('/about')} accessibilityRole="link">Learn More</Text>
+      </Text>
 
       {/* Search & Discover — locked at the top of Home (owner, 2026-12-07):
           not part of the reorderable carousels below. */}
@@ -568,6 +568,8 @@ const styles = StyleSheet.create({
   // Rule beneath the title row, above Search & Discover.
   // Short line under the Home title — same look as the Cellar tab's subtitle.
   homeSubtitle: { fontSize: 19, fontFamily: fonts.headingRegular, color: '#FFFFFF', textAlign: 'center', lineHeight: 26 },
+  // Same white as the blurb, underlined — opens About Vinster.
+  learnMore: { textDecorationLine: 'underline' },
   // Search & Discover sits straight under the blurb (no rule between them).
   sdHeader: { marginTop: 22 },
 
