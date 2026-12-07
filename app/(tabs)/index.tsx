@@ -1,7 +1,7 @@
 import { NAMED_LABELS, RESTAURANT_IMG } from '../../src/components/ExamplePlaceholder';
 import { JournalCarousel } from '../../src/components/JournalCarousel';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Modal, Image, ActivityIndicator, useWindowDimensions, Platform } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Modal, Image, ActivityIndicator, useWindowDimensions, Platform } from 'react-native';
 // Page scroll from the gesture library, so a picked-up carousel section cancels
 // the page scroll instead of fighting it.
 import { ScrollView as GHScrollView } from 'react-native-gesture-handler';
@@ -44,8 +44,6 @@ let welcomeShownThisSession = false;
 // Search & Discover tile images (bundled). The restaurant photo (RESTAURANT_IMG)
 // is from Unsplash (free licence) — see assets/images/tiles/CREDITS.md.
 // Light labels only — the Search tile reads best bright (Piper Rare was too dark).
-// Compare Wines tile: two Bordeaux labels side by side.
-const SD_COMPARE_IMAGES = [NAMED_LABELS.gruaudLarose, NAMED_LABELS.rocDeCambes];
 // Generate Wine Intel tile: one label, Dönnhoff.
 const SD_INTEL_IMAGE = NAMED_LABELS.donnhoff;
 
@@ -64,7 +62,7 @@ const SHARE_REPEAT_MS = 15000;
 // three times, and each answer opened its own lineup screen).
 let lastSharedHandled: { key: string; at: number } | null = null;
 const HOME_ORDER_KEY = 'home_section_order_v1';
-const HOME_SECTION_DEFAULT = ['search', 'scans', 'cellar', 'insights', 'musings'];
+const HOME_SECTION_DEFAULT = ['scans', 'cellar', 'insights', 'musings'];
 
 const SCAN_HELP = `Expert training + Wine Searcher Market API result in the most comprehensive and customized experience in wine exploration.
 
@@ -91,7 +89,10 @@ export default function ScanLandingScreen() {
   const { session, loading: authLoading } = useAuth();
   // Match every other tab page's top spacing so the Vinster mark + title sit at
   // a consistent height across the bottom-nav surfaces.
-  const { height } = useWindowDimensions();
+  const { height, width } = useWindowDimensions();
+  // The two Search & Discover tiles share the row, both fully on screen.
+  const sdTileW = Math.min(HOME_TILE.w, Math.floor((width - spacing.xl * 2 - spacing.md) / 2));
+  const sdTileH = Math.round(sdTileW * (HOME_TILE.h / HOME_TILE.w));
   // SET RULE: every tab page's title sits at the SAME height. This must match
   // Review (scan.tsx), Pair (chef.tsx), Cellar, Share and You exactly — the same
   // Math.max(55, height * 0.095) with no per-tab nudges.
@@ -317,14 +318,19 @@ export default function ScanLandingScreen() {
   function openWineIntelChoice() {
     const after = afterAlertCloses;
     showAlert({
-      title: 'How would you like to search your wine?',
+      title: 'How Should Vinster Search?',
       showCloseX: true,
       buttons: [
         // The same Search/Manual Input screen as Cellar → Add Wines: search
         // first, "Input Your Wine Instead ▾" to type it in; Confirm → Wine Intel.
         { text: 'Search/Manual Input', onPress: after(() => { resetLabelStore(); router.push(`/label/confirm?manual=1&context=intel&backTo=${encodeURIComponent('/(tabs)')}`); }) },
+        { text: '', separator: true },
         { text: 'Scan a Label', onPress: after(() => router.push(`/label/camera?context=intel&backTo=${encodeURIComponent('/(tabs)')}`)) },
+        { text: '', separator: true },
         { text: 'Upload a Label', onPress: after(handleUploadLabel) },
+        // Compare lives here now (owner, 2026-12-07) — its Home tile is gone.
+        { text: '', separator: true },
+        { text: 'Compare Multiple Wines', onPress: after(() => setCompareOpen(true)) },
       ],
     });
   }
@@ -379,7 +385,55 @@ export default function ScanLandingScreen() {
       </View>
 
       <Text style={styles.homeSubtitle}>The launchpad into your Vinous endeavours</Text>
-      <View style={styles.blurbSeparator} />
+
+      {/* Search & Discover — locked at the top of Home (owner, 2026-12-07):
+          not part of the reorderable carousels below. */}
+      <Text style={[styles.carouselHeader, styles.sdHeader]}>Search & Discover</Text>
+      <View style={styles.carouselBleed}>
+                  <Text style={styles.sdSubheader} allowFontScaling={false}>Powered by Wine Searcher</Text>
+                  {/* Two fixed feature tiles, centred and fully on screen (owner,
+                      2026-12-07): the name sits over a faded photo in gold, as on
+                      Community Musings, with what it does beneath in white.
+                      Compare Multiple Wines is in the Label Scan & Search pop-up. */}
+                  <View style={styles.sdRow}>
+                    {/* Label Scan & Search → Search/Manual Input, Scan or Upload a
+                        Label, or Compare. Long-press reopens the last intel. */}
+                    <View style={{ width: sdTileW }}>
+                      <TouchableOpacity
+                        style={[styles.sdThumb, { width: sdTileW, height: sdTileH }]}
+                        onPress={openWineIntelChoice}
+                        onLongPress={handleViewLastIntel}
+                        activeOpacity={0.85}
+                        accessibilityRole="button"
+                        accessibilityLabel="Label Scan & Search"
+                      >
+                        <Image source={SD_INTEL_IMAGE} style={styles.sdImage} resizeMode="cover" />
+                        <View style={styles.sdScrim} pointerEvents="none" />
+                        <Text style={styles.sdOverlay} allowFontScaling={false}>Label Scan & Search</Text>
+                      </TouchableOpacity>
+                      <Text style={styles.sdCaption} numberOfLines={1} allowFontScaling={false}>Generate Wine Intel</Text>
+                    </View>
+
+                    {/* Wine List Picks → Scan, Find Online, Upload or Reuse a list.
+                        Long-press reopens the last list result. */}
+                    <View style={{ width: sdTileW }}>
+                      <TouchableOpacity
+                        style={[styles.sdThumb, { width: sdTileW, height: sdTileH }]}
+                        onPress={openWineListChoice}
+                        onLongPress={handleViewLastListResult}
+                        activeOpacity={0.85}
+                        accessibilityRole="button"
+                        accessibilityLabel="Wine List Picks"
+                      >
+                        <Image source={RESTAURANT_IMG} style={styles.sdImage} resizeMode="cover" />
+                        <View style={styles.sdScrim} pointerEvents="none" />
+                        <Text style={styles.sdOverlay} allowFontScaling={false}>Wine List Picks</Text>
+                      </TouchableOpacity>
+                      <Text style={styles.sdCaption} numberOfLines={1} allowFontScaling={false}>Read a Wine List</Text>
+                    </View>
+                  </View>
+                </View>
+      <View style={styles.sectionSeparator} />
 
       {/* Home carousels — each title has a grip at its left indent; hold and drag
           to reorder. The order is saved on this device. */}
@@ -391,62 +445,6 @@ export default function ScanLandingScreen() {
         headerStyle={styles.carouselHeader}
         separatorStyle={styles.sectionSeparator}
         sections={[
-          {
-            key: 'search',
-            title: 'Search & Discover',
-            // Generate Wine Intel, Compare Wines or Vintages, and Read A Wine List.
-            content: (
-                <View style={styles.carouselBleed}>
-                  <Text style={styles.sdSubheader} allowFontScaling={false}>Powered by Wine Searcher</Text>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sdCarousel}>
-                    {/* Generate Wine Intel — one tile for every way in: a pop-up
-                        offers Search/Manual Input, Scan a Label or Upload a Label.
-                        Long-press reopens the last intel. */}
-                    <View style={styles.sdCard}>
-                      <TouchableOpacity
-                        style={styles.sdThumb}
-                        onPress={openWineIntelChoice}
-                        onLongPress={handleViewLastIntel}
-                        activeOpacity={0.85}
-                      >
-                        <Image source={SD_INTEL_IMAGE} style={styles.sdImage} resizeMode="cover" />
-                      </TouchableOpacity>
-                      <Text style={styles.sdName} numberOfLines={1} allowFontScaling={false}>Label Scan & Search</Text>
-                      <Text style={styles.sdStamp} numberOfLines={1} allowFontScaling={false}>Generate Wine Intel</Text>
-                    </View>
-
-                    {/* Compare Wines or Vintages → pick 2 to 4 wines, then Vinster's
-                        side-by-side comparison. */}
-                    <View style={styles.sdCard}>
-                      <TouchableOpacity style={styles.sdThumb} onPress={() => setCompareOpen(true)} activeOpacity={0.85}>
-                        <View style={styles.sdCollage}>
-                          {SD_COMPARE_IMAGES.map((img, i) => (
-                            <Image key={i} source={img} style={styles.sdCompareCell} resizeMode="cover" />
-                          ))}
-                        </View>
-                      </TouchableOpacity>
-                      <Text style={styles.sdName} numberOfLines={1} allowFontScaling={false}>Compare Wines</Text>
-                      <Text style={styles.sdStamp} numberOfLines={1} allowFontScaling={false}>Up to 4 at a time</Text>
-                    </View>
-
-                    {/* Read A Wine List → a pop-up offers Scan a List or Upload a
-                        List. Long-press reopens the last list result. */}
-                    <View style={styles.sdCard}>
-                      <TouchableOpacity
-                        style={styles.sdThumb}
-                        onPress={openWineListChoice}
-                        onLongPress={handleViewLastListResult}
-                        activeOpacity={0.85}
-                      >
-                        <Image source={RESTAURANT_IMG} style={styles.sdImage} resizeMode="cover" />
-                      </TouchableOpacity>
-                      <Text style={styles.sdName} numberOfLines={1} allowFontScaling={false}>Read A Wine List</Text>
-                      <Text style={styles.sdStamp} numberOfLines={1} allowFontScaling={false}>Restaurant Bottle Picks</Text>
-                    </View>
-                  </ScrollView>
-                </View>
-            ),
-          },
           // Recent Scans — mixed label + list scans, most recent first.
           { key: 'scans', title: 'Label Scan Library', content: <View style={styles.carouselBleed}><RecentScansMemo /></View> },
           // Drink Now — cellar bottles at last call, most urgent first.
@@ -532,7 +530,8 @@ const styles = StyleSheet.create({
   // Rule beneath the title row, above Search & Discover.
   // Short line under the Home title — same look as the Cellar tab's subtitle.
   homeSubtitle: { fontSize: 19, fontFamily: fonts.headingRegular, color: '#FFFFFF', textAlign: 'center', lineHeight: 26 },
-  blurbSeparator: { height: 1, backgroundColor: colors.divider, marginTop: 18, marginBottom: 18 },
+  // Search & Discover sits straight under the blurb (no rule between them).
+  sdHeader: { marginTop: 22 },
 
   // Discover carousels — section header, full-width separator, and a bleed
   // wrapper so each carousel scrolls edge-to-edge past the scroll's h-padding.
@@ -545,19 +544,16 @@ const styles = StyleSheet.create({
   // (220×165 image, title, gold note).
   // "Powered by Wine Searcher" under the Search & Discover title — gold caps (the app accent).
   sdSubheader: { fontFamily: fonts.bodySemibold, fontSize: 13, color: colors.gold, textTransform: 'uppercase', letterSpacing: 0.8, textAlign: 'center', marginTop: -spacing.xs, marginBottom: spacing.sm, paddingHorizontal: spacing.xl },
-  sdCarousel: { paddingHorizontal: spacing.xl, gap: spacing.md, paddingBottom: spacing.sm },
-  sdCard: { width: HOME_TILE.w },
-  // Home tile size, photo edge to edge inside a white outline.
-  sdThumb: { width: HOME_TILE.w, height: HOME_TILE.h, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderWhite },
-  // Faded like the Community Musings cards: image at 55% under a dark scrim.
-  sdImage: { width: '100%', height: '100%', opacity: 0.85 },
-  sdCollage: { width: '100%', height: '100%', flexDirection: 'row', flexWrap: 'wrap' },
-  sdCompareCell: { width: '50%', height: '100%', opacity: 0.85 },
-  // White name + gold line beneath, matching the carousels below.
-  // Fonts swapped (colours kept): the white top line takes the small capitals,
-  // the gold line beneath takes the heading font.
-  sdName: { fontFamily: fonts.bodySemibold, fontSize: 12, color: colors.text, marginTop: 6, textTransform: 'uppercase', letterSpacing: 0.4 },
-  sdStamp: { fontFamily: fonts.headingSemibold, fontSize: 14, color: colors.gold, marginTop: 3, letterSpacing: 0.2 },
+  sdRow: { flexDirection: 'row', justifyContent: 'center', gap: spacing.md, paddingHorizontal: spacing.xl, paddingBottom: spacing.sm },
+  // Home tile, photo edge to edge inside a white outline.
+  sdThumb: { borderRadius: 12, overflow: 'hidden', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderWhite, justifyContent: 'center', alignItems: 'center', padding: spacing.sm },
+  // Faded like the Community Musings cards: photo at 55% under a dark scrim,
+  // the name over it in gold.
+  sdImage: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, width: undefined, height: undefined, opacity: 0.55 },
+  sdScrim: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: 'rgba(18,11,10,0.45)' },
+  sdOverlay: { fontSize: 19, fontFamily: fonts.headingSemibold, color: colors.gold, lineHeight: 24, textAlign: 'center' },
+  // Beneath the tile, in white — as the wine names under Label Scan Library.
+  sdCaption: { fontFamily: fonts.headingSemibold, fontSize: 14, color: colors.text, marginTop: 6, letterSpacing: 0.2, textAlign: 'center' },
 
   vintageCancel: { alignItems: 'center', paddingBottom: 4 },
   vintageCancelText: { fontFamily: fonts.bodyRegular, fontSize: 14, color: colors.textMuted },
