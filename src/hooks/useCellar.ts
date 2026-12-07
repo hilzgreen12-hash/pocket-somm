@@ -18,7 +18,7 @@ const CELLAR_VIEW_KEYS = [
   'cellar', 'cellar-archive', 'insights-archived-month', 'placements', 'placements-list',
   'rack-slots', 'slot-assignments', 'awaiting-placed-elsewhere', 'bins', 'bin-cells', 'bin-cell',
   'storage-locations', 'storage-location', 'storage-location-wines', 'storage-location-cases',
-  'home-storage-thumbs',
+  'home-storage-thumbs', 'cellar-locations',
 ];
 export function invalidateCellarViews(qc: QueryClient): void {
   for (const key of CELLAR_VIEW_KEYS) void qc.invalidateQueries({ queryKey: [key] });

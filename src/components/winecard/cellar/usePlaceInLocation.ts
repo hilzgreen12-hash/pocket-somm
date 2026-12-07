@@ -12,13 +12,14 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : 'Pleas
 
 export type PlaceDestinations = {
   racks: WineRack[];
+  bins?: WineRack[];                  // wine bins (diamonds)
   homeLocations: StorageLocation[];   // alt cellars at home — never external ones
   locations: CustomFilter[];          // Cellar List Location filters (tags)
 };
 
 // "Add to Location", shared by the wine card and the Cellar List's long-press
-// pop-up: place a wine's loose bottles in a rack or fridge, file them in a home
-// alt cellar, or tag a Location filter.
+// pop-up: place a wine's loose bottles in a rack, fridge or bin, file them in a
+// home alt cellar, or tag a Location filter.
 export function usePlaceInLocation(dest: PlaceDestinations) {
   const qc = useQueryClient();
   // A wine just filed into an alt cellar → "How is this wine packaged?"
@@ -44,6 +45,23 @@ export function usePlaceInLocation(dest: PlaceDestinations) {
       return;
     }
     router.push(`/cellar/rack/${rackId}?placeWine=${wine.id}&placeLimit=${loose}`);
+  }
+
+  // A bin works as Move Bottles → bin does: the loose bottles are flagged to
+  // wait for this bin, and its screen asks which diamond they go in.
+  async function placeInBin(wine: CellarWine, known: CellarPlacement[], binId: string) {
+    try {
+      const loose = await looseNow(wine, known);
+      if (loose <= 0) {
+        showAlert({ title: 'All placed', body: 'Every bottle of this wine is already placed in your cellar.' });
+        return;
+      }
+      await updateCellarWine(wine.id, { awaiting_placement: true, awaiting_placement_unit_id: binId });
+      refresh();
+      router.push(`/cellar/bin/${binId}?highlight=${wine.id}`);
+    } catch (err) {
+      showAlert({ title: 'Could not add to location', body: errorText(err) });
+    }
   }
 
   // Bottles already in racks, bins or other cellars stay where they are.
@@ -80,6 +98,7 @@ export function usePlaceInLocation(dest: PlaceDestinations) {
   function openPlaceMenu(wine: CellarWine, known: CellarPlacement[], onAddNew?: () => void) {
     const buttons = [
       ...dest.racks.map((r) => ({ text: r.name, onPress: () => void placeInRack(wine, known, r.id) })),
+      ...(dest.bins ?? []).map((b) => ({ text: b.name, onPress: () => void placeInBin(wine, known, b.id) })),
       ...dest.homeLocations.map((l) => ({ text: l.name, onPress: () => void fileInLocation(wine, known, l.id) })),
       ...dest.locations.map((l) => ({ text: l.name, onPress: () => void tagWithFilter(wine, l.id) })),
     ];

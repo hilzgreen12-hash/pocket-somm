@@ -494,9 +494,9 @@ async function addToWineQuantity(wineId: string, by: number): Promise<void> {
 // Move `count` bottles of a wine INTO an alt-cellar location — placement-native
 // and merge-aware. This is the correct path for any "move to an alt cellar"
 // (voice or manual): it frees the bottles from wherever they sit now and lands
-// them in the destination. Freeing order: rack/fridge slots → bin cells → the
-// wine's OTHER home alt-cellar placements → its loose (unplaced) bottles → and
-// only as a last resort its EXTERNAL-cellar placements (so an offsite/imported
+// them in the destination. Freeing order: its loose (unplaced) bottles FIRST →
+// rack/fridge slots → bin cells → the wine's OTHER home alt-cellar placements →
+// and only as a last resort its EXTERNAL-cellar placements (so an offsite/imported
 // cellar is never robbed while home bottles exist). Never robs the destination.
 // It consolidates onto the wine identity's existing line there — so a bottle
 // returning from the fridge bumps the alt cellar's count (3 → 4) on ONE row
@@ -533,6 +533,8 @@ export async function moveBottlesToLocation(
   if (fromUnit && !(fromUnit.kind === 'location' && fromUnit.id === destLocationId)) {
     toFree -= await releaseFromUnit(source.id, fromUnit, toFree);
   }
+  // Loose bottles need no freeing — they go first (as with moves to a rack or bin).
+  toFree -= Math.min(toFree, looseBefore);
   if (toFree > 0) toFree -= await removeSlotsForWine(source.id, toFree);
   if (toFree > 0) {
     const placements = await fetchPlacementsForWine(source.id);
@@ -549,8 +551,6 @@ export async function moveBottlesToLocation(
     // Bins, then home alt cellars other than the destination.
     await take(placements.filter((p) => p.kind === 'bin'));
     await take(placements.filter((p) => p.kind === 'location' && p.storage_location_id !== destLocationId && !isExt(p)));
-    // Loose bottles need no freeing — use them before touching an external cellar.
-    toFree -= Math.min(toFree, looseBefore);
     // Last resort: the wine only remains in an external cellar.
     if (toFree > 0) await take(placements.filter((p) => isExt(p) && p.storage_location_id !== destLocationId));
   }

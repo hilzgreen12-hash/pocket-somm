@@ -34,9 +34,9 @@ export function confirmCellCapacity(cell: Pick<BinCell, 'kind' | 'capacity'>, to
 }
 
 // Move up to `count` of a wine's bottles that aren't already in this cell into
-// it. They're taken from its other bin cells first, then its other home storage
-// (racks and fridges, home alt cellars), then its loose bottles, and an
-// external cellar only last. Returns how many landed in the cell.
+// it. Its loose (unplaced) bottles go first, then its other bin cells, then its
+// other home storage (racks and fridges, home alt cellars), and an external
+// cellar only last. Returns how many landed in the cell.
 export async function moveBottlesToBinCell(wineId: string, cellId: string, count: number): Promise<number> {
   assertCanEditCellar();
   const wine = await getCellarWineById(wineId);
@@ -57,10 +57,10 @@ export async function moveBottlesToBinCell(wineId: string, cellId: string, count
       need -= await decrementPlacement(p.id, Math.min(need, p.quantity ?? 0));
     }
   };
+  need -= Math.min(need, loose);
   await take(placements.filter((p) => p.kind === 'bin' && !inCell(p)));
   if (need > 0) need -= await removeSlotsForWine(wineId, need);
   await take(placements.filter((p) => p.kind === 'location' && !isExternal(p)));
-  need -= Math.min(need, loose);
   await take(placements.filter(isExternal));
 
   const moved = n - need;

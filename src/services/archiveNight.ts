@@ -111,12 +111,14 @@ export async function archiveBottles(
   let archivedWineId: string;
 
   if (effective >= wine.quantity) {
-    // Every bottle goes: archive the row itself, then detach it from ALL storage
-    // (rack slots, bin cells and alt cellars, external ones included) so it can't
-    // linger as a ghost.
-    await updateCellarWine(wine.id, archived);
+    // Every bottle goes: detach it from ALL storage (rack slots, bin cells and
+    // alt cellars, external ones included) so it can't linger as a ghost, THEN
+    // archive the row itself. Storage is cleared first so a failure part-way
+    // leaves a live wine with loose bottles (visible, retryable) — never an
+    // archived row still in a rack slot, which repairRackedWines would un-archive.
     await clearWineFromRacks(wine.id);
     await clearAppPlacementsForWine(wine.id, { keepExternal: false });
+    await updateCellarWine(wine.id, archived);
     archivedWineId = wine.id;
   } else {
     // The copy starts with no review: the wine's reviews stay on the live row,

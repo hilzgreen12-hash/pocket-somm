@@ -5,8 +5,8 @@ import { useAuth } from '../../../hooks/useAuth';
 import { invalidateCellarViews } from '../../../hooks/useCellar';
 import { useRackStore } from '../../../stores/rackStore';
 import { getCellarWineById, updateCellarWine, deleteCellarWine } from '../../../api/cellar';
-import { clearSlotOfWine } from '../../../api/racks';
-import { addLocationPlacement, moveBottlesToLocation } from '../../../api/placements';
+import { clearSlotOfWine, assignSlots } from '../../../api/racks';
+import { addLocationPlacement, moveBottlesToLocation, fetchPlacementsForWine, placedCount } from '../../../api/placements';
 import { removeWineFromFilter } from '../../../api/customFilters';
 import { evictCachedLabel } from '../../../api/labelImageCache';
 import { archiveBottles, archiveDateIso } from '../../../services/archiveNight';
@@ -52,6 +52,24 @@ export function useBottleActions(wine: CellarWine, data: WineCardData, opts: { t
     return clearSlotOfWine(slot.rackId, slot.row, slot.col, wine.id);
   }
 
+  // The archive/delete failed after the tapped slot was freed: put the bottle
+  // back in its slot (only while the wine is live and still has a loose bottle
+  // for it — a part-done removal must not be re-placed), and let it be used
+  // again on retry.
+  async function restoreTappedSlot() {
+    const slot = opts.tappedSlot;
+    tappedSlotUsedRef.current = false;
+    if (!slot) return;
+    try {
+      const fresh = await getCellarWineById(wine.id);
+      if (!fresh || fresh.archived_at) return;
+      if ((fresh.quantity ?? 0) - placedCount(await fetchPlacementsForWine(wine.id)) <= 0) return;
+      await assignSlots(slot.rackId, [{ row: slot.row, col: slot.col }], wine.id);
+    } catch {
+      // Best effort: the bottle stays loose in Your Full Cellar List.
+    }
+  }
+
   // A wine filed under more than one Location filter: ask which one the
   // bottles are being removed from first.
   function chooseArchiveFilter(then: () => void) {
@@ -74,8 +92,9 @@ export function useBottleActions(wine: CellarWine, data: WineCardData, opts: { t
   async function archive(input: { count: number; date: string; note: string; source: ArchiveSource | null }) {
     if (working) return;
     setWorking(true);
+    let fromTappedSlot = false;
     try {
-      const fromTappedSlot = await freeTappedSlot();
+      fromTappedSlot = await freeTappedSlot();
       const { archived, archivedWineId } = await archiveBottles(wine.id, input.count, input.date, {
         fromUnit: fromTappedSlot ? undefined : input.source?.unit ?? undefined,
         note: input.note || undefined,
@@ -111,6 +130,7 @@ export function useBottleActions(wine: CellarWine, data: WineCardData, opts: { t
           ],
       });
     } catch (err) {
+      if (fromTappedSlot) await restoreTappedSlot();
       refresh();
       showAlert({ title: 'Could not archive', body: errorText(err) });
     } finally {
@@ -136,6 +156,7 @@ export function useBottleActions(wine: CellarWine, data: WineCardData, opts: { t
   async function deleteBottles(count: number) {
     if (working) return;
     setWorking(true);
+    let freedTapped = false;
     try {
       if (wine.archived_at || count >= wine.quantity) {
         const ids = new Set(wine.archived_at ? data.archiveLine.map((r) => r.id) : [wine.id]);
@@ -151,7 +172,7 @@ export function useBottleActions(wine: CellarWine, data: WineCardData, opts: { t
         opts.onDeleted();
         return;
       }
-      await freeTappedSlot();
+      freedTapped = await freeTappedSlot();
       const fresh = await getCellarWineById(wine.id);
       if (!fresh || fresh.archived_at) throw new Error('This wine is no longer in your cellar. Go back and try again.');
       if (count >= fresh.quantity) throw new Error('The number of bottles has changed. Please try again.');
@@ -160,6 +181,7 @@ export function useBottleActions(wine: CellarWine, data: WineCardData, opts: { t
       await updateCellarWine(wine.id, { quantity: fresh.quantity - count });
       refresh();
     } catch (err) {
+      if (freedTapped) await restoreTappedSlot();
       refresh();
       showAlert({ title: 'Could not delete', body: errorText(err) });
     } finally {

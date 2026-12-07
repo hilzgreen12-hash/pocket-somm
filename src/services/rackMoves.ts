@@ -1,6 +1,6 @@
 import { supabase } from '../api/supabase';
 import { getRackSlots, assignSlots, moveRackSlot, removeSlotsForWine, RackMoveRefused, type SlotPos } from '../api/racks';
-import { fetchPlacementsForWine, decrementPlacement, placedCount, addLocationPlacement, addBinPlacement } from '../api/placements';
+import { fetchPlacementsForWine, fetchExternalLocationIds, decrementPlacement, placedCount, addLocationPlacement, addBinPlacement } from '../api/placements';
 import { getBinCells } from '../api/bins';
 import { updateCellarWine } from '../api/cellar';
 import { detectPlacementMismatch, placementWarningBody, expectedSlotSizeMl, bottleSizeLabel } from '../components/BottleSizePicker';
@@ -124,26 +124,36 @@ export async function moveBottlesBetweenRacks(
   return { moved, refused: null };
 }
 
-// Free `n` of a wine's bottles from its alt cellars and bins (not racks), so they
-// can go into a rack. Returns how many were freed.
+// Free `n` of a wine's bottles from its bins and alt cellars (not racks), so they
+// can go into a rack: bins and home alt cellars first, an EXTERNAL cellar only
+// last (an offsite/imported cellar is never robbed while home bottles exist).
+// Returns how many were freed.
 async function releaseFromLocationsAndBins(wineId: string, n: number): Promise<number> {
+  if (n <= 0) return 0;
+  const placements = (await fetchPlacementsForWine(wineId)).filter((x) => x.kind === 'location' || x.kind === 'bin');
+  const external = await fetchExternalLocationIds(
+    placements.filter((p) => p.kind === 'location').map((p) => p.storage_location_id));
+  const isExt = (p: (typeof placements)[number]) =>
+    p.kind === 'location' && !!p.storage_location_id && external.has(p.storage_location_id);
   let freed = 0;
-  for (const p of (await fetchPlacementsForWine(wineId)).filter((x) => x.kind === 'location' || x.kind === 'bin')) {
+  for (const p of [...placements.filter((p) => !isExt(p)), ...placements.filter(isExt)]) {
     if (freed >= n) break;
     freed += await decrementPlacement(p.id, Math.min(n - freed, p.quantity ?? 0));
   }
   return freed;
 }
 
-// Move up to `count` bottles of a wine held in an alt cellar or bin into these
-// free rack slots. One wine = one Cellar List line: the quantity never changes;
-// the bottles are freed from their old place first (so placed never exceeds the
-// quantity), then slotted here. Returns how many landed in the rack — any
-// shortfall (a slot taken meanwhile) stays in Your Full Cellar List, unplaced.
+// Move up to `count` bottles of a wine into these free rack slots — its loose
+// (unplaced) bottles first, then ones freed from its bins / alt cellars. One
+// wine = one Cellar List line: the quantity never changes; stored bottles are
+// freed from their old place first (so placed never exceeds the quantity), then
+// slotted here. Returns how many landed in the rack — any shortfall (a slot
+// taken meanwhile) stays in Your Full Cellar List, unplaced.
 export async function moveIntoRackFromStorage(wine: CellarWine, count: number, rackId: string, freeSlots: SlotPos[]): Promise<number> {
   const n = Math.min(count, freeSlots.length, wine.quantity ?? 1);
   if (n < 1) return 0;
-  await releaseFromLocationsAndBins(wine.id, n);
+  const looseBefore = Math.max(0, (wine.quantity ?? 1) - placedCount(await fetchPlacementsForWine(wine.id)));
+  await releaseFromLocationsAndBins(wine.id, n - looseBefore);
   const loose = Math.max(0, (wine.quantity ?? 1) - placedCount(await fetchPlacementsForWine(wine.id)));
   const placed = await assignSlots(rackId, freeSlots.slice(0, Math.min(n, loose)), wine.id);
   return placed.length;

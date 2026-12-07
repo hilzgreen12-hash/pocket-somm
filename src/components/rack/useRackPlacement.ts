@@ -568,21 +568,23 @@ export function useRackPlacement({ rack, rackId, slotMap, wines, racks, location
 
   // ---- "Select from Cellar List" into the tapped slot(s) ----
 
-  // A wine kept in an alt cellar or bin is MOVED here (the screen asks how many);
-  // an unplaced one (or one in another rack) fills the tapped slots, never more
-  // than its unplaced bottles — each slot is one real bottle.
+  // A wine kept in an alt cellar or bin is MOVED here (the screen asks how many,
+  // counting its loose bottles too — loose ones are used first); an unplaced one
+  // (or one in another rack) fills the tapped slots, never more than its
+  // unplaced bottles — each slot is one real bottle.
   async function placeFromCellarList(wine: CellarWine, targets: SlotPos[]): Promise<MoveIntoRackPrompt | null> {
     if (!rack || targets.length === 0) return null;
     const placements = await fetchPlacementsForWine(wine.id);
     const stored = placements.filter((p) => p.kind === 'location' || p.kind === 'bin');
     const inStorage = placedCount(stored);
+    const unplaced = Math.max(0, (wine.quantity ?? 0) - placedCount(placements));
     if (inStorage > 0) {
       const names = [...new Set(stored.map((p) => (p.kind === 'location'
         ? (locations.find((l) => l.id === p.storage_location_id)?.name ?? 'a home storage location')
         : 'a wine bin')))];
-      return { wine, where: names.join(' and '), max: inStorage, start: targets[0] };
+      if (unplaced > 0) names.unshift('Your Full Cellar List');
+      return { wine, where: names.join(' and '), max: unplaced + inStorage, start: targets[0] };
     }
-    const unplaced = Math.max(0, (wine.quantity ?? 0) - placedCount(placements));
     if (unplaced <= 0) {
       showAlert({
         title: 'No unplaced bottles',
@@ -611,8 +613,9 @@ export function useRackPlacement({ rack, rackId, slotMap, wines, racks, location
     return null;
   }
 
-  // Move `count` bottles of a wine from its alt cellar / bin into free slots
-  // running from `start` (the quantity doesn't change — it's a move).
+  // Move `count` bottles of a wine — its loose ones first, then from its alt
+  // cellar / bin — into free slots running from `start` (the quantity doesn't
+  // change — it's a move).
   async function moveIntoRack(prompt: MoveIntoRackPrompt, count: number) {
     if (!rack) return;
     const occupied = new Set([...Object.keys(slotMap).filter((k) => slotMap[k]?.cellar_wine_id), ...Object.keys(optimisticRef.current)]);

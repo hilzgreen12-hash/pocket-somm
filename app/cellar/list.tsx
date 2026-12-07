@@ -220,7 +220,7 @@ export default function CellarListScreen() {
   const returnToCellar = useReturnToCellar();
   const [moveHome, setMoveHome] = useState<MoveHomeTarget | null>(null);
   const homeLocations = useMemo(() => storageLocations.filter((l) => !l.is_external), [storageLocations]);
-  const place = usePlaceInLocation({ racks, homeLocations, locations: customLocations });
+  const place = usePlaceInLocation({ racks, bins, homeLocations, locations: customLocations });
 
   function openWineActions(w: CellarWine) {
     const externalPls = externalPlacementsOf(w);
