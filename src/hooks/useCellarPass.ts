@@ -68,14 +68,23 @@ export function useCellarPass(targets: CellarWine[], onFinished: () => void) {
     const controller = new AbortController();
     abortRef.current = controller;
     const tried = await loadTried(pass.id);
+    // A wine Vinster actually answered carries estimated_value_at (a "not
+    // found" is stamped too). One without it was never answered — its lookup
+    // errored — so it is not "tried" and gets another go. Earlier builds marked
+    // every wine in a bunch as tried, errors included, and then called the Pass
+    // complete with those wines still empty (41 of 65 on 2026-12-07).
+    for (const w of targets) if (!w.estimated_value_at) tried.delete(w.id);
+    // Wines whose lookup errored on THIS run: skipped for the rest of the run
+    // (so a bad connection can't loop), tried again next time.
+    const failedThisRun = new Set<string>();
     let filledThisRun = 0;
-    let outcome: 'done' | 'limit' | 'allowance' | 'stopped' | 'error' = 'stopped';
+    let outcome: 'done' | 'limit' | 'allowance' | 'stopped' | 'error' | 'retry' = 'stopped';
     // Wines this Pass may still claim (the database enforces the same cap).
     let approvedLeft = Math.max(0, (pass.wine_count ?? 0) - (pass.wines_done ?? 0));
     try {
       while (!controller.signal.aborted) {
-        const todo = targets.filter((w) => !tried.has(w.id));
-        if (todo.length === 0) { outcome = 'done'; break; }
+        const todo = targets.filter((w) => !tried.has(w.id) && !failedThisRun.has(w.id));
+        if (todo.length === 0) { outcome = failedThisRun.size > 0 ? 'retry' : 'done'; break; }
         // Every wine the Pass was approved for has been done → the Pass is complete.
         if (approvedLeft <= 0) { outcome = 'limit'; break; }
         const granted = await claimCellarPassWines(pass.id, Math.min(25, todo.length, approvedLeft));
@@ -86,7 +95,9 @@ export function useCellarPass(targets: CellarWine[], onFinished: () => void) {
         const before = targets.length - todo.length;
         setProgress({ done: before, total: targets.length });
         let finished = 0;
+        const failedIds: string[] = [];
         await updateCellarIntelBatch(batch, {
+          failedIds,
           userId,
           currency: preferences?.defaultCurrency ?? 'GBP',
           findLabels: true,
@@ -102,9 +113,23 @@ export function useCellarPass(targets: CellarWine[], onFinished: () => void) {
         if (controller.signal.aborted && finished < batch.length) {
           await releaseCellarPassWines(pass.id, batch.length - finished).catch(() => {});
         }
-        for (const w of doneNow) tried.add(w.id);
-        filledThisRun += doneNow.length;
+        const failed = new Set(failedIds);
+        for (const w of doneNow) {
+          if (failed.has(w.id)) failedThisRun.add(w.id);
+          else tried.add(w.id);
+        }
+        filledThisRun += doneNow.length - doneNow.filter((w) => failed.has(w.id)).length;
         await saveTried(pass.id, tried);
+        // Errored wines weren't filled: hand their share of the allowance back
+        // so they don't count against the Pass or the day.
+        const failedNow = doneNow.filter((w) => failed.has(w.id)).length;
+        if (failedNow > 0) {
+          await releaseCellarPassWines(pass.id, failedNow).catch(() => {});
+          approvedLeft += failedNow;
+        }
+        // A whole bunch errored: the connection is down — stop rather than
+        // burn through the rest of the list.
+        if (!controller.signal.aborted && failedNow === batch.length) { outcome = 'retry'; break; }
       }
       if (outcome === 'done' || outcome === 'limit') await finishCellarPass(pass.id);
     } catch {
@@ -128,6 +153,12 @@ export function useCellarPass(targets: CellarWine[], onFinished: () => void) {
       showAlert({
         title: "Today's Cellar Pass allowance is used",
         body: `${filledThisRun > 0 ? `Vinster filled ${filledThisRun} ${filledThisRun === 1 ? 'wine' : 'wines'} this time. ` : ''}${left} ${left === 1 ? 'wine is' : 'wines are'} still to go — come back tomorrow and tap Continue Cellar Pass to carry on.`,
+      });
+    } else if (outcome === 'retry') {
+      const missed = targets.filter((w) => !tried.has(w.id)).length;
+      showAlert({
+        title: 'Your Cellar Pass paused',
+        body: `${filledThisRun > 0 ? `Vinster filled ${filledThisRun} ${filledThisRun === 1 ? 'wine' : 'wines'} this time. ` : ''}It couldn't reach ${missed} ${missed === 1 ? 'wine' : 'wines'} — usually the connection. Every wine already filled is saved; tap Continue Cellar Pass to try ${missed === 1 ? 'it' : 'them'} again.`,
       });
     } else if (outcome === 'error') {
       showAlert({ title: 'Your Cellar Pass paused', body: 'Vinster lost its connection. Every wine already filled is saved — tap Continue Cellar Pass to carry on.' });

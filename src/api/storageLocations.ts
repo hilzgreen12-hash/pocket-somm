@@ -58,7 +58,7 @@ export async function createStorageLocation(userId: string, name: string, isExte
   return data as StorageLocation;
 }
 
-// Where an external cellar is kept ("Stored at …" on the wine card).
+// An external cellar's account name ("Account Name: …" on the wine card; column stored_at).
 export async function setStorageLocationStoredAt(id: string, storedAt: string | null): Promise<void> {
   await updateLocation(id, { stored_at: storedAt?.trim() || null });
 }

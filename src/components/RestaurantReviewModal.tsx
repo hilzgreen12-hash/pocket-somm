@@ -241,9 +241,26 @@ export function RestaurantReviewModal({
   const payloadRef = useRef(buildPayload());
   payloadRef.current = buildPayload();
   const currentSnap = JSON.stringify(payloadRef.current);
-  // Initialised to the loaded values — or, when unsaved edits were restored,
-  // to nothing, so the form reads as unsaved until the person saves.
-  const savedSnapRef = useRef(draft ? '' : currentSnap);
+  // Initialised to the visit as saved. A restored draft reads as unsaved only
+  // when it really differs from that: it used to count as unsaved however it
+  // compared, and leaving re-saved it, so an untouched visit asked "Save this
+  // review?" every time it was opened (seen 2026-12-07).
+  const savedSnapRef = useRef<string | null>(null);
+  if (savedSnapRef.current === null) {
+    savedSnapRef.current = JSON.stringify({
+      restaurant_name: (initialName ?? '').trim() || null,
+      city: (city ?? '').trim() || null,
+      restaurant_note: (initialNote ?? '').trim() || null,
+      rating_food: initialRatings?.food ?? null,
+      rating_service: initialRatings?.service ?? null,
+      rating_wine_list: initialRatings?.wineList ?? null,
+      rating_overall: initialRatings?.overall ?? null,
+      rating_value: initialRatings?.value ?? null,
+      rating_atmosphere: initialRatings?.atmosphere ?? null,
+      rating_glassware: initialRatings?.glassware ?? null,
+      is_favourite: isFavourite,
+    });
+  }
   // The place as last written, so only a real rename/move touches the wines.
   const savedPlaceRef = useRef<Place>({ restaurant_name: (initialName ?? '').trim() || null, city: (city ?? '').trim() || null });
   // The form's current values, for keeping as a draft on the way out.
@@ -955,7 +972,7 @@ export function RestaurantReviewModal({
 
             {/* Edits made before stepping away to a wine (or its Wine Intel)
                 come back unsaved — say so, so they're saved on purpose. */}
-            {draftRestored ? (
+            {draftRestored && dirtyRef.current ? (
               <Text style={styles.draftNote}>Your unsaved changes are here — press Save to keep them.</Text>
             ) : null}
 

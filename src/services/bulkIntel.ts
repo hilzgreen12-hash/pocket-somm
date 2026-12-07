@@ -253,6 +253,10 @@ export async function updateCellarIntelBatch(
     cellarPass?: boolean;
     onProgress?: (done: number, total: number) => void;
     signal?: AbortSignal;
+    // Filled with the ids of wines whose lookup errored (connection, server) —
+    // not answered, so worth another go. Wines Vinster answered "not found"
+    // are stamped as tried and NOT listed here.
+    failedIds?: string[];
   },
 ): Promise<CellarWine[]> {
   if (!canEditCellar()) return [];
@@ -268,10 +272,12 @@ export async function updateCellarIntelBatch(
       try {
         const { result, filled } = await updateOne(w, opts.currency, !!opts.findLabels, !!opts.cellarPass);
         if (result === 'not-valued') notValued.push(w.id);
+        if (result === 'failed') opts.failedIds?.push(w.id);
         if (!filled) unfilled.push(w);
       } catch {
         // The write failed — skip; partial progress beats failing the lot.
         unfilled.push(w);
+        opts.failedIds?.push(w.id);
       } finally {
         done += 1;
         opts.onProgress?.(done, todo.length);

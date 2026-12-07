@@ -310,7 +310,7 @@ export default function ImportCellarScreen() {
   // Whether a NEW import location is stored externally (offsite) vs at home — so it
   // files under "All Wines Stored Externally" vs "All Wines At Home" in the list.
   const [newLocationExternal, setNewLocationExternal] = useState(false);
-  // Where an external cellar is ("Octavian, Corsham") — required for external.
+  // An external cellar's account name (column stored_at) — required for external.
   const [newLocationStoredAt, setNewLocationStoredAt] = useState('');
   const [savingLocation, setSavingLocation] = useState(false);
   // Reviews import summary: reviews added, across how many wines, and exact
@@ -1280,16 +1280,16 @@ export default function ImportCellarScreen() {
               <Text style={[styles.homeExtText, newLocationExternal && styles.homeExtTextOn]}>Stored externally</Text>
             </TouchableOpacity>
           </View>
-          {/* An external cellar also says where it is — shown on each wine
-              card as "Stored at …". */}
+          {/* An external cellar also takes the account name — shown on each
+              wine card as "Account Name: …" (owner, 2026-12-07). */}
           {newLocationExternal ? (
             <>
-              <Text style={[styles.sectionLabel, { marginTop: spacing.md }]}>Where is it stored?</Text>
+              <Text style={[styles.sectionLabel, { marginTop: spacing.md }]}>Account Name</Text>
               <TextInput
                 style={styles.newLocInput}
                 value={newLocationStoredAt}
                 onChangeText={setNewLocationStoredAt}
-                placeholder="e.g. Octavian, Corsham"
+                placeholder="The name on your account"
                 placeholderTextColor={colors.textMuted}
               />
             </>
