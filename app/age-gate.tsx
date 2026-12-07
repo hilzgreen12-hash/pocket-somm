@@ -192,7 +192,7 @@ export default function AgeGateScreen() {
               onChangeText={onDayChange}
               placeholder="DD"
               placeholderTextColor={colors.textMuted}
-              keyboardType="number-pad"
+              keyboardType="number-pad" inputAccessoryViewID="numpadDone"
               maxLength={2}
               autoFocus
             />
@@ -206,7 +206,7 @@ export default function AgeGateScreen() {
               onChangeText={onMonthChange}
               placeholder="MM"
               placeholderTextColor={colors.textMuted}
-              keyboardType="number-pad"
+              keyboardType="number-pad" inputAccessoryViewID="numpadDone"
               maxLength={2}
             />
           </View>
@@ -219,7 +219,7 @@ export default function AgeGateScreen() {
               onChangeText={onYearChange}
               placeholder="YYYY"
               placeholderTextColor={colors.textMuted}
-              keyboardType="number-pad"
+              keyboardType="number-pad" inputAccessoryViewID="numpadDone"
               maxLength={4}
             />
           </View>

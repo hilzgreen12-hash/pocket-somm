@@ -51,7 +51,7 @@ export function ArchiveNoteModal({ visible, title, body, busy, confirmLabel = 'S
                 style={styles.input}
                 value={count}
                 onChangeText={(t) => setCount(t.replace(/[^0-9]/g, '').slice(0, 3))}
-                keyboardType="number-pad"
+                keyboardType="number-pad" inputAccessoryViewID="numpadDone"
                 placeholder="1"
                 placeholderTextColor={colors.textMuted}
                 selectTextOnFocus

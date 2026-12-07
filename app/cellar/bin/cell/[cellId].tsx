@@ -391,7 +391,7 @@ export default function BinCellScreen() {
             <TextInput style={styles.input} value={draft?.producer} onChangeText={(t) => setDraft((d) => d && ({ ...d, producer: t }))} placeholder="Producer" placeholderTextColor={colors.textMuted} />
             <View style={styles.inputRow}>
               <TextInput style={[styles.input, { flex: 1 }]} value={draft?.region} onChangeText={(t) => setDraft((d) => d && ({ ...d, region: t }))} placeholder="Region" placeholderTextColor={colors.textMuted} />
-              <TextInput style={[styles.input, { width: 96 }]} value={draft?.vintage} onChangeText={(t) => setDraft((d) => d && ({ ...d, vintage: t }))} placeholder="Vintage" placeholderTextColor={colors.textMuted} keyboardType="number-pad" />
+              <TextInput style={[styles.input, { width: 96 }]} value={draft?.vintage} onChangeText={(t) => setDraft((d) => d && ({ ...d, vintage: t }))} placeholder="Vintage" placeholderTextColor={colors.textMuted} keyboardType="number-pad" inputAccessoryViewID="numpadDone" />
             </View>
 
             <Text style={styles.sheetLabel}>Format</Text>
@@ -402,7 +402,7 @@ export default function BinCellScreen() {
               style={[styles.input, { width: 120 }]}
               value={draft?.quantity ? String(draft.quantity) : ''}
               onChangeText={(t) => setDraft((d) => d && ({ ...d, quantity: parseInt(t.replace(/[^0-9]/g, ''), 10) || 0 }))}
-              keyboardType="number-pad"
+              keyboardType="number-pad" inputAccessoryViewID="numpadDone"
               placeholder="e.g. 6"
               placeholderTextColor={colors.textMuted}
             />
@@ -472,7 +472,7 @@ export default function BinCellScreen() {
               style={styles.input}
               value={moveQty}
               onChangeText={(t) => setMoveQty(t.replace(/[^0-9]/g, '').slice(0, 4))}
-              keyboardType="number-pad"
+              keyboardType="number-pad" inputAccessoryViewID="numpadDone"
               placeholder="Number of bottles"
               placeholderTextColor={colors.textMuted}
             />

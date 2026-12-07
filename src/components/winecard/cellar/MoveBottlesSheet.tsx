@@ -36,9 +36,11 @@ export function MoveBottlesSheet({ visible, wine, data, actions, onClose }: {
       <StoragePickerSheet
         visible={visible}
         title={`Move ${title} to…`}
-        racks={data.racks}
-        bins={data.bins}
-        homeLocations={data.homeLocations}
+        // Only places these bottles can actually move to — not the one they
+        // are all already in (owner, 2026-12-07).
+        racks={data.racks.filter((r) => data.movableTo({ kind: 'rack', id: r.id, name: r.name }) > 0)}
+        bins={data.bins.filter((b) => data.movableTo({ kind: 'bin', id: b.id, name: b.name }) > 0)}
+        homeLocations={data.homeLocations.filter((l) => data.movableTo({ kind: 'location', id: l.id, name: l.name }) > 0)}
         onPick={pick}
         onClose={onClose}
       >

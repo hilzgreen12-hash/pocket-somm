@@ -615,7 +615,7 @@ export function AddChosenWineModal({ visible, onClose, onSaved, initial, labelIm
                           onChangeText={edited((text: string) => setVintage(text.replace(/[^0-9]/g, '').slice(0, 4)))}
                           placeholder="Vintage"
                           placeholderTextColor={colors.textMuted}
-                          keyboardType="numeric"
+                          keyboardType="numeric" inputAccessoryViewID="numpadDone"
                           maxLength={4}
                         />
                         <TextInput style={styles.inputInline} value={region} onChangeText={edited(setRegion)} placeholder="Region" placeholderTextColor={colors.textMuted} selection={justFilled ? { start: 0, end: 0 } : undefined} onFocus={() => setJustFilled(false)} />

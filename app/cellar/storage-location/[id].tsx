@@ -150,8 +150,13 @@ export default function StorageLocationScreen() {
       return;
     }
     const others = placements.filter((p) => !isHere(p) && (p.quantity ?? 0) > 0);
-    // Only unplaced bottles: nothing to move them from, so just file them here.
-    if (others.length === 0) { void executeMove(w, movable); return; }
+    // Only unplaced bottles: nothing to move them from. One is filed straight
+    // here; several ask how many first (owner, 2026-12-07 — all 16 used to move).
+    if (others.length === 0) {
+      if (movable === 1) { void executeMove(w, 1); return; }
+      setMoveModal({ wine: w, max: movable, body: `You have ${movable} bottles of ${header} not yet placed. How many are going here?` });
+      return;
+    }
     const where = listNames(describeElsewhere(others, Math.max(0, total - placedCount(placements))));
     if (movable === 1) {
       showAlert({

@@ -35,7 +35,7 @@ export function CountModal({ prompt, busy = false, onClose }: { prompt: CountPro
             style={sheet.input}
             value={value}
             onChangeText={(t) => setValue(t.replace(/[^0-9]/g, '').slice(0, 3))}
-            keyboardType="number-pad"
+            keyboardType="number-pad" inputAccessoryViewID="numpadDone"
             placeholder="1"
             placeholderTextColor={colors.textMuted}
             maxLength={3}

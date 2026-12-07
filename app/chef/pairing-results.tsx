@@ -416,7 +416,7 @@ export default function PairingResultsScreen() {
                   style={styles.input}
                   value={bottleCount}
                   onChangeText={setBottleCount}
-                  keyboardType="number-pad"
+                  keyboardType="number-pad" inputAccessoryViewID="numpadDone"
                   placeholder="1"
                   placeholderTextColor={colors.textMuted}
                   maxLength={3}

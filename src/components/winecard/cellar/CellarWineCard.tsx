@@ -144,7 +144,7 @@ export function CellarWineCard({ wine, intel, canEdit, cameFromReviews, tappedSl
     const sources = data.archiveSources;
     if (input.count < wine.quantity && !tappedSlot && sources.length > 1) {
       showAlert({
-        title: 'Archive the bottle from which location?',
+        title: input.count === 1 ? 'Archive the bottle from which location?' : 'Archive the bottles from which location?',
         body: 'This wine is split across more than one place — choose where these bottles come from.',
         buttons: [
           ...sources.map((src: ArchiveSource) => ({ text: `${src.label} · ${src.count} bottle${src.count === 1 ? '' : 's'}`, onPress: () => void actions.archive({ ...input, source: src }) })),

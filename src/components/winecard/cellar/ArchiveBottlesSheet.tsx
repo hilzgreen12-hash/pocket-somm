@@ -51,7 +51,7 @@ export function ArchiveBottlesSheet({ visible, wine, initialCount, working, onAr
           {wine.quantity > 1 ? (
             <>
               <Text style={s.fieldLabel}>How many of your {wine.quantity} bottles?</Text>
-              <TextInput style={s.input} value={count} onChangeText={setCount} keyboardType="number-pad" placeholder="1" placeholderTextColor={colors.textMuted} />
+              <TextInput style={s.input} value={count} onChangeText={setCount} keyboardType="number-pad" inputAccessoryViewID="numpadDone" placeholder="1" placeholderTextColor={colors.textMuted} />
             </>
           ) : null}
 

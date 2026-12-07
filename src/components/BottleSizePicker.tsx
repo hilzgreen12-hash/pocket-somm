@@ -152,7 +152,7 @@ export function BottleSizePicker({ value, onChange }: Props) {
             onChangeText={onCustomChange}
             placeholder="e.g. 62"
             placeholderTextColor={colors.textMuted}
-            keyboardType="number-pad"
+            keyboardType="number-pad" inputAccessoryViewID="numpadDone"
             maxLength={4}
           />
           <Text style={styles.customSuffix}>cl</Text>

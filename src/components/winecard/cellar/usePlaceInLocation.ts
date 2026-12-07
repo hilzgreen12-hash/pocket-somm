@@ -75,20 +75,29 @@ export function usePlaceInLocation(dest: PlaceDestinations) {
   }
 
   // `known` is the wine's placements as last loaded, used if the fresh read fails.
-  function openPlaceMenu(wine: CellarWine, known: CellarPlacement[]) {
+  // `onAddNew` (the wine card) offers "+ Add New Location" — the same way in as
+  // Add Bottles — so the menu is never a dead end (owner, 2026-12-07).
+  function openPlaceMenu(wine: CellarWine, known: CellarPlacement[], onAddNew?: () => void) {
     const buttons = [
       ...dest.racks.map((r) => ({ text: r.name, onPress: () => void placeInRack(wine, known, r.id) })),
       ...dest.homeLocations.map((l) => ({ text: l.name, onPress: () => void fileInLocation(wine, known, l.id) })),
       ...dest.locations.map((l) => ({ text: l.name, onPress: () => void tagWithFilter(wine, l.id) })),
     ];
+    const addNew = onAddNew ? [{ text: '+ Add New Location', style: 'gold' as const, onPress: () => setTimeout(onAddNew, 250) }] : [];
     if (buttons.length === 0) {
-      showAlert({ title: 'No locations yet', body: 'Create a rack, fridge or home storage location first, then you can add wines to it.' });
+      showAlert({
+        title: 'No locations yet',
+        body: onAddNew
+          ? 'Set up a rack, fridge, bin or alt cellar, then place your bottles in it.'
+          : 'Create a rack, fridge or home storage location first, then you can add wines to it.',
+        buttons: onAddNew ? [...addNew, { text: 'Cancel', style: 'cancel' as const }] : undefined,
+      });
       return;
     }
     showAlert({
       title: 'Add to Location',
       body: 'Place in a Home Storage Location.',
-      buttons: [...buttons, { text: 'Cancel', style: 'cancel' as const }],
+      buttons: [...buttons, ...addNew, { text: 'Cancel', style: 'cancel' as const }],
     });
   }
 

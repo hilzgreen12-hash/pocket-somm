@@ -97,7 +97,7 @@ export function WineReviewFields({
           const n = parseInt(digits, 10);
           if (!isNaN(n)) onScore(Math.min(100, Math.max(0, n)));
         }}
-        keyboardType="number-pad"
+        keyboardType="number-pad" inputAccessoryViewID="numpadDone"
         placeholder="e.g. 92"
         placeholderTextColor={colors.textMuted}
         maxLength={3}
@@ -141,7 +141,7 @@ export function WineReviewFields({
           onChangeText={(t) => { const v = t.replace(/[^0-9]/g, '').slice(0, 4); setFromYear(v); emitDrinkingWindow(v, toYear); }}
           placeholder="From (e.g. 2026)"
           placeholderTextColor={colors.textMuted}
-          keyboardType="number-pad"
+          keyboardType="number-pad" inputAccessoryViewID="numpadDone"
           maxLength={4}
         />
         <Text style={styles.dwDash}>–</Text>
@@ -151,7 +151,7 @@ export function WineReviewFields({
           onChangeText={(t) => { const v = t.replace(/[^0-9]/g, '').slice(0, 4); setToYear(v); emitDrinkingWindow(fromYear, v); }}
           placeholder="To (e.g. 2032)"
           placeholderTextColor={colors.textMuted}
-          keyboardType="number-pad"
+          keyboardType="number-pad" inputAccessoryViewID="numpadDone"
           maxLength={4}
         />
       </View>
@@ -166,7 +166,7 @@ export function WineReviewFields({
               style={styles.priceInput}
               value={pricePaid}
               onChangeText={(t) => onPricePaid(t.replace(/[^0-9.]/g, ''))}
-              keyboardType="decimal-pad"
+              keyboardType="decimal-pad" inputAccessoryViewID="numpadDone"
               placeholder="0"
               placeholderTextColor={colors.textMuted}
             />

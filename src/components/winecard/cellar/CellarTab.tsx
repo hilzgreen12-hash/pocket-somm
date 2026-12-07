@@ -182,7 +182,9 @@ export function CellarTab({ wine, data, canEdit, moving, onPlace, onAddToLocatio
           <>
             {/* Rule between the storage locations (white) and the commands (gold). */}
             <View style={s.cellarCommandRule} />
-            {entries.length === 0 ? (
+            {/* Shown while any bottle is still unplaced, not only before the
+                first placement (owner, 2026-12-07). */}
+            {entries.length === 0 || unplaced > 0 ? (
               <TouchableOpacity onPress={onAddToLocation}><Text style={[s.statAction, s.cellarCommand]}>Add to Location →</Text></TouchableOpacity>
             ) : null}
             <TouchableOpacity onPress={onAdd} activeOpacity={0.7}><Text style={[s.statAction, s.cellarCommand]}>Add Bottles →</Text></TouchableOpacity>

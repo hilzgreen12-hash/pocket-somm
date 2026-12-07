@@ -210,6 +210,10 @@ export function useBottleActions(wine: CellarWine, data: WineCardData, opts: { t
         await updateCellarWine(wine.id, { awaiting_placement: true, awaiting_placement_unit_id: dest.id });
       }
       refresh();
+      // The card's own split (placements) is fetched fresh before anything is
+      // confirmed, so it never shows the old numbers (owner, 2026-12-07: it
+      // lagged ~10s after a move).
+      await qc.refetchQueries({ queryKey: ['placements', wine.id] }).catch(() => {});
       if (dest.kind === 'rack') router.push(`/cellar/rack/${dest.id}?placeWine=${wine.id}&placeLimit=${ready}`);
       else if (dest.kind === 'bin') router.push(`/cellar/bin/${dest.id}?highlight=${wine.id}`);
       else if (dest.kind === 'location') router.push(`/cellar/storage-location/${dest.id}?highlight=${wine.id}`);
@@ -252,7 +256,7 @@ export function useBottleActions(wine: CellarWine, data: WineCardData, opts: { t
     deleteBottles,
     addBottles,
     move,
-    openPlaceMenu: () => place.openPlaceMenu(wine, data.placements),
+    openPlaceMenu: () => place.openPlaceMenu(wine, data.placements, addToNewLocation),
     addToNewLocation,
     chooseArchiveFilter,
     packagingLocationId: place.packaging?.locationId ?? null,

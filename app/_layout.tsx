@@ -8,6 +8,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { AppBottomBar } from '../src/components/AppBottomBar';
+import { NumpadDoneBar } from '../src/components/NumpadDoneBar';
 import { FoundBannerHost } from '../src/components/FoundBanner';
 import { ScanCloudBackfillRunner } from '../src/components/ScanCloudBackfillRunner';
 import { SignedInGuard } from '../src/components/SignedInGuard';
@@ -324,6 +325,8 @@ export default function RootLayout() {
           </View>
           <StatusBar style="light" />
           <AppAlertHost />
+          {/* "Done" above iPhone number pads (fields opt in by nativeID). */}
+          <NumpadDoneBar />
           {/* The optional note asked for before every share. */}
           <ShareNoteHost />
         </AuthProvider>
