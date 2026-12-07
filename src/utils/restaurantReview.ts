@@ -23,12 +23,18 @@ export function sessionsWithWines(chosenWines: ChosenWine[]): Set<string> {
   return new Set(chosenWines.map((cw) => cw.scan_session_id).filter((id): id is string => !!id));
 }
 
+// Session ids that have a lineup matched to them (lineup_archives.restaurant_session_id).
+// Pass alongside sessionsWithWines: a visit with only a lineup still counts.
+export function sessionsWithLineups(lineups: { restaurant_session_id: string | null }[]): Set<string> {
+  return new Set(lineups.map((l) => l.restaurant_session_id).filter((id): id is string => !!id));
+}
+
 // Every scan creates a nameless scan_sessions row (for Recent Scans), so a row
 // only counts as a restaurant visit once the user has put something on it.
-// Ratings-only, photo-only and wines-only visits count too — otherwise they'd be
-// saved but impossible to find or delete.
-export function isRestaurantVisit(v: RestaurantVisit, withWines: Set<string>): boolean {
-  return !!v.restaurantName?.trim() || hasRestaurantReview(v) || !!v.restaurantPhotoPath || withWines.has(v.id);
+// Ratings-only, photo-only, wines-only and lineup-only visits count too —
+// otherwise they'd be saved but impossible to find or delete.
+export function isRestaurantVisit(v: RestaurantVisit, withWines: Set<string>, withLineups?: Set<string>): boolean {
+  return !!v.restaurantName?.trim() || hasRestaurantReview(v) || !!v.restaurantPhotoPath || withWines.has(v.id) || !!withLineups?.has(v.id);
 }
 
 // "N Restaurants · M Reviews": restaurants are distinct names (each unnamed
