@@ -9,6 +9,7 @@
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js';
 import { requireSignedIn } from '../_shared/auth.ts';
+import { checkRateLimit } from '../_shared/rateLimit.ts';
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY')! });
 
@@ -20,6 +21,9 @@ Deno.serve(async (req) => {
   try {
     const auth = await requireSignedIn(req);
     if (auth instanceof Response) return auth;
+    // Per-user spend limit (2026-12-07 sweep: was unlimited) — Anthropic.
+    const limited = await checkRateLimit(auth.userId, 'ask-my-data', 40, 150);
+    if (limited) return limited;
 
     const { question, history, cellarOwnerId } = await req.json().catch(() => ({}));
     // Earlier turns of the same chat (follow-up questions refer back to them).

@@ -13,6 +13,7 @@
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import JSZip from 'npm:jszip';
 import { requireSignedIn } from '../_shared/auth.ts';
+import { checkRateLimit } from '../_shared/rateLimit.ts';
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY')! });
 
@@ -57,6 +58,9 @@ Deno.serve(async (req) => {
   try {
     const auth = await requireSignedIn(req);
     if (auth instanceof Response) return auth;
+    // Per-user spend limit (2026-12-07 sweep: was unlimited) — Anthropic; no app caller today.
+    const limited = await checkRateLimit(auth.userId, 'extract-document-text', 20, 60);
+    if (limited) return limited;
 
     const { base64, kind } = await req.json().catch(() => ({}));
     if (typeof base64 !== 'string' || !base64) {

@@ -11,6 +11,7 @@
 //   SERPER_API_KEY — your serper.dev API key
 
 import { requireSignedIn } from '../_shared/auth.ts';
+import { checkRateLimit } from '../_shared/rateLimit.ts';
 
 const SERPER_API_KEY = Deno.env.get('SERPER_API_KEY') ?? '';
 
@@ -26,6 +27,9 @@ Deno.serve(async (req) => {
   try {
     const auth = await requireSignedIn(req);
     if (auth instanceof Response) return auth;
+    // Per-user spend limit (2026-12-07 sweep: was unlimited) — Serper credits; runs once per wine in Cellar Pass / Update All, so room for those.
+    const limited = await checkRateLimit(auth.userId, 'label-image-search', 120, 400);
+    if (limited) return limited;
 
     if (!SERPER_API_KEY) {
       return json({ images: [], error: 'Image search is not configured.' }, 200);

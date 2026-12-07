@@ -6,8 +6,9 @@ import { requireSignedIn } from '../_shared/auth.ts';
 //     → records the request and emails Vinster's owner, who approves or
 //       declines from the links in that email. One open request per user.
 //   GET ?approve=<token> | ?decline=<token>
-//     → the links in that email. Plain-text reply (Supabase serves function
-//       HTML as text).
+//     → the links in that email: they only ASK, showing a confirm link
+//   GET ?approve=<token>&confirm=yes | ?decline=<token>&confirm=yes
+//     → acts. Plain-text replies (Supabase serves function HTML as text).
 // Deployed with --no-verify-jwt so the email links open in a browser; the POST
 // checks the caller's sign-in itself.
 //
@@ -31,6 +32,23 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const PASS_COLUMNS = 'id, user_id, cellar_name, wine_count, bottle_count, note, status, created_at, approved_at, terms_accepted_at, finished_at, wines_done, day_date, day_count';
+
+// The email's links only ASK (2026-12-07 sweep): mail security scanners open
+// every link in an email, which used to approve or decline the Pass on the
+// spot. Opening a link now changes nothing and shows a second "confirm" link;
+// only that one acts. (Supabase serves function pages as plain text, so a page
+// with a button isn't possible — a scanner doesn't follow links in the plain
+// text it fetched.)
+async function askToConfirm(token: string, decision: 'approved' | 'declined'): Promise<Response> {
+  if (!UUID.test(token)) return text('This link is not valid.', 400);
+  const { data } = await supabase.from('cellar_pass_requests').select('cellar_name, wine_count, status').eq('review_token', token).maybeSingle();
+  if (!data) return text('This link is not valid.');
+  if (data.status !== 'requested') return text(`This Cellar Pass has already been ${data.status}.`);
+  const what = `${data.cellar_name ?? 'Cellar'} (${data.wine_count} wines)`;
+  const base = `${Deno.env.get('SUPABASE_URL')}/functions/v1/cellar-pass`;
+  const link = `${base}?${decision === 'approved' ? 'approve' : 'decline'}=${token}&confirm=yes`;
+  return text(`${decision === 'approved' ? 'Approve' : 'Decline'} the Cellar Pass for ${what}?\n\nNothing has changed yet. To ${decision === 'approved' ? 'approve' : 'decline'} it, open this link:\n\n${link}`);
+}
 
 async function review(token: string, decision: 'approved' | 'declined'): Promise<Response> {
   if (!UUID.test(token)) return text('This link is not valid.', 400);
@@ -72,7 +90,8 @@ async function emailOwner(pass: { cellar_name: string | null; wine_count: number
   const html = `<p>A Vinster user has asked for a Cellar Pass.</p>
 <table cellpadding="4">${rows.map(([k, v]) => `<tr><td><b>${esc(k)}</b></td><td>${esc(v)}</td></tr>`).join('')}</table>
 <p>At up to 100 wines a day this Pass takes about ${Math.max(1, Math.ceil(pass.wine_count / 100))} day(s).</p>
-<p><a href="${approve}">Approve this Cellar Pass</a> &nbsp;·&nbsp; <a href="${decline}">Decline</a></p>`;
+<p><a href="${approve}">Approve this Cellar Pass</a> &nbsp;·&nbsp; <a href="${decline}">Decline</a></p>
+<p>Each link opens a page asking you to confirm — nothing changes until you open its confirm link.</p>`;
   try {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -100,8 +119,9 @@ Deno.serve(async (req) => {
       const url = new URL(req.url);
       const approve = url.searchParams.get('approve');
       const decline = url.searchParams.get('decline');
-      if (approve) return await review(approve, 'approved');
-      if (decline) return await review(decline, 'declined');
+      const confirmed = url.searchParams.get('confirm') === 'yes';
+      if (approve) return await (confirmed ? review(approve, 'approved') : askToConfirm(approve, 'approved'));
+      if (decline) return await (confirmed ? review(decline, 'declined') : askToConfirm(decline, 'declined'));
       return text('Nothing to do.', 400);
     }
     if (req.method !== 'POST') return text('Method not allowed', 405);
