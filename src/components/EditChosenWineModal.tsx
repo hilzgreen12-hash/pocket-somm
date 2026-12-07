@@ -6,10 +6,8 @@ import { uploadLabelImage } from '../api/labelPhotos';
 import { LabelThumb } from './LabelThumb';
 import { DateInput } from './DateInput';
 import { ensureMediaPermission } from '../utils/mediaPermissions';
-import { AddPhotoThumb } from './AddPhotoThumb';
 import { ReviewCardHeader, ReviewedLineEditable } from './ReviewCardHeader';
 import { LabelPhotoViewer } from './LabelPhotoViewer';
-import { useAttachLabelPhoto } from '../hooks/useAttachLabelPhoto';
 import { useQueryClient } from '@tanstack/react-query';
 import { useChosenWines } from '../hooks/useChosenWines';
 import { useAuth } from '../hooks/useAuth';
@@ -37,7 +35,6 @@ export function EditChosenWineModal({ wine, visible, onClose, onSaved, initialId
   const { update, remove } = useChosenWines();
   const { session } = useAuth();
   const qc = useQueryClient();
-  const attachPhoto = useAttachLabelPhoto();
 
   const [userScore, setUserScore] = useState<number | null>(null);
   const [tastingNote, setTastingNote] = useState('');      // Your Review
@@ -309,20 +306,13 @@ export function EditChosenWineModal({ wine, visible, onClose, onSaved, initialId
               region={wine.region}
               grape={wine.grape}
               thumbnail={wine.label_image_path ? (
-                <TouchableOpacity
-                  onPress={() => setLabelViewerOpen(true)}
-                  onLongPress={() => attachPhoto.present({ kind: 'chosen', wineId: wine.id, producer: wine.producer, wineName: wine.wine_name, hasPhoto: true })}
-                  delayLongPress={350}
-                  activeOpacity={0.85}
-                >
+                // The Label pop-up (change / find online / remove photo) lives on
+                // the wine review card now — long-press its thumbnail.
+                <TouchableOpacity onPress={() => setLabelViewerOpen(true)} activeOpacity={0.85}>
                   <LabelThumb path={wine.label_image_path} fallbackText={wine.wine_name} style={styles.headerThumb} radius={5} frame={0} />
                 </TouchableOpacity>
               ) : (
-                <AddPhotoThumb
-                  style={styles.headerThumb}
-                  radius={5}
-                  onPress={() => attachPhoto.present({ kind: 'chosen', wineId: wine.id, producer: wine.producer, wineName: wine.wine_name })}
-                />
+                <LabelThumb path={null} fallbackText={wine.wine_name} style={styles.headerThumb} radius={5} frame={0} />
               )}
             />
 

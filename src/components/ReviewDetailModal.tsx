@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { router } from 'expo-router';
 import { Modal, View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { formatCurrency } from '../constants/currency';
@@ -32,7 +33,7 @@ function fmtDate(date: string | null): string {
 }
 
 export function ReviewDetailModal({
-  review, visible, onClose, onAddReview, onEditEntry, onDeleteEntry, thumbPath, onAddPhoto,
+  review, visible, onClose, onAddReview, onEditEntry, onDeleteEntry, thumbPath, onAddPhoto, onChangePhoto,
   cellarBottles = 0, archiveBottles = 0, onShare, onNoteGenerated, onSavePersonalNote, communityStatus, onCommunity,
 }: {
   review: UnifiedReview | null;
@@ -43,6 +44,8 @@ export function ReviewDetailModal({
   onDeleteEntry: (entry: UnifiedEntry) => Promise<void>;
   thumbPath?: string | null;
   onAddPhoto?: () => void;
+  // Long-press the thumbnail: the Label pop-up (change / find online / remove).
+  onChangePhoto?: () => void;
   cellarBottles?: number;
   archiveBottles?: number;
   onShare?: () => void;
@@ -175,7 +178,7 @@ export function ReviewDetailModal({
               back / Share controls above it. */}
           <View style={styles.headerRow}>
             {thumbPath ? (
-              <TouchableOpacity onPress={() => setViewerOpen(true)} activeOpacity={0.85}>
+              <TouchableOpacity onPress={() => setViewerOpen(true)} onLongPress={onChangePhoto} delayLongPress={350} activeOpacity={0.85}>
                 <LabelThumb path={thumbPath} fallbackText={review.title} style={styles.headerThumb} radius={5} frame={0} />
               </TouchableOpacity>
             ) : (
@@ -269,7 +272,25 @@ export function ReviewDetailModal({
                   </View>
                 ) : null}
 
-                {place ? <Text style={styles.originLine}>You had this wine at {place}</Text> : null}
+                {place ? (() => {
+                  // A review saved from a restaurant visit links to that
+                  // restaurant's review (same target as the wine cards' "View").
+                  const sessionId = e.ref.kind === 'chosen' ? e.ref.row.scan_session_id : null;
+                  return (
+                    <View style={styles.originRow}>
+                      <Text style={styles.originLine}>You had this wine at {place}</Text>
+                      {sessionId ? (
+                        <TouchableOpacity
+                          onPress={() => { onClose(); setTimeout(() => router.push(`/restaurants/reviews?openSession=${sessionId}` as any), 350); }}
+                          activeOpacity={0.7}
+                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                        >
+                          <Text style={styles.originLink}>Open Restaurant Review</Text>
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
+                  );
+                })() : null}
 
                 {(e.note ?? '').trim() ? (
                   <Text style={styles.sectionBody}>{e.note}</Text>
@@ -428,6 +449,9 @@ const styles = StyleSheet.create({
   // Larger date · location stamp; concise origin line beneath it in white, smaller.
   stamp: { fontFamily: fonts.bodySemibold, fontSize: 17, color: colors.text, flex: 1 },
   originLine: { fontFamily: fonts.bodyRegular, fontSize: 13, color: colors.gold, marginTop: spacing.sm },
+  // The origin line with its "Open Restaurant Review" link beside it (wraps on narrow screens).
+  originRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: spacing.sm },
+  originLink: { fontFamily: fonts.headingSemibold, fontSize: 13, color: colors.gold, textDecorationLine: 'underline', marginTop: spacing.sm },
   entryActions: { flexDirection: 'row', gap: spacing.md },
   editLink: { fontFamily: fonts.headingSemibold, fontSize: 14, color: colors.gold, textDecorationLine: 'underline' },
   deleteLink: { fontFamily: fonts.bodyRegular, fontSize: 14, color: colors.textMuted, textDecorationLine: 'underline' },

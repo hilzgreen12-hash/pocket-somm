@@ -548,12 +548,12 @@ export default function ChosenWinesScreen() {
     return own ?? cellarPhotoByIdentity.get(reviewIdentityKey(itemIdentity(it))) ?? null;
   }
   // Where an added photo goes: the review's newest chosen row, else its bottle.
-  function presentAddPhoto(it: ListItem) {
+  function presentAddPhoto(it: ListItem, hasPhoto = false) {
     const row = it.kind === 'awaiting' ? it.pick : it.card.chosenRows.find(chosenHasReview);
     const bottle = it.kind === 'review' ? it.card.cellarWines[0] : undefined;
     const target = row ?? bottle;
     if (!target) return;
-    attachPhoto.present({ kind: row ? 'chosen' : 'cellar', wineId: target.id, producer: target.producer, wineName: target.wine_name });
+    attachPhoto.present({ kind: row ? 'chosen' : 'cellar', wineId: target.id, producer: target.producer, wineName: target.wine_name, hasPhoto });
   }
 
   // ---- Deleting a whole wine (long-press) ---------------------------------------------
@@ -1002,6 +1002,7 @@ export default function ChosenWinesScreen() {
         onClose={closeDetail}
         onShare={() => { if (detailCard) void handleShareReview(detailCard); }}
         onAddPhoto={() => { if (detailCard) presentAddPhoto({ kind: 'review', card: detailCard }); }}
+        onChangePhoto={() => { if (detailCard) presentAddPhoto({ kind: 'review', card: detailCard }, true); }}
         onAddReview={() => {
           const card = detailCard; if (!card) return;
           returnToDetailRef.current = card.key;

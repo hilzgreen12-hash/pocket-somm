@@ -164,7 +164,7 @@ export default function CellarTab() {
 
   return (
     <TabSwipeView style={styles.container}>
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 20, paddingTop }}>
+    <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 20, paddingTop }}>
 
       <VinsterHeader blank />
 

@@ -178,7 +178,7 @@ export default function FindPairingScreen() {
   }
 
   return (
-    <KeyboardAwareScrollView style={styles.container} contentContainerStyle={styles.content} bottomOffset={24}>
+    <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" style={styles.container} contentContainerStyle={styles.content} bottomOffset={24}>
       {/* Cellar-style header bar — Back / title / spacer. */}
       <View style={styles.headerBar}>
         <TouchableOpacity onPress={() => router.back()} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>

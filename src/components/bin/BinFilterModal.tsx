@@ -23,7 +23,7 @@ export function BinFilterModal({ filters, entries }: { filters: ReturnType<typeo
             placeholderTextColor={colors.textMuted}
           />
           <Text style={styles.sheetLabel}>Wines in this filter</Text>
-          <ScrollView style={{ maxHeight: 280 }} nestedScrollEnabled>
+          <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 280 }} nestedScrollEnabled>
             {wines.length === 0 ? (
               <Text style={styles.emptyList}>No wines in this bin yet.</Text>
             ) : wines.map(({ wine, label }) => {

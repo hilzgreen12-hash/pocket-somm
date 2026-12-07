@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Modal, View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { Modal, View, Text, TouchableOpacity, StyleSheet, Platform, Keyboard } from 'react-native';
+import { FullWindowOverlay } from 'react-native-screens';
 import { colors, spacing } from '../constants/theme';
 import { fonts } from '../constants/fonts';
 
@@ -112,8 +113,15 @@ export function AppAlertHost() {
   const links = rawButtons.filter((b) => b.style === 'link');
   const cancels = rawButtons.filter((b) => isCancelStyle(b.style));
 
-  return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={dismissable ? close : undefined}>
+  // iPhone: a React Native Modal is presented by the view controller that holds
+  // it — for this root-level host that's the app's root, which can't present a
+  // second screen while another Modal (Add Your Wine Review, a review pop-up…)
+  // is already up. iOS then silently drops the alert, so e.g. "please add a
+  // location" never showed and Save looked broken. FullWindowOverlay draws in
+  // its own window above everything instead. Android dialogs stack fine.
+  useEffect(() => { if (visible && Platform.OS === 'ios') Keyboard.dismiss(); }, [visible]);
+
+  const content = (
       <TouchableOpacity style={styles.overlay} activeOpacity={1} onPress={dismissable ? close : undefined}>
         <TouchableOpacity activeOpacity={1} style={styles.sheet} onPress={() => {}}>
           {opts?.showCloseX ? (
@@ -157,6 +165,18 @@ export function AppAlertHost() {
           ))}
         </TouchableOpacity>
       </TouchableOpacity>
+  );
+
+  if (Platform.OS === 'ios') {
+    return visible ? (
+      <FullWindowOverlay>
+        <View style={StyleSheet.absoluteFill}>{content}</View>
+      </FullWindowOverlay>
+    ) : null;
+  }
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={dismissable ? close : undefined}>
+      {content}
     </Modal>
   );
 }

@@ -307,16 +307,21 @@ export default function ChefArchiveScreen() {
     }), 300);
   }
 
-  // Add-only assignment. Folder removal is intentionally not available
-  // from this modal — to remove a recipe from a folder the user
-  // long-presses the card and taps Remove from Folder, which lifts the
-  // recipe out of every folder it's in.
+  // Each folder row toggles (owner, 2026-12-07): tap to add the recipe, tap
+  // again to take it back out — so a mis-tap can be undone and another folder
+  // chosen. (Long-press → Remove from Folder still lifts it out of every folder.)
   function handleAddToFolder(collectionId: string) {
     if (!assigning) return;
     const itemType = assigning.type;
     const itemId = assigning.session.id;
     const isMember = membershipMap.get(assigning.key)?.has(collectionId) ?? false;
-    if (isMember) return;
+    if (isMember) {
+      removeItem.mutate(
+        { collectionId, itemType, itemId },
+        { onError: (err) => showAlert({ title: 'Could not remove from folder', body: err instanceof Error ? err.message : 'Please try again.' }) },
+      );
+      return;
+    }
     addItem.mutate(
       { collectionId, itemType, itemId },
       {
@@ -326,20 +331,27 @@ export default function ChefArchiveScreen() {
     );
   }
 
-  function handleRemoveFromAllFolders(item: UnifiedItem) {
+  // Remove from ONE folder (owner, 2026-12-07 — it used to empty every folder):
+  // inside a folder, that folder; from All/Favourites, the only folder, or a
+  // choice of folders when the recipe is filed in several.
+  function handleRemoveFromFolder(item: UnifiedItem) {
     const memberIds = Array.from(membershipMap.get(item.key) ?? []);
-    if (memberIds.length === 0) {
-      showAlert({ title: 'Already in All', body: 'This recipe isn\'t in any folder — you\'ll find it in the All tab.' });
-      return;
-    }
-    for (const collectionId of memberIds) {
-      removeItem.mutate(
-        { collectionId, itemType: item.type, itemId: item.session.id },
-        {
-          onError: (err) => showAlert({ title: 'Could not remove from folder', body: err instanceof Error ? err.message : 'Please try again.' }),
-        },
-      );
-    }
+    const removeFrom = (collectionId: string) => removeItem.mutate(
+      { collectionId, itemType: item.type, itemId: item.session.id },
+      { onError: (err) => showAlert({ title: 'Could not remove from folder', body: err instanceof Error ? err.message : 'Please try again.' }) },
+    );
+    if (memberIds.includes(filter)) { removeFrom(filter); return; }
+    if (memberIds.length === 1) { removeFrom(memberIds[0]); return; }
+    if (memberIds.length === 0) return;
+    // AppAlert fires as it dismisses; open the next one after it closes.
+    setTimeout(() => showAlert({
+      title: 'Remove from which folder?',
+      body: itemRecipeName(item),
+      buttons: [
+        ...memberIds.map((id) => ({ text: collections.find((c) => c.id === id)?.name ?? 'Folder', onPress: () => removeFrom(id) })),
+        { text: 'Cancel', style: 'cancel' as const },
+      ],
+    }), 350);
   }
 
   function handleLongPressItem(item: UnifiedItem) {
@@ -348,13 +360,14 @@ export default function ChefArchiveScreen() {
       title: 'Edit Recipe',
       body: itemRecipeName(item),
       buttons: [
-        // Once the tile's own links are gone (it has a folder / an image), these
-        // are where folders and the image are changed.
-        { text: inFolder ? 'Add to Another Folder' : 'Add to Folder', onPress: () => setTimeout(() => setAssigning(item), 350) },
+        // Owner's order (2026-12-07): Remove from Folder, Add to Additional
+        // Folder, Delete from Cookbook. No Rename (not needed) and no Update
+        // Image (the thumbnail itself does that).
         ...(inFolder ? [{
           text: 'Remove from Folder',
-          onPress: () => handleRemoveFromAllFolders(item),
+          onPress: () => handleRemoveFromFolder(item),
         }] : []),
+        { text: inFolder ? 'Add to Additional Folder' : 'Add to Folder', onPress: () => setTimeout(() => setAssigning(item), 350) },
         {
           text: 'Delete from Cookbook',
           style: 'destructive',
@@ -364,9 +377,6 @@ export default function ChefArchiveScreen() {
             });
           },
         },
-        { text: 'Rename', onPress: () => { setRenamingRecipe(item); setRecipeNameDraft(itemRecipeName(item)); } },
-        // AppAlert fires as it dismisses; open the next menu after it closes.
-        { text: 'Update Image', onPress: () => setTimeout(() => openRecipeImageMenu(item), 350) },
         { text: 'Cancel', style: 'cancel' as const },
       ],
     });
@@ -409,7 +419,7 @@ export default function ChefArchiveScreen() {
         </Text>
       </View>
       <Text style={styles.filterHint}>Swipe to see all folders · Long press a folder to edit →</Text>
-      <ScrollView
+      <ScrollView keyboardShouldPersistTaps="handled"
         horizontal
         showsHorizontalScrollIndicator={false}
         style={styles.filterScroll}
@@ -484,7 +494,7 @@ export default function ChefArchiveScreen() {
           </Text>
         </View>
       ) : (
-        <ScrollView contentContainerStyle={{ paddingBottom: 60 }}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 60 }}>
           {searchedItems.map((item) => {
             const memberCollectionIds = Array.from(membershipMap.get(item.key) ?? []);
             const memberFolderNames = memberCollectionIds
@@ -699,10 +709,9 @@ export default function ChefArchiveScreen() {
                       key={c.id}
                       style={[styles.assignRow, isMember && styles.assignRowActive]}
                       onPress={() => handleAddToFolder(c.id)}
-                      disabled={isMember}
                     >
                       <Text style={[styles.assignRowText, isMember && styles.assignRowTextActive]}>{c.name}</Text>
-                      {isMember && <Text style={styles.assignCheck}>Already added</Text>}
+                      {isMember && <Text style={styles.assignCheck}>Added ✓</Text>}
                     </TouchableOpacity>
                   );
                 })}

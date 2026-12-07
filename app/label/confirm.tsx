@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { ManualInputToggle } from '../../src/components/ManualInputToggle';
-import { Text, TextInput, TouchableOpacity, StyleSheet, Modal, View, ScrollView, ActivityIndicator, Image } from 'react-native';
+import { Text, TextInput, TouchableOpacity, StyleSheet, Modal, View, ScrollView, ActivityIndicator, Image, Keyboard } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { showAlert } from '../../src/components/AppAlert';
 import { useKeepAwake } from 'expo-keep-awake';
@@ -157,6 +157,8 @@ export default function LabelConfirmScreen() {
   const [matchLoading, setMatchLoading] = useState(false);
   const [matchOptions, setMatchOptions] = useState<WineSearchResult[]>([]);
   const pendingConfirmRef = useRef<WineDetailsComplete | null>(null);
+  // The Vintage box — focused after a search pick that has no year (see onSelect).
+  const vintageInputRef = useRef<TextInput>(null);
   // Auto-open once when the scan came back low-confidence (undefined confidence
   // — older scan-label responses / non-scan flows — never auto-opens).
   const autoTriedRef = useRef(false);
@@ -686,6 +688,12 @@ export default function LabelConfirmScreen() {
             // A vintage typed into the search ("… 2009") fills the vintage field.
             if (r.vintage) setVintage(r.vintage);
             else if (!vintage.trim()) setHighlightVintage(true);
+            // iPhone: the search keyboard used to stay up over the fields. With
+            // a year, close it so Confirm shows; without one, jump to the gold
+            // Vintage box (the form scrolls it above the keyboard) once the
+            // fields have opened.
+            if (r.vintage || vintage.trim()) Keyboard.dismiss();
+            else setTimeout(() => vintageInputRef.current?.focus(), 300);
             // A search-bar pick IS the confirmation — skip the match popup.
             setPickedFromSearch(true);
             // Show the filled-in fields so the vintage can be checked.
@@ -736,8 +744,10 @@ export default function LabelConfirmScreen() {
 
       <Text style={styles.label}>Vintage</Text>
       <TextInput
+        ref={vintageInputRef}
         style={[styles.input, highlightVintage && styles.inputHighlight]}
         value={vintage}
+        returnKeyType="done"
         onChangeText={(t) => { setVintage(t); if (highlightVintage) setHighlightVintage(false); }}
         placeholder="e.g. 2019 or NV"
         placeholderTextColor={colors.textMuted}
@@ -805,7 +815,7 @@ export default function LabelConfirmScreen() {
               <View style={styles.candLoading}><ActivityIndicator color={colors.gold} /><Text style={styles.candLoadingText}>Finding the match…</Text></View>
             ) : (
               <>
-                <ScrollView style={{ maxHeight: 320 }}>
+                <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 320 }}>
                   {matchOptions.map((r, i) => (
                     <TouchableOpacity key={`${r.producer}-${r.wineName ?? ''}-${i}`} style={styles.candRow} onPress={() => pickMatch(r)} activeOpacity={0.7}>
                       <View style={[styles.colourDot, { backgroundColor: wineDotColour(wineDotColourKey(r)) }]} />
@@ -892,7 +902,7 @@ export default function LabelConfirmScreen() {
               <View style={styles.candLoading}><ActivityIndicator color={colors.gold} /><Text style={styles.candLoadingText}>Finding bottlings…</Text></View>
             ) : (
               <>
-                <ScrollView style={{ maxHeight: 320 }}>
+                <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 320 }}>
                   {candidates.map((c, i) => {
                     const on = selectedCand === i;
                     return (

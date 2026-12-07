@@ -283,7 +283,7 @@ export default function OnboardingScreen() {
         <TouchableOpacity style={styles.currencyOverlay} activeOpacity={1} onPress={() => setCurrencyOpen(false)}>
           <TouchableOpacity activeOpacity={1} style={styles.currencySheet} onPress={() => {}}>
             <Text style={styles.currencySheetTitle}>Choose currency</Text>
-            <ScrollView style={{ maxHeight: 360 }}>
+            <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 360 }}>
               {CURRENCIES.map((c) => {
                 const active = currency === c.code;
                 return (

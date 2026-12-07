@@ -445,7 +445,7 @@ export default function ChefResultsScreen() {
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 80 }}>
+    <ScrollView keyboardShouldPersistTaps="handled" style={styles.container} contentContainerStyle={{ paddingBottom: 80 }}>
       {/* Off-screen share image — "The Vinster Kitchen · Recipe Pairings". */}
       {shareCard ? (
         <View style={styles.offscreen} pointerEvents="none">

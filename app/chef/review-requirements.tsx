@@ -374,7 +374,7 @@ export default function ReviewRequirementsScreen() {
   // Step 1 (Pair tab flow): which wine?
   if (!wineKnown) {
     return (
-      <KeyboardAwareScrollView style={styles.container} contentContainerStyle={styles.content} bottomOffset={24}>
+      <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" style={styles.container} contentContainerStyle={styles.content} bottomOffset={24}>
         <View style={styles.headerBar}>
           <TouchableOpacity onPress={() => router.back()} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={{ width: 44 }}>
             <Text accessibilityLabel="Back" style={[styles.backTopText, { color: colors.gold, fontSize: 22 }]}>←</Text>
@@ -417,7 +417,7 @@ export default function ReviewRequirementsScreen() {
     : '';
 
   return (
-    <KeyboardAwareScrollView style={styles.container} contentContainerStyle={styles.content} bottomOffset={24}>
+    <KeyboardAwareScrollView keyboardShouldPersistTaps="handled" style={styles.container} contentContainerStyle={styles.content} bottomOffset={24}>
       {/* Standard header bar (matches Find a Wine Pairing): Back / 20pt
           centred title / spacer, with the blurb beneath at 16pt italic. */}
       <View style={styles.headerBar}>
