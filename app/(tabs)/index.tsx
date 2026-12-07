@@ -355,6 +355,7 @@ export default function ScanLandingScreen() {
       title: 'How Should Vinster Search?',
       showCloseX: true,
       buttons: [
+        { text: '', separator: true },
         // The same Search/Manual Input screen as Cellar → Add Wines: search
         // first, "Input Your Wine Instead ▾" to type it in; Confirm → Wine Intel.
         { text: 'Search/Manual Input', onPress: after(() => { resetLabelStore(); router.push(`/label/confirm?manual=1&context=intel&backTo=${encodeURIComponent('/(tabs)')}`); }) },
@@ -374,9 +375,10 @@ export default function ScanLandingScreen() {
   function openWineListChoice() {
     const after = afterAlertCloses;
     showAlert({
-      title: 'How should Vinster read the list?',
+      title: 'How Should Vinster Read The List?',
       showCloseX: true,
       buttons: [
+        { text: '', separator: true },
         // Owner's order (2026-12-07): Scan · | · Find Online, Upload · | · Reuse.
         // The list first, then preferences — as Find List Online does (owner, 2026-12-07).
         { text: 'Scan a List', onPress: after(() => router.push('/scan/camera?first=1' as any)) },
