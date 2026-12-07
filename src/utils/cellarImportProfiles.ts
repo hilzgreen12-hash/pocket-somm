@@ -87,6 +87,22 @@ export function cuveeName(producer: string | null, wineName: string | null): str
   return n.split(/\s+/).slice(p.split(/\s+/).length).join(' ');
 }
 
+// A merchant description often ends with the region and country it also gives
+// in their own columns ("Guidalberto, Tenuta San Guido, Tuscany, Italy"); drop
+// those trailing repeats so the line reads as the wine (2026-12-07 test files).
+function trimPlaceTail(desc: string, ...places: (string | null)[]): string {
+  const known = new Set(places.filter(Boolean).flatMap((p) => String(p).split(/\s*,\s*/)).map((p) => foldAccents(N(p))));
+  const parts = desc.split(/\s*,\s*/).map((x) => x.trim()).filter(Boolean);
+  while (parts.length > 1 && known.has(foldAccents(N(parts[parts.length - 1])))) parts.pop();
+  return parts.join(', ');
+}
+// Release notes in a name: "… Domaine Leflaive Ex Cellar 2023" → "… Domaine Leflaive".
+function stripReleaseNote(name: string): string {
+  return name.replace(/\s*\bex[- ](?:cellars?|ch[aâ]teau|domaine|estate)\b(?:\s+(?:19|20)\d{2})?\s*$/i, '').trim();
+}
+// Countries a heading may give on its own ("Italy" rather than "France - Bordeaux").
+const COUNTRIES = new Set(['france', 'italy', 'spain', 'portugal', 'germany', 'austria', 'usa', 'united states', 'australia', 'new zealand', 'south africa', 'argentina', 'chile', 'hungary', 'greece', 'lebanon', 'england', 'switzerland', 'canada']);
+
 function mkWine(p: Partial<CellarImportWine>): CellarImportWine {
   return {
     producer: null, wineName: null, vintage: null, region: null, country: null, colour: null,
@@ -99,7 +115,8 @@ function mkWine(p: Partial<CellarImportWine>): CellarImportWine {
 // Berry Bros & Rudd — "My Cellar View". Count is already in bottles; Case Size
 // gives bottles-per-case; rich extras (region/colour/drinking window/price).
 function parseBerryBros(rows: string[][]): CellarImportWine[] | null {
-  const h = headerMatch(rows, ['parent id', 'quantity in bottles']);
+  // Some My Cellar View exports have no Parent ID column (2026-12-07 test file).
+  const h = headerMatch(rows, ['parent id', 'quantity in bottles']) ?? headerMatch(rows, ['description', 'quantity in bottles', 'eligible for sale on bbx']);
   if (!h) return null;
   const { idx, cols } = h;
   const c = {
@@ -115,7 +132,7 @@ function parseBerryBros(rows: string[][]): CellarImportWine[] | null {
     const cased = !!per && per > 1;
     const perCase = numOf(get(r, c.price));
     out.push(mkWine({
-      producer: desc, vintage: yr(get(r, c.vint)), region: get(r, c.region) || null, country: get(r, c.country) || null,
+      producer: trimPlaceTail(desc, get(r, c.region), get(r, c.country)), vintage: yr(get(r, c.vint)), region: get(r, c.region) || null, country: get(r, c.country) || null,
       colour: colourOf(get(r, c.colour)), bottleSizeMl: volToMl(get(r, c.vol)), totalBottles: total,
       packaging: cased ? 'owc' : 'loose', bottlesPerCase: cased ? per : null,
       cases: cased ? Math.floor(total / (per as number)) : null, looseBottles: cased ? total % (per as number) : null,
@@ -171,7 +188,8 @@ function parseLayWheeler(rows: string[][]): CellarImportWine[] | null {
     const total = qty * pack.bottlesPerCase;
     if (total < 1) continue;
     const heading = get(r, c.heading);
-    const [country, region] = heading.includes(' - ') ? heading.split(' - ').map((s) => s.trim()) : [null, heading || null];
+    const [country, region] = heading.includes(' - ') ? heading.split(' - ').map((s) => s.trim())
+      : COUNTRIES.has(N(heading)) ? [heading, null] : [null, heading || null];
     const pv = numOf(get(r, c.pv));
     out.push(mkWine({
       producer: stripLeadingVintage(name0), vintage: yr(get(r, c.vint)) || yr(name0), region: region || null, country: country || null,
@@ -205,7 +223,7 @@ function parseCorneyBarrow(rows: string[][]): CellarImportWine[] | null {
     const region = [get(r, c.sub), get(r, c.region)].filter(Boolean).join(', ');
     const perCase = numOf(get(r, c.price));
     out.push(mkWine({
-      producer: name, vintage: yr(get(r, c.vint)), region: region || null, country: get(r, c.country) || null,
+      producer: stripReleaseNote(name), vintage: yr(get(r, c.vint)), region: region || null, country: get(r, c.country) || null,
       colour: colourOf(get(r, c.type)), bottleSizeMl: volToMl(get(r, c.size)), totalBottles: total,
       packaging: cases > 0 ? 'owc' : 'loose', bottlesPerCase: cases > 0 ? pk : null, cases: cases > 0 ? cases : null, looseBottles: loose || null,
       drinkingWindowFrom: yr(get(r, c.dwf)), drinkingWindowTo: yr(get(r, c.dwt)),
@@ -280,28 +298,44 @@ function parseGoedhuis(rows: string[][]): CellarImportWine[] | null {
   return out.length ? out : null;
 }
 
-// London City Bond — "Product List". SPC = bottles in the holding, SS = bottle
-// size in LITRES (0.75 → 750ml, 1.5 → magnum, 6 → 6L). Name is BRAND +
-// DESCRIPTION, vintage in YEAR. Header sits below a "Product List" title row.
+// London City Bond — stock report ("Rotation … Cases, Singles, TSingles") or
+// "Product List". SPC = bottles per case, SS = bottle size in litres. The stock
+// report's TSingles is the bottles held (Cases × SPC + Singles); a Product List
+// has no holding columns, so one case of SPC is assumed. (Reading SPC as the
+// holding under-counted 2-case lines: 683 of 901 bottles in the 2026-12-07
+// test file.) A Brand that is only a region ("Bordeaux" / "Angelus") becomes
+// the region, not part of the name.
+const LCB_REGION_BRANDS = new Set(['bordeaux', 'burgundy', 'bourgogne', 'champagne', 'rhone', 'rhône', 'loire', 'alsace', 'port', 'sherry', 'madeira', 'tuscany', 'piedmont', 'rioja']);
 function parseLCB(rows: string[][]): CellarImportWine[] | null {
   const h = headerMatch(rows, ['spc', 'ss', 'description', 'brand']);
   if (!h) return null;
   const { idx, cols } = h;
-  const c = { brand: ci(cols, 'brand'), desc: ci(cols, 'description'), year: ci(cols, 'year'), spc: ci(cols, 'spc'), ss: ci(cols, 'ss') };
+  const c = {
+    brand: ci(cols, 'brand'), desc: ci(cols, 'description'), year: ci(cols, 'year'), spc: ci(cols, 'spc'), ss: ci(cols, 'ss'),
+    cases: ci(cols, 'cases'), singles: ci(cols, 'singles'), tsingles: ci(cols, 'tsingles'),
+  };
   const out: CellarImportWine[] = [];
   for (let i = idx + 1; i < rows.length; i++) {
     const r = rows[i];
-    const producer = [get(r, c.brand), get(r, c.desc)].filter(Boolean).join(' ').trim();
+    const brand = get(r, c.brand);
+    const regionBrand = LCB_REGION_BRANDS.has(N(brand));
+    const producer = (regionBrand ? get(r, c.desc) : [brand, get(r, c.desc)].filter(Boolean).join(' ')).trim();
     if (!producer) continue;
     const spc = intOf(get(r, c.spc)) ?? 1;
-    if (spc < 1) continue;
+    const casesHeld = c.cases >= 0 ? intOf(get(r, c.cases)) : null;
+    const singles = c.singles >= 0 ? intOf(get(r, c.singles)) : null;
+    const held = c.tsingles >= 0 ? intOf(get(r, c.tsingles)) : null;
+    const total = held ?? (casesHeld != null || singles != null ? (casesHeld ?? 0) * spc + (singles ?? 0) : spc);
+    if (!total || total < 1) continue;
     const litres = numOf(get(r, c.ss));
     const ml = litres ? Math.round(litres * 1000) : 750;
     const bottleSizeMl = ml >= 50 && ml <= 30000 ? ml : 750;
-    const cased = spc > 1;
+    const cased = spc > 1 && total >= spc;
+    const fullCases = cased ? Math.floor(total / spc) : 0;
     out.push(mkWine({
-      producer, vintage: yr(get(r, c.year)), bottleSizeMl, totalBottles: spc,
-      packaging: cased ? 'owc' : 'loose', bottlesPerCase: cased ? spc : null, cases: cased ? 1 : null, looseBottles: cased ? null : spc,
+      producer, vintage: yr(get(r, c.year)), bottleSizeMl, totalBottles: total, region: regionBrand ? brand : null,
+      packaging: cased ? 'owc' : 'loose', bottlesPerCase: cased ? spc : null, cases: cased ? fullCases : null,
+      looseBottles: cased ? total - fullCases * spc : total,
     }));
   }
   return out.length ? out : null;
