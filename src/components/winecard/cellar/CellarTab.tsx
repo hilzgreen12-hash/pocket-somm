@@ -91,7 +91,8 @@ export function CellarTab({ wine, data, canEdit, moving, onPlace, onAddToLocatio
   const cellaredOn = wine.date_received ?? wine.created_at;
   const { entries, unplaced } = data;
   const qc = useQueryClient();
-  // "Stored at …" for an external cellar — added or changed from here.
+  // An external cellar's account name (owner, 2026-12-07: was "Stored at …",
+  // confusing when the cellar IS the merchant, e.g. BBR) — added or changed here.
   const [storedAtEdit, setStoredAtEdit] = useState<{ locationId: string; value: string } | null>(null);
   const [savingStoredAt, setSavingStoredAt] = useState(false);
   async function saveStoredAt() {
@@ -139,11 +140,11 @@ export function CellarTab({ wine, data, canEdit, moving, onPlace, onAddToLocatio
                         style={wc.Small}
                         onPress={canEdit && e.locationId ? () => setStoredAtEdit({ locationId: e.locationId!, value: e.storedAt ?? '' }) : undefined}
                       >
-                        Stored at {e.storedAt.trim()}
+                        Account Name: {e.storedAt.trim()}
                       </Text>
                     ) : e.isExternal && canEdit && e.locationId ? (
                       <Text style={[wc.Small, { color: colors.gold }]} onPress={() => setStoredAtEdit({ locationId: e.locationId!, value: '' })}>
-                        + Add where it's stored
+                        +Add Account Name
                       </Text>
                     ) : null}
                   </View>
@@ -193,12 +194,12 @@ export function CellarTab({ wine, data, canEdit, moving, onPlace, onAddToLocatio
       <Modal visible={!!storedAtEdit} transparent animationType="fade" onRequestClose={() => setStoredAtEdit(null)}>
         <KeyboardAvoidingView behavior="padding" style={sa.overlay}>
           <View style={sa.sheet}>
-            <Text style={sa.title}>Where Is It Stored?</Text>
+            <Text style={sa.title}>Account Name</Text>
             <TextInput
               style={sa.input}
               value={storedAtEdit?.value ?? ''}
               onChangeText={(t) => setStoredAtEdit((cur) => (cur ? { ...cur, value: t } : cur))}
-              placeholder="e.g. Octavian, Corsham"
+              placeholder="The name on your account"
               placeholderTextColor={colors.textMuted}
               autoFocus
             />

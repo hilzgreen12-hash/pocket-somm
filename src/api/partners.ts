@@ -96,6 +96,61 @@ export async function fetchPartnerOffers(wine: PartnerWine): Promise<PartnerOffe
   return offers;
 }
 
+// Words too broad to tie a stock line to a suggested style on their own.
+const STYLE_GENERIC = new Set([
+  'red', 'white', 'rose', 'sparkling', 'dry', 'sweet', 'off', 'style', 'aged', 'young', 'old', 'new', 'world',
+  'blend', 'cuvee', 'reserve', 'reserva', 'riserva', 'classic', 'premium', 'fine', 'quality', 'good', 'crisp', 'rich',
+  'light', 'full', 'bodied', 'medium', 'oaked', 'unoaked', 'region', 'valley', 'coast', 'hills',
+  'france', 'italy', 'spain', 'germany', 'austria', 'portugal', 'usa', 'us', 'united', 'states', 'australia',
+  'zealand', 'south', 'africa', 'chile', 'argentina', 'england', 'uk', 'greece', 'lebanon', 'canada',
+]);
+
+// Partner stock for a suggested STYLE (Pair → Suggest a Style), e.g. "Oregon
+// Pinot Noir" / "Willamette Valley, Oregon, USA". Stock carries names only (no
+// grape or region columns), so a line qualifies on the STYLE's own specific
+// words — at least two of them, or its only one ("Barbaresco") — and the
+// region's words only rank the matches. Best first, then cheapest; one line per
+// wine per merchant.
+export async function fetchPartnerOffersForStyle(style: string, region?: string | null): Promise<PartnerOffer[]> {
+  const specific = (text: string | null | undefined) =>
+    wineTokens(null, text ?? '').filter((t) => !STYLE_GENERIC.has(t) && !/^\d+$/.test(t));
+  let styleWords = specific(style);
+  const regionWords = specific(region).filter((t) => !styleWords.includes(t));
+  if (!styleWords.length) styleWords = regionWords.splice(0);
+  if (!styleWords.length) return [];
+  const { data, error } = await supabase
+    .from('merchant_stock')
+    .select('id, merchant_id, producer, wine_name, vintage, bottle_size_ml, price, currency, tokens, merchant_partners(name, delivery_note, checkout_code)')
+    .overlaps('tokens', styleWords)
+    .limit(500);
+  if (error) throw error;
+  const need = Math.min(2, styleWords.length);
+  const scored = ((data ?? []) as unknown as (StockRow & { tokens: string[] })[])
+    .filter((r) => r.merchant_partners)
+    .map((r) => {
+      const have = new Set(r.tokens ?? []);
+      const hits = styleWords.filter((t) => have.has(t)).length;
+      return { r, hits, score: hits + regionWords.filter((t) => have.has(t)).length };
+    })
+    .filter((x) => x.hits >= need)
+    .sort((a, b) => b.score - a.score || (a.r.price ?? Infinity) - (b.r.price ?? Infinity));
+  const seen = new Set<string>();
+  const offers: PartnerOffer[] = [];
+  for (const { r } of scored) {
+    const key = `${r.merchant_id}|${(r.producer ?? '').toLowerCase()}|${r.wine_name.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    offers.push({
+      stockId: r.id, merchantId: r.merchant_id, merchantName: r.merchant_partners!.name,
+      deliveryNote: r.merchant_partners!.delivery_note, checkoutCode: r.merchant_partners!.checkout_code,
+      producer: r.producer, wineName: r.wine_name, vintage: r.vintage, bottleSizeMl: r.bottle_size_ml,
+      price: r.price, currency: r.currency,
+    });
+    if (offers.length >= 12) break;
+  }
+  return offers;
+}
+
 // One vintage's offers: the card's own bottle size first, then cheapest.
 export function offersForVintage(offers: PartnerOffer[], vintage: string | number | null | undefined, sizeMl: number | null | undefined): PartnerOffer[] {
   const v = vintageKey(vintage);
@@ -134,7 +189,7 @@ async function confirmAdult(userId: string): Promise<boolean> {
 
 // A tap on a partner's offer: record the referral, then open the merchant's
 // product page with Vinster's code on the link.
-export async function openPartnerOffer(offer: PartnerOffer, userId: string | undefined, source: 'wine-card' | 'intel-card'): Promise<void> {
+export async function openPartnerOffer(offer: PartnerOffer, userId: string | undefined, source: 'wine-card' | 'intel-card' | 'pair-style'): Promise<void> {
   if (!userId) return;
   if (!(await confirmAdult(userId))) return;
   const { data, error } = await supabase.rpc('partner_referral', { p_stock: offer.stockId, p_source: source });

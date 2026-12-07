@@ -304,6 +304,7 @@ export default function RootLayout() {
             <Stack.Screen name="profile/personality-archive" />
             <Stack.Screen name="wines/chosen" />
             <Stack.Screen name="wines/where-to-buy" />
+            <Stack.Screen name="chef/find-near-me" />
             <Stack.Screen name="recipes/chosen" />
             <Stack.Screen name="restaurants/reviews" />
             <Stack.Screen name="community/join" />

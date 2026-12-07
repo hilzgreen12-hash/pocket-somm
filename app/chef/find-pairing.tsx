@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, Keyboard } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { showAlert } from '../../src/components/AppAlert';
 import { PairVoiceModal } from '../../src/components/PairVoiceModal';
@@ -220,7 +220,7 @@ export default function FindPairingScreen() {
       {/* Regional + Style preference — collapsible accordions that mirror the
           You → Your Preferences "Regional/Varietal Dislikes" exactly: a header
           with a selection summary, expanding to multi-select bubbles. */}
-      <TouchableOpacity style={styles.styleAccordion} onPress={() => setRegionOpen((v) => !v)} activeOpacity={0.7}>
+      <TouchableOpacity style={styles.styleAccordion} onPress={() => { Keyboard.dismiss(); setRegionOpen((v) => !v); }} activeOpacity={0.7}>
         <View style={styles.styleAccordionLeft}>
           <Text style={styles.styleQuestion}>Regional Preference</Text>
           {!regionOpen && (
@@ -237,7 +237,7 @@ export default function FindPairingScreen() {
         </View>
       )}
 
-      <TouchableOpacity style={styles.styleAccordion} onPress={() => setStyleOpen((v) => !v)} activeOpacity={0.7}>
+      <TouchableOpacity style={styles.styleAccordion} onPress={() => { Keyboard.dismiss(); setStyleOpen((v) => !v); }} activeOpacity={0.7}>
         <View style={styles.styleAccordionLeft}>
           <Text style={styles.styleQuestion}>Wine Style Preference</Text>
           {!styleOpen && (

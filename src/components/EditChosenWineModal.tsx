@@ -15,6 +15,7 @@ import { patchChosenWine, clearChosenReview } from '../api/chosenWines';
 import { generateWineIntel } from '../services/pricing';
 import { showAlert } from './AppAlert';
 import { WineReviewFields } from './WineReviewFields';
+import { RestaurantVisitPicker } from './RestaurantVisitPicker';
 import { isoToYmd, ymdToIso } from '../utils/reviewDate';
 import { captureCity } from '../utils/captureCity';
 import { colors, spacing } from '../constants/theme';
@@ -61,6 +62,9 @@ export function EditChosenWineModal({ wine, visible, onClose, onSaved, initialId
   const [editImageUri, setEditImageUri] = useState<string | null>(null);
   const [labelViewerOpen, setLabelViewerOpen] = useState(false);
   const [savingIdentity, setSavingIdentity] = useState(false);
+  // "Link to Restaurant Review": the visit this review belongs to, applied on Save.
+  const [linkSessionId, setLinkSessionId] = useState<string | null>(null);
+  const [visitPickerOpen, setVisitPickerOpen] = useState(false);
 
   const currency = (wine?.currency ?? 'GBP').toUpperCase();
 
@@ -80,6 +84,7 @@ export function EditChosenWineModal({ wine, visible, onClose, onSaved, initialId
       setLocCity(wine.city ?? '');
       setLocName(wine.restaurant_name ?? '');
       setReviewDate(isoToYmd(wine.chosen_at));
+      setLinkSessionId(wine.scan_session_id ?? null);
       // Prefill the city from GPS when the review has none yet.
       if (!wine.city) captureCity().then((c) => { if (c) setLocCity((cur) => cur || c); });
       setDrinkingWindow(wine.user_drinking_window ?? '');
@@ -159,10 +164,18 @@ export function EditChosenWineModal({ wine, visible, onClose, onSaved, initialId
     // user_drinking_window + the review date aren't part of the structured update
     // input, so patch them directly. Only write chosen_at when it actually changed.
     const newIso = reviewDate.trim() && reviewDate !== isoToYmd(wine.chosen_at) ? ymdToIso(reviewDate) : null;
+    const linkChanged = linkSessionId !== (wine.scan_session_id ?? null);
     await patchChosenWine(wine.id, {
       user_drinking_window: drinkingWindow.trim() || null,
       ...(newIso ? { chosen_at: newIso } : {}),
+      ...(linkChanged ? { scan_session_id: linkSessionId } : {}),
     });
+    // The structured update above already refreshed the list — possibly before
+    // this patch landed — so refresh again for the link to show on the card.
+    if (linkChanged) {
+      qc.invalidateQueries({ queryKey: ['chosen-wines', session?.user.id] });
+      qc.invalidateQueries({ queryKey: ['scan-archive'] });
+    }
   }
 
   async function handleSave() {
@@ -345,6 +358,21 @@ export function EditChosenWineModal({ wine, visible, onClose, onSaved, initialId
               goldSave
               onDelete={handleDelete}
               deleteLabel={remove.isPending ? 'Deleting…' : 'Delete this review'}
+              restaurantLink={{ linkedName: linkSessionId ? (locName.trim() || 'a restaurant review') : null, onPress: () => { Keyboard.dismiss(); setVisitPickerOpen(true); } }}
+            />
+            <RestaurantVisitPicker
+              visible={visitPickerOpen}
+              currentSessionId={linkSessionId}
+              onClose={() => setVisitPickerOpen(false)}
+              onPick={(v) => {
+                setLinkSessionId(v.id);
+                setLocName(v.restaurantName?.trim() ?? '');
+                if (v.city?.trim()) setLocCity(v.city.trim());
+                setVisitPickerOpen(false);
+              }}
+              // Unlinked reviews are matched to visits by restaurant name, so the
+              // name goes too (as unlinkFromSession does); the city stays.
+              onRemove={() => { setLinkSessionId(null); setLocName(''); setVisitPickerOpen(false); }}
             />
 
           </KeyboardAwareScrollView>

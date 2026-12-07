@@ -45,6 +45,9 @@ interface Props {
   goldSave?: boolean;
   onDelete?: () => void;
   deleteLabel?: string;
+  // "Link to Restaurant Review" under Save Review (Your Wine Reviews only).
+  // linkedName: the visit this review is linked to (shown above the button).
+  restaurantLink?: { linkedName: string | null; onPress: () => void };
 }
 
 // The shared wine-review input body, used by every Your Wine Reviews input
@@ -56,7 +59,7 @@ export function WineReviewFields({
   estimatedValue, estimatedValueAt, estimating, onEstimate,
   review, onReview, personalNotes, onPersonalNotes,
   city, drinkingWindow, onDrinkingWindow,
-  saving, saved, onSave, saveLabel, savedLabel, goldSave, onDelete, deleteLabel,
+  saving, saved, onSave, saveLabel, savedLabel, goldSave, onDelete, deleteLabel, restaurantLink,
 }: Props) {
   const currencySymbol = formatCurrency(0, currency, { decimals: 0 }).replace(/[\d.,\s]/g, '') || currency;
   const personalNotesMax = Math.max(PERSONAL_NOTES_MAX, personalNotes.length);
@@ -212,6 +215,17 @@ export function WineReviewFields({
         </Text>
       </TouchableOpacity>
 
+      {restaurantLink ? (
+        <>
+          {restaurantLink.linkedName ? (
+            <Text style={styles.linkedLine}>Linked to {restaurantLink.linkedName}</Text>
+          ) : null}
+          <TouchableOpacity style={styles.linkButton} onPress={restaurantLink.onPress} activeOpacity={0.7}>
+            <Text style={styles.linkText}>Link to Restaurant Review</Text>
+          </TouchableOpacity>
+        </>
+      ) : null}
+
       {onDelete ? (
         <TouchableOpacity style={styles.deleteButton} onPress={onDelete}>
           <Text style={styles.deleteText}>{deleteLabel ?? 'Delete this review'}</Text>
@@ -222,6 +236,9 @@ export function WineReviewFields({
 }
 
 const styles = StyleSheet.create({
+  linkedLine: { fontFamily: fonts.bodyItalic, fontSize: 14, color: colors.textMuted, textAlign: 'center', marginTop: spacing.md },
+  linkButton: { alignItems: 'center', paddingVertical: spacing.sm, marginTop: spacing.xs },
+  linkText: { fontFamily: fonts.headingSemibold, fontSize: 16, color: colors.gold },
   fieldLabel: { fontFamily: fonts.bodySemibold, fontSize: 12, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 6 },
   input: { borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: spacing.sm, fontSize: 15, fontFamily: fonts.bodyRegular, color: colors.text, backgroundColor: colors.surface, marginBottom: spacing.md },
   dwRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },

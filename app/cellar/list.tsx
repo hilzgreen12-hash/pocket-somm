@@ -739,17 +739,17 @@ export default function CellarListScreen() {
             </Text>
           </TouchableOpacity>
         ) : null}
-        {canRequestPass ? (
+        {canRequestPass && !isArchiveView ? (
           <TouchableOpacity onPress={() => setPassFormOpen(true)} activeOpacity={0.7} style={styles.missingIntelBtn}>
             <Text style={styles.missingIntelText}>
               Fill all your imported wines in one go · <Text style={styles.missingIntelLink}>Request a Cellar Pass</Text>
             </Text>
           </TouchableOpacity>
         ) : null}
-        {canEdit && ownCellar && pass?.status === 'requested' ? (
+        {canEdit && ownCellar && !isArchiveView && pass?.status === 'requested' ? (
           <Text style={[styles.missingIntelText, styles.missingIntelBtn]}>Cellar Pass requested · Awaiting approval</Text>
         ) : null}
-        {canEdit && ownCellar && pass?.status === 'approved' ? (
+        {canEdit && ownCellar && !isArchiveView && pass?.status === 'approved' ? (
           <TouchableOpacity onPress={startCellarPass} activeOpacity={0.7} style={styles.missingIntelBtn}>
             <Text style={styles.missingIntelText}>
               {pass.terms_accepted_at

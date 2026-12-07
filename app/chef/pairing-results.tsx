@@ -106,18 +106,26 @@ function CellarResults({ recommendations, wines, onSelect }: {
         // Vintage rides in the title (plain, no brackets); the subtitle carries
         // only region/country so the year isn't repeated.
         const v = wine.vintage != null ? String(wine.vintage) : '';
-        const title = v && !rec.wineName.includes(v) ? `${rec.wineName} ${v}` : rec.wineName;
+        // Title from the cellar's own producer + wine name — the AI's wineName
+        // can arrive as "X by Producer, Region, Country (2021)", repeating the
+        // region shown just below (seen 2026-12-07).
+        const producer = (wine.producer ?? '').trim();
+        const name = (wine.wine_name ?? '').trim();
+        const own = producer && name && !name.toLowerCase().startsWith(producer.toLowerCase())
+          ? `${producer} ${name}` : (name || producer);
+        const base = own || rec.wineName;
+        const title = v && !base.includes(v) ? `${base} ${v}` : base;
         const subtitle = wine.region ?? '';
         return (
           <View key={rec.cellarWineId} style={styles.card}>
-            {/* Tap the wine name to open its card — Wine Intel + details. */}
+            {/* Tap the wine name (or the View Wine Intel link) to open its card. */}
             <TouchableOpacity onPress={() => router.push(`/cellar/${wine.id}` as any)} activeOpacity={0.7}>
-              <View style={styles.cardWineRow}>
-                <Text style={styles.cardWine}>{title}</Text>
-                <Text style={styles.cardWineChevron}>›</Text>
-              </View>
+              <Text style={styles.cardWine}>{title}</Text>
             </TouchableOpacity>
-            {subtitle ? <Text style={styles.cardSubtitle}>{subtitle}</Text> : null}
+            {subtitle ? <Text style={[styles.cardSubtitle, styles.cardSubtitleWhite]}>{subtitle}</Text> : null}
+            <TouchableOpacity onPress={() => router.push(`/cellar/${wine.id}` as any)} activeOpacity={0.7} hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }} style={styles.intelLink}>
+              <Text style={styles.intelLinkText}>View Wine Intel</Text>
+            </TouchableOpacity>
             <Text style={styles.cardBody}>{rec.rationale}</Text>
 
             {rec.serving || rec.aperitif || rec.digestif ? (
@@ -190,6 +198,15 @@ function GeneralResults({ results, summary, currency }: { results: GeneralRecomm
           ) : null}
 
           <ServingBlock serving={result.serving} aperitif={result.aperitif} digestif={result.digestif} />
+
+          {/* Vinster Partners for this style, then Wine-Searcher (owner, 2026-12-07). */}
+          <TouchableOpacity
+            style={styles.cardBtn}
+            activeOpacity={0.8}
+            onPress={() => router.push({ pathname: '/chef/find-near-me', params: { style: result.wineStyle, region: result.region ?? '' } } as any)}
+          >
+            <Text style={styles.cardBtnText}>Find Wine Near Me</Text>
+          </TouchableOpacity>
         </View>
       ))}
     </>
@@ -498,9 +515,11 @@ const styles = StyleSheet.create({
   // Matches the recipe-result headers (dishName): 22pt headingBold, but kept
   // left-aligned so the region/country subtitle sits neatly beneath.
   cardWine: { fontSize: 22, fontFamily: fonts.headingBold, color: colors.text },
-  // Tappable wine name → its card (Wine Intel); a gold chevron signals it opens.
-  cardWineRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  cardWineChevron: { fontSize: 24, color: colors.gold, fontFamily: fonts.bodyBold, marginTop: -2 },
+  // From My Cellar cards: region in white, then a gold italic "View Wine
+  // Intel" link to the wine's card (owner, 2026-12-07 — replaced the chevron).
+  cardSubtitleWhite: { color: colors.text },
+  intelLink: { alignSelf: 'flex-start', marginTop: spacing.xs },
+  intelLinkText: { fontSize: 15, fontFamily: fonts.bodyItalic, color: colors.gold },
   // Gold-outline bubble buttons inside each cellar card (View in Your Cellar,
   // Select and Archive This Wine).
   cardBtn: { borderWidth: 1, borderColor: colors.gold, borderRadius: 12, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, alignItems: 'center', marginTop: spacing.sm },

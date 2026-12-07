@@ -13,6 +13,7 @@ import { DateInput } from './DateInput';
 import { LabelPhotoViewer } from './LabelPhotoViewer';
 import { ReviewCardHeader, ReviewedLineEditable } from './ReviewCardHeader';
 import { WineReviewFields } from './WineReviewFields';
+import { RestaurantVisitPicker } from './RestaurantVisitPicker';
 import { WineSearchInput } from './WineSearchInput';
 import { ManualInputToggle } from './ManualInputToggle';
 import { useChosenWines } from '../hooks/useChosenWines';
@@ -92,6 +93,9 @@ export function AddChosenWineModal({ visible, onClose, onSaved, initial, labelIm
   // Combined "Discovered at" (restaurant + city), split on save.
   const [locCity, setLocCity] = useState('');
   const [locName, setLocName] = useState('');
+  // "Link to Restaurant Review": the visit to attach this review to on save.
+  const [linkSessionId, setLinkSessionId] = useState<string | null>(null);
+  const [visitPickerOpen, setVisitPickerOpen] = useState(false);
   const [listPrice, setListPrice] = useState('');
   const [tastingNote, setTastingNote] = useState('');
   const [otherObservations, setOtherObservations] = useState('');
@@ -234,6 +238,7 @@ export function AddChosenWineModal({ visible, onClose, onSaved, initial, labelIm
       setRegion(initial?.region ?? '');
       setGrape(initial?.grape ?? '');
       setLocCity(''); setLocName(''); setTastingNote(''); setOtherObservations('');
+      setLinkSessionId(null);
       // Carry the scanned/stored menu price through so the user doesn't have to
       // re-enter it when reviewing a restaurant wine after the fact.
       setListPrice(initial?.listPrice != null ? String(initial.listPrice) : '');
@@ -425,6 +430,7 @@ export function AddChosenWineModal({ visible, onClose, onSaved, initial, labelIm
     // A restaurant pick keeps its visit date unless the user changed it.
     const reviewIso = ymdToIso(reviewDate);
     if (fillingPick && reviewIso && (!row.scan_session_id || dateEdited)) patch.chosen_at = reviewIso;
+    if (linkSessionId && linkSessionId !== row.scan_session_id) patch.scan_session_id = linkSessionId;
     // A photo taken/picked here wins; otherwise reuse the confirmed label's
     // stored photo — never replacing one the row already has.
     const photoUri = editImageUri ?? labelImageUri;
@@ -439,6 +445,7 @@ export function AddChosenWineModal({ visible, onClose, onSaved, initial, labelIm
     try {
       await patchChosenWine(row.id, patch);
       qc.invalidateQueries({ queryKey: ['chosen-wines', session.user.id] });
+      if (patch.scan_session_id) qc.invalidateQueries({ queryKey: ['scan-archive'] });
     } catch { /* non-fatal */ }
   }
 
@@ -665,8 +672,22 @@ export function AddChosenWineModal({ visible, onClose, onSaved, initial, labelIm
               saveLabel="Add to Your Wine Reviews"
               savedLabel="Review Saved"
               goldSave
+              restaurantLink={{ linkedName: linkSessionId ? (locName.trim() || 'a restaurant review') : null, onPress: () => { Keyboard.dismiss(); setVisitPickerOpen(true); } }}
             />
             )}
+            <RestaurantVisitPicker
+              visible={visitPickerOpen}
+              currentSessionId={linkSessionId}
+              onClose={() => setVisitPickerOpen(false)}
+              onPick={(v) => {
+                setLinkSessionId(v.id);
+                setLocName(v.restaurantName?.trim() ?? '');
+                if (v.city?.trim()) setLocCity(v.city.trim());
+                setSaved(false); setDirty(true);
+                setVisitPickerOpen(false);
+              }}
+              onRemove={() => { setLinkSessionId(null); setLocName(''); setSaved(false); setDirty(true); setVisitPickerOpen(false); }}
+            />
           </KeyboardAwareScrollView>
         </View>
         {findingLabel ? (

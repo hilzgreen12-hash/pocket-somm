@@ -22,7 +22,7 @@ export type WhereToBuyWine = Pick<CellarWine, 'producer' | 'wine_name' | 'vintag
 
 // Where in the app the tap came from: a cellar wine card, the Wine Intel card
 // after a label scan, upload or search, or the Where to Buy Search List.
-export type WhereToBuySource = 'wine-card' | 'intel-card' | 'search-list';
+export type WhereToBuySource = 'wine-card' | 'intel-card' | 'search-list' | 'pair-style';
 
 // "Where to Buy": record the tap (best effort, never blocks), then open
 // Wine-Searcher in the in-app browser. `onRecorded` runs once the tap is saved,

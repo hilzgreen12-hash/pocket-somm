@@ -122,7 +122,7 @@ export function OverviewFacts({ wine, data, intel, canEdit, onBottles, onWindow 
         )}
         <TouchableOpacity style={[wc.Fact, wc.FactLast]} onPress={onWindow} disabled={!!wine.is_spirit} activeOpacity={0.7}>
           <Text style={wc.FactLabel}>Window</Text>
-          <Text style={[wc.FactValue, { color: windowColor }]} numberOfLines={1}>{windowLabel}</Text>
+          <Text style={[wc.FactValue, { color: windowColor }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{windowLabel}</Text>
           {!wine.is_spirit && wine.drinking_window_from && wine.drinking_window_to ? <Text style={wc.FactSub}>{wine.drinking_window_from}–{wine.drinking_window_to}</Text> : null}
         </TouchableOpacity>
       </View>

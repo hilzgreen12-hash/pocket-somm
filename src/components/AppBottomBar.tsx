@@ -74,7 +74,12 @@ export function AppBottomBar() {
   const isLineupRoute = first === 'cellar' && (segments[1] === 'lineup' || segments[1] === 'lineups');
   const active = first === '(tabs)'
     ? (segments[1] ?? 'index')
-    : isLineupRoute ? 'scan' : sectionFor(first);
+    : isLineupRoute ? 'scan'
+    // Your Wine Reviews and Your Restaurant Reviews are Review-tab lists; the
+    // Where to Buy Search List opens from the Cellar tab's insights.
+    : first === 'restaurants' || (first === 'wines' && segments[1] === 'chosen') ? 'scan'
+    : first === 'wines' && segments[1] === 'where-to-buy' ? 'cellar'
+    : sectionFor(first);
   const bottomPad = Math.max(insets.bottom, Platform.OS === 'ios' ? 8 : 6);
 
   return (
