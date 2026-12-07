@@ -1,5 +1,5 @@
 import { Modal, View, Text, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
-import { CELLAR_PASS_MIN_WINES, CELLAR_PASS_WINES_PER_DAY, type CellarPass } from '../../api/cellarPass';
+import { CELLAR_PASS_MIN_WINES, CELLAR_PASS_WINES_PER_DAY, cellarPassNumbers, type CellarPass } from '../../api/cellarPass';
 import { colors, spacing } from '../../constants/theme';
 import { fonts } from '../../constants/fonts';
 
@@ -31,6 +31,8 @@ export function ImportIntelModal({ visible, imported, needIntel, pass, canUsePas
   const passDays = Math.max(1, Math.ceil(needIntel / CELLAR_PASS_WINES_PER_DAY));
   const passOpen = pass && (pass.status === 'requested' || pass.status === 'approved');
   const bigEnough = imported > CELLAR_PASS_MIN_WINES;
+  // An approved Pass shows its numbers: approved, used, to go, and today's share.
+  const nums = canUsePass && pass?.status === 'approved' ? cellarPassNumbers(pass) : null;
 
   // What the Cellar Pass section can offer right now.
   let passStatus: string | null = null;
@@ -38,7 +40,7 @@ export function ImportIntelModal({ visible, imported, needIntel, pass, canUsePas
   if (canUsePass && needIntel > 0) {
     if (pass?.status === 'approved') {
       if (pass.terms_accepted_at) {
-        passStatus = `Your Cellar Pass is running · ${needIntel} ${winesWord(needIntel)} to go. If it pauses, tap Continue Cellar Pass to carry on where it left off.`;
+        passStatus = 'If your Cellar Pass pauses, tap Continue Cellar Pass and it carries on where it left off.';
         passButton = { label: 'Continue Cellar Pass', action: 'continue' };
       } else {
         passStatus = 'Your Cellar Pass has been approved. Read and accept the terms to start it.';
@@ -89,10 +91,23 @@ export function ImportIntelModal({ visible, imported, needIntel, pass, canUsePas
                 <Step n={1} text={`Request a Cellar Pass (for imports of more than ${CELLAR_PASS_MIN_WINES} wines) and tell us about your cellar.`} />
                 <Step n={2} text="We review your request and let you know here once it's approved." />
                 <Step n={3} text="Accept the terms and start it. Keep Vinster open on Your Full Cellar List while it runs." />
-                <Step n={4} text={`Vinster fills up to ${CELLAR_PASS_WINES_PER_DAY} wines a day${needIntel > 0 ? `, so your ${needIntel} ${winesWord(needIntel)} will take around ${passDays} ${passDays === 1 ? 'day' : 'days'}` : ''}. If it pauses, tap Continue Cellar Pass and it carries on where it left off.`} />
+                <Step n={4} text={`Each Cellar Pass fills up to ${CELLAR_PASS_WINES_PER_DAY} wines a day${needIntel > 0 ? `, so your ${needIntel} ${winesWord(needIntel)} will take around ${passDays} ${passDays === 1 ? 'day' : 'days'}` : ''}. Come back each day and tap Continue Cellar Pass; it carries on where it left off.`} />
                 <Text style={styles.body}>
                   Vinster only fills blanks. It never changes what you or your import supplied, and never invents details for a wine it doesn't recognise. Purchase prices aren't looked up, so please add what you paid.
                 </Text>
+                {nums ? (
+                  <View style={styles.passBox}>
+                    <Text style={styles.passBoxTitle}>Your Cellar Pass</Text>
+                    <View style={styles.statsInBox}>
+                      <Stat value={nums.approved} label="Approved" />
+                      <Stat value={nums.used} label="Used" />
+                      <Stat value={nums.toGo} label="To Go" />
+                    </View>
+                    <Text style={styles.passToday}>
+                      Today: {nums.usedToday} of {CELLAR_PASS_WINES_PER_DAY} used · {nums.leftToday} left today
+                    </Text>
+                  </View>
+                ) : null}
                 {passStatus ? <Text style={styles.status}>{passStatus}</Text> : null}
                 {passButton ? (
                   <TouchableOpacity style={styles.btn} onPress={() => onAction(passButton!.action)} activeOpacity={0.85}>
@@ -143,6 +158,10 @@ const styles = StyleSheet.create({
   stepRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.xs },
   stepNum: { fontFamily: fonts.bodySemibold, fontSize: 14, color: colors.gold, width: 18 },
   stepText: { flex: 1, fontFamily: fonts.bodyRegular, fontSize: 14, lineHeight: 20, color: colors.text },
+  passBox: { marginTop: spacing.md, borderWidth: 1, borderColor: colors.gold, borderRadius: 12, padding: spacing.md },
+  passBoxTitle: { fontFamily: fonts.headingSemibold, fontSize: 16, color: colors.gold, textAlign: 'center', marginBottom: spacing.xs },
+  statsInBox: { flexDirection: 'row', marginBottom: spacing.xs },
+  passToday: { fontFamily: fonts.bodyItalic, fontSize: 14, color: colors.text, textAlign: 'center' },
   status: { fontFamily: fonts.bodyItalic, fontSize: 14, lineHeight: 20, color: colors.text, textAlign: 'center', marginTop: spacing.sm },
   btn: { marginTop: spacing.md, borderWidth: 1, borderColor: colors.gold, borderRadius: 12, paddingVertical: spacing.sm, alignItems: 'center', minHeight: 42, justifyContent: 'center' },
   btnText: { fontFamily: fonts.headingSemibold, fontSize: 16, color: colors.gold },

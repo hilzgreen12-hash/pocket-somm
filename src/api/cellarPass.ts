@@ -19,14 +19,40 @@ export interface CellarPass {
   terms_accepted_at: string | null;
   finished_at: string | null;
   wines_done: number;
+  // Wines claimed on day_date (UTC) — today's share of the daily allowance.
+  day_date: string | null;
+  day_count: number;
 }
 
 // Imports bigger than this are offered a Cellar Pass.
 export const CELLAR_PASS_MIN_WINES = 50;
-// All Passes together, per day (the database enforces it — see migration 160).
-export const CELLAR_PASS_WINES_PER_DAY = 100;
+// Each Pass fills at most this many wines a day (the database enforces it —
+// migration 169; all Passes together are also capped at 100 a day).
+export const CELLAR_PASS_WINES_PER_DAY = 40;
 
-const COLUMNS = 'id, cellar_name, wine_count, bottle_count, note, status, created_at, approved_at, terms_accepted_at, finished_at, wines_done';
+// A Pass's numbers for the user: approved, used, still to go, and today's share.
+export function cellarPassNumbers(pass: CellarPass) {
+  const approved = pass.wine_count ?? 0;
+  const used = Math.min(approved, pass.wines_done ?? 0);
+  const today = new Date().toISOString().slice(0, 10);
+  const usedToday = pass.day_date === today ? (pass.day_count ?? 0) : 0;
+  return {
+    approved,
+    used,
+    toGo: Math.max(0, approved - used),
+    usedToday,
+    leftToday: Math.max(0, CELLAR_PASS_WINES_PER_DAY - usedToday),
+  };
+}
+
+// One line for alerts: "Your Cellar Pass: 65 approved · 62 used · 3 to go.
+// Today: 38 of 40 used, 2 left."
+export function cellarPassSummary(pass: CellarPass): string {
+  const n = cellarPassNumbers(pass);
+  return `Your Cellar Pass: ${n.approved} approved · ${n.used} used · ${n.toGo} to go. Today: ${n.usedToday} of ${CELLAR_PASS_WINES_PER_DAY} used, ${n.leftToday} left.`;
+}
+
+const COLUMNS = 'id, cellar_name, wine_count, bottle_count, note, status, created_at, approved_at, terms_accepted_at, finished_at, wines_done, day_date, day_count';
 
 // The user's most recent Pass, or null.
 export async function fetchMyCellarPass(userId: string): Promise<CellarPass | null> {

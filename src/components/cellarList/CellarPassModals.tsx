@@ -109,7 +109,7 @@ const days = (wines: number) => Math.max(1, Math.ceil(wines / CELLAR_PASS_WINES_
 export function cellarPassTerms(wineCount: number): string[] {
   return [
     "Your Cellar Pass fills in critic scores, market values, drinking windows, tasting notes, Inside Line notes and label images for the imported wines in your cellar that don't have them yet.",
-    `Vinster fills up to ${CELLAR_PASS_WINES_PER_DAY} wines a day, shared across every Cellar Pass, so a large cellar takes several days — yours, at ${wineCount} wines, will take around ${days(wineCount)} ${days(wineCount) === 1 ? 'day' : 'days'}. Vinster may also pause your Pass for the day when it is busy, so scans and wine cards keep working for everyone.`,
+    `Each Cellar Pass fills up to ${CELLAR_PASS_WINES_PER_DAY} wines a day, so a large cellar takes several days — yours, at ${wineCount} wines, will take around ${days(wineCount)} ${days(wineCount) === 1 ? 'day' : 'days'}. Come back each day and tap Continue Cellar Pass. Vinster may also pause your Pass for the day when it is busy, so scans and wine cards keep working for everyone.`,
     'Keep Vinster open on Your Full Cellar List while your Pass runs. If you leave, it stops safely — tap Update beside your imported wines, then Continue Cellar Pass, to carry on where you left off.',
     'Vinster only fills blanks. Anything you or your import already supplied — names, regions, prices, notes — is never changed.',
     "Market values come from Wine-Searcher where it lists your wine; otherwise they are Vinster's own estimate, as on any wine card. Values and scores are a guide, not a valuation for insurance or sale.",

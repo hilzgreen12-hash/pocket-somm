@@ -5,8 +5,9 @@ import { useAuth } from './useAuth';
 import { usePreferences } from './usePreferences';
 import { showAlert } from '../components/AppAlert';
 import { updateCellarIntelBatch } from '../services/bulkIntel';
+import { CELLAR_PASS_WINES_PER_DAY } from '../api/cellarPass';
 import {
-  acceptCellarPassTerms, claimCellarPassWines, fetchMyCellarPass, finishCellarPass, releaseCellarPassWines, type CellarPass,
+  acceptCellarPassTerms, cellarPassSummary, claimCellarPassWines, fetchMyCellarPass, finishCellarPass, releaseCellarPassWines, type CellarPass,
 } from '../api/cellarPass';
 import type { CellarWine } from '../types/wine';
 
@@ -142,26 +143,30 @@ export function useCellarPass(targets: CellarWine[], onFinished: () => void) {
       onFinished();
     }
     const left = targets.filter((w) => !tried.has(w.id)).length;
+    // Every pause/finish message ends with the Pass's numbers: approved, used,
+    // to go, and today's 40 (owner, 2026-12-07).
+    const fresh = await fetchMyCellarPass(userId).catch(() => null);
+    const tally = fresh && fresh.id === pass.id ? `\n\n${cellarPassSummary(fresh)}` : '';
     if (outcome === 'done') {
-      showAlert({ title: 'Cellar Pass complete', body: "Vinster has filled every imported wine it could identify. Wines it couldn't identify are left as they were." });
+      showAlert({ title: 'Cellar Pass complete', body: `Vinster has filled every imported wine it could identify. Wines it couldn't identify are left as they were.${tally}` });
     } else if (outcome === 'limit') {
       showAlert({
         title: 'Cellar Pass complete',
-        body: `Your Cellar Pass has filled the ${pass.wine_count} ${pass.wine_count === 1 ? 'wine' : 'wines'} it was approved for.${left > 0 ? ` ${left} imported ${left === 1 ? 'wine is' : 'wines are'} still missing details — request a new Cellar Pass to fill ${left === 1 ? 'it' : 'them'}.` : ''}`,
+        body: `Your Cellar Pass has filled the ${pass.wine_count} ${pass.wine_count === 1 ? 'wine' : 'wines'} it was approved for.${left > 0 ? ` ${left} imported ${left === 1 ? 'wine is' : 'wines are'} still missing details — request a new Cellar Pass to fill ${left === 1 ? 'it' : 'them'}.` : ''}${tally}`,
       });
     } else if (outcome === 'allowance') {
       showAlert({
         title: "Today's Cellar Pass allowance is used",
-        body: `${filledThisRun > 0 ? `Vinster filled ${filledThisRun} ${filledThisRun === 1 ? 'wine' : 'wines'} this time. ` : ''}${left} ${left === 1 ? 'wine is' : 'wines are'} still to go — come back tomorrow, tap Update beside your imported wines, then Continue Cellar Pass.`,
+        body: `${filledThisRun > 0 ? `Vinster filled ${filledThisRun} ${filledThisRun === 1 ? 'wine' : 'wines'} this time. ` : ''}Each Cellar Pass fills up to ${CELLAR_PASS_WINES_PER_DAY} wines a day. Come back tomorrow, tap Update beside your imported wines, then Continue Cellar Pass.${tally}`,
       });
     } else if (outcome === 'retry') {
       const missed = targets.filter((w) => !tried.has(w.id)).length;
       showAlert({
         title: 'Your Cellar Pass paused',
-        body: `${filledThisRun > 0 ? `Vinster filled ${filledThisRun} ${filledThisRun === 1 ? 'wine' : 'wines'} this time. ` : ''}It couldn't reach ${missed} ${missed === 1 ? 'wine' : 'wines'} this time. Every wine already filled is saved — tap Update beside your imported wines, then Continue Cellar Pass, to try ${missed === 1 ? 'it' : 'them'} again.`,
+        body: `${filledThisRun > 0 ? `Vinster filled ${filledThisRun} ${filledThisRun === 1 ? 'wine' : 'wines'} this time. ` : ''}It couldn't reach ${missed} ${missed === 1 ? 'wine' : 'wines'} this time. Every wine already filled is saved — tap Update beside your imported wines, then Continue Cellar Pass, to try ${missed === 1 ? 'it' : 'them'} again.${tally}`,
       });
     } else if (outcome === 'error') {
-      showAlert({ title: 'Your Cellar Pass paused', body: 'Vinster lost its connection. Every wine already filled is saved — tap Update beside your imported wines, then Continue Cellar Pass, to carry on.' });
+      showAlert({ title: 'Your Cellar Pass paused', body: 'Vinster lost its connection. Every wine already filled is saved — tap Update beside your imported wines, then Continue Cellar Pass, to carry on.' + tally });
     }
   }
 
