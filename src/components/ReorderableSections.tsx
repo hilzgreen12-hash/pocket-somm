@@ -10,7 +10,8 @@ import { colors, spacing } from '../constants/theme';
 // only a handful of sections, so no worklets needed.
 
 // headerRight: optional link at the right of the title (e.g. "View All ›").
-type ReorderableSection = { key: string; title: string; content: ReactNode; headerRight?: ReactNode };
+// swipeHint: a small gold arrow after the title — the carousel below swipes.
+type ReorderableSection = { key: string; title: string; content: ReactNode; headerRight?: ReactNode; swipeHint?: boolean };
 
 // The page ScrollView, so a drag near the screen's top/bottom edge can scroll it.
 // Spread `scrollProps` onto that ScrollView and pass `host` to ReorderableSections.
@@ -242,7 +243,7 @@ export function ReorderableSections({ sections, order, onReorder, onDragActive, 
                   <MaterialCommunityIcons name="drag" size={22} color={lifted ? colors.gold : 'rgba(255,255,255,0.55)'} allowFontScaling={false} />
                 </View>
               </GestureDetector>
-              <Text style={[headerStyle, styles.headerText]}>{s.title}</Text>
+              <Text style={[headerStyle, styles.headerText]}>{s.title}{s.swipeHint ? <Text style={styles.swipeArrow}>{'  →'}</Text> : null}</Text>
               {s.headerRight ? <View style={styles.headerRight}>{s.headerRight}</View> : null}
             </View>
             {s.content}
@@ -264,6 +265,7 @@ export function mergeSectionOrder(saved: string[] | null | undefined, defaults: 
 const styles = StyleSheet.create({
   // Title stays centred; the grip sits at the left indent.
   headerRow: { justifyContent: 'center' },
+  swipeArrow: { fontSize: 18, color: colors.gold },
   headerText: { paddingHorizontal: 32 },
   // bottom matches the title's marginBottom so the grip centres on the text.
   grip: { position: 'absolute', left: 0, top: 0, bottom: spacing.md, width: 28, justifyContent: 'center', zIndex: 2 },
