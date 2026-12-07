@@ -28,8 +28,8 @@ export function FadedTile({ lines, children, width = HOME_TILE.w, height = HOME_
 
 const styles = StyleSheet.create({
   frame: { borderRadius: 12, overflow: 'hidden', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderWhite },
-  picture: { ...StyleSheet.absoluteFillObject, opacity: 0.55 },
-  scrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(18,11,10,0.45)' },
+  picture: { ...StyleSheet.absoluteFillObject, opacity: 0.7 },
+  scrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(18,11,10,0.32)' },
   overlay: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.sm },
   title: { fontSize: 19, fontFamily: fonts.headingSemibold, color: colors.gold, lineHeight: 24, textAlign: 'center' },
   sub: { fontSize: 17, fontFamily: fonts.headingSemibold, color: colors.gold, lineHeight: 22, textAlign: 'center', marginTop: 2 },

@@ -587,8 +587,8 @@ const styles = StyleSheet.create({
   sdThumb: { borderRadius: 12, overflow: 'hidden', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderWhite, justifyContent: 'center', alignItems: 'center', padding: spacing.sm },
   // Faded like the Community Musings cards: photo at 55% under a dark scrim,
   // the name over it in gold.
-  sdImage: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, width: undefined, height: undefined, opacity: 0.55 },
-  sdScrim: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: 'rgba(18,11,10,0.45)' },
+  sdImage: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, width: undefined, height: undefined, opacity: 0.7 },
+  sdScrim: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: 'rgba(18,11,10,0.32)' },
   sdOverlay: { fontSize: 19, fontFamily: fonts.headingSemibold, color: colors.gold, lineHeight: 24, textAlign: 'center' },
   // Beneath the tile, in white — as the wine names under Label Scan Library.
   sdCaption: { fontFamily: fonts.headingSemibold, fontSize: 14, color: colors.text, marginTop: 6, letterSpacing: 0.2, textAlign: 'center' },
