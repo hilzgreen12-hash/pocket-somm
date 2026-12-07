@@ -337,10 +337,13 @@ export default function ScanLandingScreen() {
       title: 'How should Vinster read the list?',
       showCloseX: true,
       buttons: [
-        { text: 'Find Online', onPress: after(() => router.push('/scan/find-online')) },
+        // Owner's order (2026-12-07): Scan · | · Find Online, Upload · | · Reuse.
         { text: 'Scan a List', onPress: after(() => router.push('/scan/wine-list')) },
+        { text: '', separator: true },
+        { text: 'Find List Online', onPress: after(() => router.push('/scan/find-online')) },
         { text: 'Upload a List', onPress: after(() => router.push('/scan/wine-list?upload=1')) },
-        { text: 'Use The Last List', onPress: after(handleUseLastList) },
+        { text: '', separator: true },
+        { text: 'Reuse Last List', onPress: after(handleUseLastList) },
         { text: 'View Last Result', style: 'link', onPress: after(handleViewLastListResult) },
       ],
     });
