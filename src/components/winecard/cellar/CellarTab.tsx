@@ -160,7 +160,14 @@ export function CellarTab({ wine, data, canEdit, moving, onPlace, onAddToLocatio
                 <View key={e.key} style={[wc.Row, last && wc.RowLast]}>{body}</View>
               );
             })}
-            {unplaced > 0 ? (
+            {unplaced > 0 && data.placementsPending ? (
+              <View style={[wc.Row, wc.RowLast]}>
+                <Text style={[wc.RowText, { color: colors.textMuted, fontStyle: 'italic' }]}>Checking where it's stored…</Text>
+                <View style={wc.RowRight}>
+                  <Text style={wc.RowScore}>{unplaced}×{size}</Text>
+                </View>
+              </View>
+            ) : unplaced > 0 ? (
               <TouchableOpacity style={[wc.Row, wc.RowLast]} onPress={onPlace} disabled={!canEdit} activeOpacity={0.7} accessibilityLabel="Place these bottles">
                 <Text style={wc.RowText}>Your Full Cellar List (not yet placed)</Text>
                 <View style={wc.RowRight}>

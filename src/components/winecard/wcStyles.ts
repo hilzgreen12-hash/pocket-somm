@@ -28,7 +28,7 @@ const base = StyleSheet.create({
   Cellared: { fontFamily: fonts.headingItalic, fontSize: 18, color: colors.text, textAlign: 'center' },
   CellarNoteRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: -6 },
   CellarNoteLabel: { fontFamily: fonts.bodySemibold, fontSize: 15, color: colors.gold },
-  CellarNoteInput: { fontFamily: fonts.bodyItalic, fontSize: 15, color: colors.text, padding: 0, margin: 0, minWidth: 40, textAlign: 'center' },
+  CellarNoteInput: { fontFamily: fonts.bodyItalic, fontSize: 15, color: colors.text, padding: 0, margin: 0, minWidth: 170, textAlign: 'center' },
   Card: { backgroundColor: colors.surface, borderRadius: 14, padding: spacing.md, gap: 6 },
   CardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   Inside: { backgroundColor: '#3E2120', borderWidth: 1, borderColor: 'rgba(224,184,74,0.35)' },

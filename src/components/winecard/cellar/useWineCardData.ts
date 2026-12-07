@@ -86,7 +86,7 @@ export function useWineCardData(wine: CellarWine) {
     enabled: rackIds.length > 0,
   });
   // Bottles covered by no placement are loose (in Your Full Cellar List, unplaced).
-  const { data: placements = NO_PLACEMENTS } = useQuery({
+  const { data: placements = NO_PLACEMENTS, isPending: placementsPending } = useQuery({
     queryKey: ['placements', wine.id],
     queryFn: () => fetchPlacementsForWine(wine.id),
   });
@@ -230,6 +230,10 @@ export function useWineCardData(wine: CellarWine) {
     homeLocations: useMemo(() => storageLocations.filter((l) => !l.is_external), [storageLocations]),
     externalIds,
     placements,
+    // Until this wine's placements arrive every bottle would read as loose
+    // ("not yet placed") — the card says it's checking instead (seen taking
+    // ~25s behind a big account's other loads, 2026-12-07).
+    placementsPending,
     // Destinations still loading (the place chooser waits for them).
     destinationsLoading: racksLoading || locationsLoading || storageLocationsLoading,
     ...where,
