@@ -1076,9 +1076,12 @@ export default function LabelResultsScreen() {
           pushed a screen on top) must never surface its pop-up over a NEW
           search — a Modal draws above every screen, mounted or not. */}
       <Modal visible={vintagePromptOpen && isFocused} transparent animationType="fade" onRequestClose={confirmNoVintage}>
-        {/* The box auto-focuses, so on iPhone the keyboard opens at once: lift the
-            sheet above it, or Save and Skip sit under the keyboard with no way out. */}
-        <KeyboardAvoidingView behavior="padding" style={styles.candOverlay}>
+        {/* Sheet pinned near the TOP, so it already sits above the iPhone keyboard
+            and never moves when the keyboard opens or closes. (Centred and lifted,
+            it slid down under the finger as the keyboard closed on the Save tap,
+            iOS cancelled the press and the pop-up looked frozen — reproduced on the
+            iOS simulator 2026-12-07.) The keyboard lift stays for small phones. */}
+        <KeyboardAvoidingView behavior="padding" style={styles.vintagePromptOverlay}>
           <View style={styles.candSheet}>
             {confirmGenerating ? (
               <View style={styles.candLoading}><ActivityIndicator color={colors.gold} /><Text style={styles.candLoadingText}>Updating for {vintageInput}…</Text></View>
@@ -1096,6 +1099,9 @@ export default function LabelResultsScreen() {
                   autoCorrect={false}
                   maxLength={12}
                   autoFocus
+                  // The keyboard's Done key saves too — no reach for the button.
+                  returnKeyType="done"
+                  onSubmitEditing={submitVintage}
                 />
                 <TouchableOpacity style={styles.candConfirmBtn} onPress={submitVintage} activeOpacity={0.8}>
                   <Text style={styles.candConfirmText}>Save</Text>
@@ -2316,7 +2322,12 @@ export default function LabelResultsScreen() {
 
   return (
     <>
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 80 }}>
+    {/* keyboardShouldPersistTaps="handled": the pop-ups (vintage question, …) are
+        rendered INSIDE this ScrollView in the React tree, so with the default
+        ('never') the first tap on their Save button only closed the keyboard —
+        the iPhone "frozen vintage pop-up" (reproduced on the iOS sim 2026-12-07).
+        Taps on buttons now go through; a tap on empty space still closes it. */}
+    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 80 }} keyboardShouldPersistTaps="handled">
       {isIntelOnlyFlow ? (
         <WineCardHero
           path={null}
@@ -3095,6 +3106,8 @@ const styles = StyleSheet.create({
   genThumb: { width: 200, aspectRatio: 3 / 4, borderRadius: 12, backgroundColor: colors.surface },
   headerText: { flex: 1 },
   candOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', alignItems: 'center', paddingHorizontal: spacing.xl },
+  // The vintage question: near the top, clear of the keyboard (see the Modal).
+  vintagePromptOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'flex-start', alignItems: 'center', paddingHorizontal: spacing.xl, paddingTop: '14%' },
   candSheet: { backgroundColor: colors.background, borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: spacing.xl, width: '100%', maxWidth: 440 },
   candTitle: { fontFamily: fonts.headingBold, fontSize: 20, color: colors.text, textAlign: 'center', marginBottom: spacing.sm },
   candBody: { fontFamily: fonts.bodyRegular, fontSize: 14, color: colors.textMuted, textAlign: 'center', lineHeight: 20, marginBottom: spacing.lg },
