@@ -484,13 +484,13 @@ export default function ScanLandingScreen() {
         separatorStyle={styles.sectionSeparator}
         sections={[
           // Recent Scans — mixed label + list scans, most recent first.
-          { key: 'scans', title: 'Label Scan Library', content: <View style={styles.carouselBleed}><RecentScansMemo /></View> },
+          { key: 'scans', title: 'Label Scan Library', content: <View style={styles.carouselBleed}><Text style={styles.sdSubheader} allowFontScaling={false}>Your Last 8 Scans →</Text><RecentScansMemo /></View> },
           // Drink Now — cellar bottles at last call, most urgent first.
-          { key: 'cellar', title: 'Cellar Insights', content: <View style={styles.carouselBleed}><DrinkNowMemo /></View> },
+          { key: 'cellar', title: 'Cellar Insights', content: <View style={styles.carouselBleed}><Text style={styles.sdSubheader} allowFontScaling={false}>View All →</Text><DrinkNowMemo /></View> },
           // Running-low bottles to replenish, then facts buried in the data.
-          { key: 'insights', title: "Vinster's Insights", content: <View style={styles.carouselBleed}><CellarInsightsMemo /></View> },
+          { key: 'insights', title: "Vinster's Insights", content: <View style={styles.carouselBleed}><Text style={styles.sdSubheader} allowFontScaling={false}>View All →</Text><CellarInsightsMemo /></View> },
           // The Journal entries (the website blog feed, each card opening its post).
-          { key: 'musings', title: 'Community Musings', content: <View style={styles.carouselBleed}><JournalMemo /></View> },
+          { key: 'musings', title: 'Community Musings', content: <View style={styles.carouselBleed}><Text style={styles.sdSubheader} allowFontScaling={false}>Keep In Touch →</Text><JournalMemo /></View> },
         ]}
       />
 
