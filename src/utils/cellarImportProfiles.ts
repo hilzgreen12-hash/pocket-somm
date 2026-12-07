@@ -558,15 +558,15 @@ const PROFILES: { source: string; parse: (rows: string[][]) => CellarImportWine[
 
 // Try every known-merchant profile against a sheet. Returns the matched source
 // + wines, or null to signal "unknown — hand it to Claude".
-// True when the sheet's header names how many bottles/cases each line holds.
-// Without one (e.g. a London City Bond Product List) the import assumes one
-// case of each wine, and the user is told first (owner, 2026-12-07).
-export function hasQuantityColumn(rows: string[][]): boolean {
-  const q = /\b(qty|quantity|bottles|btls|cases|cs|singles|tsingles|units|count)\b/;
-  // Only the header row (the first with 4+ filled cells) — a wine such as
-  // "Léoville Las Cases" further down must not count as a "cases" column.
-  const header = rows.slice(0, 25).find((r) => r.filter((c) => N(c)).length >= 4) ?? [];
-  return header.some((c) => q.test(N(c)));
+// True when a recognised list gives no bottle counts, so the import assumes one
+// case of each wine and the user is told first (owner, 2026-12-07). Only the
+// London City Bond Product List works that way: every other reader takes its
+// count from the file (CellarTracker "Bottles" = one row per bottle, a Cru row
+// = one case), so they never ask.
+export function assumesOneCaseEach(source: string, rows: string[][]): boolean {
+  if (source !== 'London City Bond') return false;
+  const h = headerMatch(rows, ['spc', 'ss', 'description', 'brand']);
+  return !!h && ci(h.cols, 'cases') < 0 && ci(h.cols, 'singles') < 0 && ci(h.cols, 'tsingles') < 0;
 }
 
 export function parseKnownSource(rows: string[][]): { source: string; wines: CellarImportWine[] } | null {

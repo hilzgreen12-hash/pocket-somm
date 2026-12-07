@@ -13,7 +13,7 @@ import { invalidateCellarViews } from '../../src/hooks/useCellar';
 import { importCellarDocument, prepareImageBase64, parseCellarImport, parseCellarPdf, type ImportedCellarWine, type CellarImportWine, type CellarListRead } from '../../src/api/label';
 import { ensureConnectionForUpload } from '../../src/utils/connectionGuard';
 import { fileToSheets, sheetChunks, type ImportSheet } from '../../src/utils/cellarImportDecode';
-import { cuveeName, hasQuantityColumn, parseKnownSource } from '../../src/utils/cellarImportProfiles';
+import { assumesOneCaseEach, cuveeName, parseKnownSource } from '../../src/utils/cellarImportProfiles';
 import { wineNameKey } from '../../src/utils/wineIdentity';
 import { looseDocMatch } from '../../src/utils/docWineMatch';
 import { matchReceiptToPartnerTaps } from '../../src/api/partners';
@@ -782,7 +782,7 @@ export default function ImportCellarScreen() {
       });
       // A recognised list with no quantity column is filed as one case of each
       // wine — say so before anything is imported (owner, 2026-12-07).
-      if (plan.some(({ sheet, known }) => known && !hasQuantityColumn(sheet.rows))) {
+      if (plan.some(({ sheet, known }) => known && assumesOneCaseEach(known.source, sheet.rows))) {
         const carryOn = await new Promise<boolean>((resolve) => showAlert({
           title: 'No Quantity Column',
           dismissable: false,

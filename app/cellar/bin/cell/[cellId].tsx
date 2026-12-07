@@ -180,8 +180,9 @@ export default function BinCellScreen() {
       showAlert({ title: 'Already here', body: `${wineTitle(wine)} is already in this ${noun}.` });
       return;
     }
-    // Only loose bottles to bring in: file them all here.
-    if (placements.every((p) => p.kind === 'bin' && p.bin_cell_id === cellId)) { void executeMove(wine, movable); return; }
+    // Only loose bottles to bring in: one is filed straight here; several ask
+    // how many below (owner, 2026-12-07 — all 16 used to move at once).
+    if (movable === 1 && placements.every((p) => p.kind === 'bin' && p.bin_cell_id === cellId)) { void executeMove(wine, 1); return; }
     const where = describeWhere(wine, placements);
     if (movable === 1) {
       showAlert({
