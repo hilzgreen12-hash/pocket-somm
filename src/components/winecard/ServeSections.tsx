@@ -5,7 +5,7 @@ import { colors, spacing } from '../../constants/theme';
 import { fonts } from '../../constants/fonts';
 
 // Serve tab (wine card and Wine Intel), top to bottom: Generate Recipes ·
-// Serving at a Glance · Classic Ingredients Pairings · Complimentary Wine Pairings.
+// Serving at a Glance · Classic Ingredient Pairings · Complementary Wine Pairings.
 
 export function GenerateRecipesCard({ onPress }: { onPress: () => void }) {
   return (
@@ -91,7 +91,7 @@ export function ComplementaryPairings({ serving, renderPick }: {
   if (!slots.length) return null;
   return (
     <View style={s.section}>
-      <Text style={s.h2}>Complimentary Wine Pairings</Text>
+      <Text style={s.h2}>Complementary Wine Pairings</Text>
       {slots.map(({ slot, label, d }) => (
         <View key={slot} style={s.card}>
           <Text style={s.label}>{label}</Text>

@@ -31,7 +31,7 @@ import { fonts } from '../constants/fonts';
 // always follows their folders.
 const COOKBOOK_OVERLAY = 'Your recipes and folders appear here as you use Vinster';
 const COOKBOOK_EXAMPLES: PlaceholderCard[] = [
-  { kind: 'image', image: KITCHEN_IMG, title: '★ Favourite Recipes', stamp: 'Cookbook · 12 Recipes', overlay: COOKBOOK_OVERLAY },
+  { kind: 'image', image: KITCHEN_IMG, title: '★ Favourite Recipes', stamp: 'Favourites · 12 Recipes', overlay: COOKBOOK_OVERLAY },
 ];
 
 function recipeLabel(n: number): string {
@@ -188,7 +188,7 @@ export function CookbookFoldersCarousel() {
                 <View style={styles.nameBand}><Text style={styles.cardName} numberOfLines={2}>★ Favourite Recipes</Text></View>
               </View>
             </TouchableOpacity>
-            <Text style={styles.cardMeta} numberOfLines={1}>Cookbook · {recipeLabel(favouritesCount)}</Text>
+            <Text style={styles.cardMeta} numberOfLines={1}>Favourites · {recipeLabel(favouritesCount)}</Text>
           </View>
         )}
         items={collections.map((c) => ({

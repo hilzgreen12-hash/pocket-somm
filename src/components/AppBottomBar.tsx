@@ -33,7 +33,10 @@ function sectionFor(first: string): string {
     case 'cellar': return 'cellar';
     case 'chef': return 'chef';
     case 'label': return 'index';
-    case 'scan': return 'scan';
+    // Wine-list flows (scan/upload/find online, preferences, results) open from
+    // Home's Wine List Picks tile (owner, 2026-12-07); /scan/archive is the
+    // retired Label Library, which now lands in Your Wine Reviews.
+    case 'scan': return 'index';
     case 'community': return 'community';
     case 'profile':
     case 'wines':
@@ -71,10 +74,11 @@ export function AppBottomBar() {
   // Lineups live under /cellar/ but are a Review-tab feature (Your Lineups),
   // so keep Review highlighted when viewing a lineup rather than switching to
   // Cellar.
+  const isScanArchive = first === 'scan' && segments[1] === 'archive';
   const isLineupRoute = first === 'cellar' && (segments[1] === 'lineup' || segments[1] === 'lineups');
   const active = first === '(tabs)'
     ? (segments[1] ?? 'index')
-    : isLineupRoute ? 'scan'
+    : isLineupRoute || isScanArchive ? 'scan'
     // Your Wine Reviews and Your Restaurant Reviews are Review-tab lists; the
     // Where to Buy Search List opens from the Cellar tab's insights.
     : first === 'restaurants' || (first === 'wines' && segments[1] === 'chosen') ? 'scan'

@@ -19,7 +19,7 @@ const groupOf = (i: PairingIngredient): PairingIngredient['type'] =>
   CHEESE_RE.test(i.name) ? 'protein' : DAIRY_FAT_RE.test(i.name) ? 'herb' : i.type;
 const GROUPS: { type: PairingIngredient['type']; label: string }[] = [
   { type: 'protein', label: 'Proteins' },
-  { type: 'herb', label: 'Herbs & Spices' },
+  { type: 'herb', label: 'Herbs, Spices & Fats' },
   { type: 'vegetable', label: 'Vegetables' },
 ];
 
@@ -27,7 +27,7 @@ export function PairingIngredientsCard({ ingredients, loading }: { ingredients: 
   if (!loading && !ingredients?.length) return null;
   return (
     <View style={styles.section}>
-      <Text style={styles.title}>Classic Ingredients Pairings</Text>
+      <Text style={styles.title}>Classic Ingredient Pairings</Text>
       {loading && !ingredients?.length ? (
         <View style={styles.loading}><ActivityIndicator color={colors.gold} /><Text style={styles.small}>Finding classic pairings…</Text></View>
       ) : (

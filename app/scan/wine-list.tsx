@@ -9,6 +9,7 @@ if (Platform.OS === 'android') {
 }
 import { router } from 'expo-router';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { launchImageLibrary } from '../../src/utils/imagePicker';
 import { ensureMediaPermission } from '../../src/utils/mediaPermissions';
 import { useScanStore } from '../../src/stores/scanStore';
@@ -29,6 +30,7 @@ export default function WineListScreen() {
   const { upload: uploadParam, online: onlineParam, shared: sharedParam, alternative: alternativeParam, last: lastParam } = useLocalSearchParams<{ upload?: string; online?: string; shared?: string; alternative?: string; last?: string }>();
   const forAlternative = alternativeParam === '1';
   const { setPreferences, setImage, setImageUris, needsReset, clearNeedsReset } = useScanStore();
+  const insets = useSafeAreaInsets();
   const { preferences: savedPreferences, prefsLoading } = usePreferences();
 
   // Restore the inputs from the last search when it FAILED, so a retry doesn't
@@ -385,6 +387,8 @@ export default function WineListScreen() {
       </Modal>
 
     </KeyboardAwareScrollView>
+    {/* A solid band under the clock, so the page doesn't scroll beneath it. */}
+    <View pointerEvents="none" style={[styles.statusBand, { height: insets.top }]} />
     </View>
   );
 }
@@ -493,6 +497,7 @@ const styles = StyleSheet.create({
   onlineTitle: { fontFamily: fonts.headingSemibold, fontSize: 17, color: '#FFFFFF', textAlign: 'center', marginTop: 4 },
   onlineDomain: { fontFamily: fonts.bodySemibold, fontSize: 12, color: colors.gold, marginTop: 2 },
   // Read Wine List — the large gold button (owner, 2026-12-07).
+  statusBand: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: colors.background },
   buttonFullOnline: { borderWidth: 1.5, borderColor: colors.gold, borderRadius: 14, paddingVertical: spacing.md, minHeight: 56, justifyContent: 'center', alignItems: 'center' },
   readBtnText: { fontFamily: fonts.headingSemibold, color: colors.gold, fontSize: 19, letterSpacing: 0.5, textAlign: 'center' },
   // Gold underlined link ("Choose a different list").

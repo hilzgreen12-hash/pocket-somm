@@ -3,6 +3,9 @@ import { View, TouchableOpacity, Text, StyleSheet, Animated } from 'react-native
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useScanStore } from '../../src/stores/scanStore';
+import { launchImageLibrary } from '../../src/utils/imagePicker';
+import { ensureMediaPermission } from '../../src/utils/mediaPermissions';
+import { showAlert } from '../../src/components/AppAlert';
 import { colors, spacing, typography } from '../../src/constants/theme';
 
 // Pages per camera scan (each becomes up to a few tiles; scan-start caps images).
@@ -90,10 +93,36 @@ export default function PreviewScreen() {
   }, [box.w, box.h]);
 
   function handleRetake() {
+    // An uploaded photo: open Photos again to choose another (owner,
+    // 2026-12-07 — Retake used to drop back to Home). Cancel keeps this one.
+    if (imageSource === 'upload') { void pickAgain(); return; }
     // Just discard the photo and pop back — keep the user's wine preferences
     // (a full reset() here wiped them). The stale image is harmless; the next
     // capture/upload overwrites it.
     leaveCleanly();
+  }
+  async function pickAgain() {
+    try {
+      if (!(await ensureMediaPermission('library'))) return;
+      const result = await launchImageLibrary({
+        mediaTypes: ['images'],
+        allowsMultipleSelection: true,
+        selectionLimit: MAX_PAGES,
+        quality: 1,
+      });
+      if (result.canceled || result.assets.length === 0) return;
+      const store = useScanStore.getState();
+      if (result.assets.length === 1) {
+        store.setImage(result.assets[0].uri, 'upload');
+      } else {
+        // Several pages: straight on, as from Home's Upload a List.
+        leaving.current = true;
+        store.setImageUris(result.assets.map((a) => a.uri), 'upload');
+        router.replace((first === '1' ? '/scan/wine-list?shared=1' : '/scan/extracting') as any);
+      }
+    } catch (err) {
+      showAlert({ title: 'Could not open your photos', body: err instanceof Error ? err.message : 'Please try again.' });
+    }
   }
 
   // One tap only — a double tap used to start two (paid) scans.
