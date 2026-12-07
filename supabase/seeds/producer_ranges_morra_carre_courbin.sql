@@ -43,3 +43,29 @@ from (values
   ('Domaine Carré-Courbin', 'Volnay 1er Cru Clos de la Cave des Ducs', 'Volnay, Côte de Beaune, Burgundy, France', 'Pinot Noir', 'Red', 'red', 'needs_review', '2001 named in Jancis Robinson notes (search summary only, page not read); iDealwine lists a 1997 "Volnay 1er Cru Clos des Ducs Carré Courbin" — likely the same wine')
 ) as v(p, w, r, g, s, c, st, n)
 on conflict (search_key) do nothing;
+
+-- ---- KUMEU RIVER (Kumeu, Auckland, New Zealand) ----
+-- Every row on the producer's own shop, kumeuriver.co.nz/collections (read
+-- 2026-12-06); Hunting Hill Pinot Noir from the producer's own blog post
+-- kumeuriver.co.nz/blogs/news/the-distinct-differences-between-hunting-hill-and-rays-road-pinot-noir.
+-- Magnums and mixed six-packs are formats, not separate wines.
+insert into public.wines_catalog (producer, wine_name, region, grape, style, colour, colour_source, display, source, verification_status, verified_source, verified_at, verification_notes)
+select p, w, r, g, s, c, 'seed', trim(p || ' ' || coalesce(w, '')), 'seed', 'verified', 'web-page', now(), 'Producer range, confirmed on the producer''s own site 2026-12-06 (URL in supabase/seeds/producer_ranges_morra_carre_courbin.sql)'
+from (values
+  ('Kumeu River', 'Maté''s Vineyard Chardonnay', 'Kumeu, Auckland, New Zealand', 'Chardonnay', 'White', 'white'),  -- /collections/single-vineyard-wines/products/kumeu-river-mates-vineyard-chardonnay
+  ('Kumeu River', 'Hunting Hill Chardonnay', 'Kumeu, Auckland, New Zealand', 'Chardonnay', 'White', 'white'),  -- /products/kumeu-river-hunting-hill-chardonnay
+  ('Kumeu River', 'Coddington Chardonnay', 'Kumeu, Auckland, New Zealand', 'Chardonnay', 'White', 'white'),  -- /products/kumeu-river-coddington-chardonnay
+  ('Kumeu River', 'Rays Road Chardonnay', 'Hawke''s Bay, New Zealand', 'Chardonnay', 'White', 'white'),  -- /products/rays-road-chardonnay
+  ('Kumeu River', 'Rays Road Pinot Noir', 'Hawke''s Bay, New Zealand', 'Pinot Noir', 'Red', 'red'),  -- /products/kumeu-river-rays-rd-pinot-noir
+  ('Kumeu River', 'Hunting Hill Pinot Noir', 'Kumeu, Auckland, New Zealand', 'Pinot Noir', 'Red', 'red'),  -- producer blog (see header)
+  ('Kumeu River', 'Estate Chardonnay', 'Kumeu, Auckland, New Zealand', 'Chardonnay', 'White', 'white'),  -- /collections/estate-wines/products/estate-chardonnay
+  ('Kumeu River', 'Estate Pinot Gris', 'Kumeu, Auckland, New Zealand', 'Pinot Gris', 'White', 'white'),  -- /products/kumeu-river-estate-pinot-gris
+  ('Kumeu River', 'Village Chardonnay', 'Kumeu, Auckland, New Zealand', 'Chardonnay', 'White', 'white'),  -- /collections/kumeu-village-wines/products/kumeu-village-chardonnay
+  ('Kumeu River', 'Village Pinot Noir', 'Kumeu, Auckland, New Zealand', 'Pinot Noir', 'Red', 'red'),  -- /products/kumeu-village-pinot-noir
+  ('Kumeu River', 'Village Pinot Gris', 'Kumeu, Auckland, New Zealand', 'Pinot Gris', 'White', 'white'),  -- /products/kumeu-village-pinot-gris
+  ('Kumeu River', 'Kumeu Crémant', 'Kumeu, Auckland, New Zealand', null, 'Sparkling', 'white'),  -- /collections/cremant/products/kumeu-cremant
+  ('Kumeu River', 'Kumeu Crémant Rosé', 'Kumeu, Auckland, New Zealand', null, 'Sparkling', 'rosé'),  -- /products/kumeu-cremant-rose
+  ('Kumeu River', 'Kumeu Crémant Blanc de Blancs', 'Kumeu, Auckland, New Zealand', 'Chardonnay', 'Sparkling', 'white')  -- /products/kumeu-cremant-blanc-de-blancs
+) as v(p, w, r, g, s, c)
+on conflict (search_key) do update set verification_status = 'verified', verified_source = excluded.verified_source, verified_at = now(), verification_notes = excluded.verification_notes
+where public.wines_catalog.verification_status is distinct from 'verified';
