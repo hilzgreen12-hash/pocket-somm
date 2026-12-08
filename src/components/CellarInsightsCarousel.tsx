@@ -9,6 +9,7 @@ import { useScanHistory } from '../hooks/useScanHistory';
 import { useCellar } from '../hooks/useCellar';
 import { useChosenWines } from '../hooks/useChosenWines';
 import { useLabels } from '../hooks/useLabels';
+import { useChefArchiveCollections } from '../hooks/useChefArchiveCollections';
 import { wineNameKey } from '../utils/wineIdentity';
 import { isSomeoneElsesBottle } from '../utils/cellarReview';
 import { LabelThumb } from './LabelThumb';
@@ -26,7 +27,14 @@ import type { CellarWine } from '../types/wine';
 // data for this user appear; the rest are skipped.
 const MAX_TILES = 6;
 const MIN_TILES = 3;
-const MONTH_MS = 30 * 24 * 60 * 60 * 1000;
+// "Last month" = the previous calendar month in the phone's time zone (owner,
+// 2026-12-08: "21 Bottles in November"), so the counts match the month named.
+function lastMonth() {
+  const now = new Date();
+  const start = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const end = new Date(now.getFullYear(), now.getMonth(), 1);
+  return { start, end, name: start.toLocaleString('en-GB', { month: 'long' }), key: `${start.getFullYear()}-${start.getMonth()}` };
+}
 
 const INSIGHT_OVERLAY = "Vinster's Insights appear here as you use Vinster";
 // Example tiles (one per kind of picture — label collage, restaurant,
@@ -60,6 +68,13 @@ export function CellarInsightsCarousel() {
   const { wines } = useCellar();
   const { chosenWines } = useChosenWines();
   const { labels } = useLabels();
+  const { collections: recipeFolders } = useChefArchiveCollections();
+  const month = lastMonth();
+  const inMonth = (iso: string | null | undefined) => {
+    if (!iso) return false;
+    const t = new Date(iso).getTime();
+    return t >= month.start.getTime() && t < month.end.getTime();
+  };
   // Thumbnail by wine IDENTITY (producer + name) — so a recipe's wine (stored as
   // details, not an id) can find its label image from the cellar or a label scan.
   const thumbByKey = new Map<string, string>();
@@ -89,13 +104,13 @@ export function CellarInsightsCarousel() {
   // archive records no reason, so the tile doesn't claim they were drunk); the
   // newest labels make the collage.
   const { data: archivedLM = [] } = useQuery({
-    queryKey: ['insights-archived-month', userId],
+    queryKey: ['insights-archived-month', userId, month.key],
     enabled: !!userId,
     queryFn: async () => {
-      const since = new Date(Date.now() - MONTH_MS).toISOString();
       const { data } = await supabase.from('cellar_wines')
         .select('label_image_path, quantity')
-        .eq('user_id', cellarOwner(userId!)).not('archived_at', 'is', null).gte('archived_at', since)
+        .eq('user_id', cellarOwner(userId!)).not('archived_at', 'is', null)
+        .gte('archived_at', month.start.toISOString()).lt('archived_at', month.end.toISOString())
         .order('archived_at', { ascending: false });
       return (data ?? []) as Pick<CellarWine, 'label_image_path' | 'quantity'>[];
     },
@@ -109,15 +124,29 @@ export function CellarInsightsCarousel() {
     queryFn: () => fetchRecentWhereToBuy(userId!),
   });
 
-  // Restaurants dined at in the last month — distinct venues + their photos.
-  const { data: restosLM = [] } = useQuery({
-    queryKey: ['insights-restos-month', userId],
+  // Wines looked up in Where to Buy last month (one per wine and vintage).
+  const { data: whereToBuyMonth = 0 } = useQuery({
+    queryKey: ['insights-where-to-buy-month', userId, month.key],
     enabled: !!userId,
     queryFn: async () => {
-      const since = new Date(Date.now() - MONTH_MS).toISOString();
+      const { data } = await supabase.from('merchant_link_taps')
+        .select('producer, wine_name, vintage')
+        .eq('user_id', userId!)
+        .gte('created_at', month.start.toISOString()).lt('created_at', month.end.toISOString())
+        .limit(1000);
+      return new Set((data ?? []).map((r: any) => `${(r.producer ?? '').toLowerCase()}|${(r.wine_name ?? '').toLowerCase()}|${r.vintage ?? ''}`)).size;
+    },
+  });
+
+  // Restaurants dined at in the last month — distinct venues + their photos.
+  const { data: restosLM = [] } = useQuery({
+    queryKey: ['insights-restos-month', userId, month.key],
+    enabled: !!userId,
+    queryFn: async () => {
       const { data } = await supabase.from('scan_sessions')
         .select('id, restaurant_name, restaurant_photo_path, captured_at')
-        .eq('user_id', userId!).not('restaurant_name', 'is', null).gte('captured_at', since)
+        .eq('user_id', userId!).not('restaurant_name', 'is', null)
+        .gte('captured_at', month.start.toISOString()).lt('captured_at', month.end.toISOString())
         .order('captured_at', { ascending: false }).limit(20);
       return data ?? [];
     },
@@ -166,7 +195,7 @@ export function CellarInsightsCarousel() {
   if (archivedBottles > 0 && archivedThumbs.length > 0) {
     tiles.push({
       key: 'archived',
-      title: 'Archived Last Month', meta: `${archivedBottles} Bottle${archivedBottles === 1 ? '' : 's'}`,
+      title: 'Archived Last Month', meta: `${archivedBottles} Bottle${archivedBottles === 1 ? '' : 's'} in ${month.name}`,
       collage: archivedThumbs,
       onTap: () => router.push('/cellar/list?archived=1'),
     });
@@ -187,7 +216,7 @@ export function CellarInsightsCarousel() {
   if (userId && distinctRestos.size > 0) {
     tiles.push({
       key: 'restaurants',
-      title: 'Dined Out Last Month', meta: `${distinctRestos.size} Restaurant${distinctRestos.size === 1 ? '' : 's'}`,
+      title: 'Dined Out Last Month', meta: `${distinctRestos.size} Restaurant${distinctRestos.size === 1 ? '' : 's'} in ${month.name}`,
       collage: restoPhotos,
       image: restoPhotos.length ? undefined : RESTAURANT_IMG, // bundled restaurant photo when no visit has one
       onTap: () => router.push('/restaurants/reviews' as any),
@@ -199,8 +228,7 @@ export function CellarInsightsCarousel() {
   // Always shown for a signed-in user, "0 reviews" included. Opens Your Wine
   // Reviews.
   if (userId) {
-    const since = Date.now() - MONTH_MS;
-    const recent = (iso: string | null | undefined) => !!iso && new Date(iso).getTime() >= since;
+    const recent = inMonth;
     const pics: CollageItem[] = [];
     const addPic = (path: string | null | undefined, producer: string | null, wineName: string | null) => {
       if (pics.length >= 4) return;
@@ -221,7 +249,7 @@ export function CellarInsightsCarousel() {
     }
     if (reviewCount > 0) tiles.push({
       key: 'wine-reviews',
-      title: 'Wines Reviewed Last Month', meta: `${reviewCount} Review${reviewCount === 1 ? '' : 's'}`,
+      title: 'Wines Reviewed Last Month', meta: `${reviewCount} Review${reviewCount === 1 ? '' : 's'} in ${month.name}`,
       collage: pics,
       image: pics.length ? undefined : NAMED_LABELS.tollotBeaut,
       onTap: () => router.push('/wines/chosen' as any),
@@ -234,7 +262,7 @@ export function CellarInsightsCarousel() {
     tiles.push({
       key: 'cookbook',
       title: 'Recipes In Your Cookbook',
-      meta: `${recipeSessions.length} ${recipeSessions.length === 1 ? 'Recipe' : 'Recipes'}`,
+      meta: `${recipeSessions.length} ${recipeSessions.length === 1 ? 'Recipe' : 'Recipes'} · ${recipeFolders.length} ${recipeFolders.length === 1 ? 'Folder' : 'Folders'}`,
       collage: [],
       image: KITCHEN_IMG,
       onTap: () => router.push('/chef/archive' as any),
@@ -247,7 +275,10 @@ export function CellarInsightsCarousel() {
     tiles.push({
       key: 'where-to-buy',
       title: 'Where to Buy Searches',
-      meta: `${whereToBuy.length} Wine${whereToBuy.length === 1 ? '' : 's'}`,
+      // Wines looked up last month; with none that month, the recent list's count.
+      meta: whereToBuyMonth > 0
+        ? `${whereToBuyMonth} Wine${whereToBuyMonth === 1 ? '' : 's'} in ${month.name}`
+        : `${whereToBuy.length} Wine${whereToBuy.length === 1 ? '' : 's'}`,
       collage: whereToBuy.slice(0, 4).map((w) => ({ producer: w.producer, wineName: w.wine_name })),
       onTap: () => router.push('/wines/where-to-buy' as any),
     });

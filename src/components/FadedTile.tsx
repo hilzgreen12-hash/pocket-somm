@@ -19,7 +19,10 @@ export function FadedTile({ lines, children, width = HOME_TILE.w, height = HOME_
       <View style={styles.scrim} pointerEvents="none" />
       <View style={styles.overlay} pointerEvents="none">
         {lines.filter(Boolean).map((l, i) => (
-          <Text key={i} style={i === 0 ? styles.title : styles.sub} numberOfLines={2} allowFontScaling={false}>{l}</Text>
+          // textBreakStrategy="simple": Android's default line-breaking can drop
+          // the last word of a wrapped title ("Archived Last" for "Archived
+          // Last Month", owner 2026-12-08).
+          <Text key={i} style={i === 0 ? styles.title : styles.sub} numberOfLines={3} textBreakStrategy="simple" allowFontScaling={false}>{l}</Text>
         ))}
       </View>
     </View>
