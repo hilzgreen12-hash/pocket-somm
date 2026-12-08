@@ -105,8 +105,8 @@ function identityTokens(...parts: (string | number | null | undefined)[]): Set<s
 // words are a SUBSET of the other's, tokenising producer + name + grape. The
 // smaller set must have ≥2 tokens so a lone shared grape word can't false-match.
 export function looseWineMatch(
-  a: { producer?: string | null; wineName?: string | null; grape?: string | null; vintage?: string | number | null },
-  b: { producer?: string | null; wineName?: string | null; grape?: string | null; vintage?: string | number | null },
+  a: { producer?: string | null; wineName?: string | null; grape?: string | null; vintage?: string | number | null; region?: string | null },
+  b: { producer?: string | null; wineName?: string | null; grape?: string | null; vintage?: string | number | null; region?: string | null },
 ): boolean {
   const av = String(a.vintage ?? '').trim().toLowerCase();
   const bv = String(b.vintage ?? '').trim().toLowerCase();
@@ -123,8 +123,63 @@ export function looseWineMatch(
   const [sa, sb] = [shortOf(a), shortOf(b)];
   const [ss, sbg] = small === at ? [sa, sb] : [sb, sa];
   for (const t of ss) if (!sbg.has(t)) return false;
+  // The longer name's EXTRA words (owner, 2026-12-08): a word that only
+  // describes the wine — its appellation or region, a grape, a colour or a
+  // classification — keeps it the same wine ("Pieve Santa Restituta" ==
+  // "Pieve Santa Restituta Brunello di Montalcino"). Any other word in the
+  // WINE NAME names a different cuvée: Gaja's Rennina and Sugarille are not its
+  // plain Brunello, Sorì Tildìn is not Gaja Barbaresco. Extra words in the
+  // PRODUCER field are allowed — producers are written with and without first
+  // names and suffixes ("Armand Rousseau" / "Rousseau").
+  const bigSide = small === at ? b : a;
+  const producerWords = identityTokens(bigSide.producer);
+  const regionWords = identityTokens(a.region, b.region);
+  for (const t of big) {
+    if (small.has(t) || producerWords.has(t) || regionWords.has(t)) continue;
+    if (!DESCRIPTIVE_WORDS.has(t)) return false;
+  }
   return true;
 }
+
+// Words that describe a wine without naming which cuvée it is: places
+// (appellations, regions, countries), grapes, colours, styles and
+// classifications. Used only to decide whether a longer name is the same wine
+// written more fully (see looseWineMatch).
+const DESCRIPTIVE_WORDS = new Set(norm([
+  // classification and filler. NOT here, because they name a different wine:
+  // premier/1er (village vs 1er Cru), riserva/reserva/gran/crianza, classico,
+  // superiore, white/rosé colours (Châteauneuf vs Châteauneuf Blanc), and
+  // sweetness or dosage (Brut vs Brut Nature, Sec).
+  'grand cru classe classified growth saint sainte blend blonde brune',
+  'doc docg aoc aop igt igp dop vdp appellation controlee protegee origine denominazione origen calificada',
+  'grand vin cuvee red rouge tinto rosso brut still magnum bottle cases case vino vin vins',
+  // countries and big regions
+  'france italy italia spain espana portugal germany deutschland austria osterreich usa america australia zealand',
+  'new south africa argentina chile greece hungary lebanon england',
+  'bordeaux burgundy bourgogne champagne rhone loire alsace jura savoie languedoc roussillon provence beaujolais',
+  'tuscany toscana piedmont piemonte veneto sicily sicilia sardinia sardegna campania puglia friuli alto adige',
+  'rioja ribera duero priorat jerez sherry douro porto port mosel rheingau pfalz nahe wachau kamptal',
+  'california napa sonoma valley county coast oregon willamette washington columbia barossa mclaren vale',
+  'margaret river yarra hunter coonawarra marlborough otago central hawkes bay stellenbosch swartland mendoza',
+  // appellations
+  'brunello montalcino montepulciano nobile chianti bolgheri barolo barbaresco langhe alba asti roero gattinara',
+  'amarone valpolicella soave etna taurasi',
+  'medoc haut pauillac margaux julien estephe emilion pomerol graves pessac leognan sauternes barsac fronsac',
+  'cote cotes nuits beaune chablis meursault puligny chassagne montrachet gevrey chambertin vosne romanee',
+  'chambolle musigny morey denis volnay pommard corton santenay marsannay mercurey givry rully macon pouilly fuisse',
+  'chateauneuf pape hermitage crozes rotie cornas gigondas vacqueyras condrieu joseph',
+  'sancerre fume vouvray savennieres chinon bourgueil muscadet',
+  'morgon fleurie moulin brouilly julienas chiroubles regnie chenas',
+].join(' ')).split(' ').concat(
+  // grapes (one word at a time: "Pinot Noir" → pinot, noir)
+  norm([
+    'pinot noir gris grigio meunier cabernet sauvignon franc merlot syrah shiraz grenache garnacha mourvedre',
+    'nebbiolo sangiovese tempranillo malbec zinfandel primitivo barbera dolcetto gamay carignan cinsault',
+    'chardonnay riesling chenin semillon viognier marsanne roussanne gewurztraminer gruner veltliner albarino',
+    'verdejo godello vermentino fiano greco garganega aglianico nerello mascalese touriga nacional blaufrankisch',
+    'pinotage muscat moscato furmint assyrtiko xinomavro carmenere petit verdot mencia trousseau poulsard savagnin',
+  ].join(' ')).split(' '),
+));
 
 // Two-letter connectors that may appear in one rendering of a name and not the
 // other ("Brunello di Montalcino" vs "Brunello Montalcino") — never identity.

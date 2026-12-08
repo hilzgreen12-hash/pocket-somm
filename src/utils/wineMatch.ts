@@ -65,8 +65,8 @@ export function sameWineIdentity(a: WineLike, b: WineLike): boolean {
   // Grape deliberately NOT passed: with it a producer-only row ("Domaine Jamet"
   // + Syrah) would subset-match any same-grape cuvée ("Jamet Côte-Rôtie").
   return looseWineMatch(
-    { producer: a.producer, wineName: nameOf(a), vintage: a.vintage },
-    { producer: b.producer, wineName: nameOf(b), vintage: b.vintage },
+    { producer: a.producer, wineName: nameOf(a), vintage: a.vintage, region: a.region },
+    { producer: b.producer, wineName: nameOf(b), vintage: b.vintage, region: b.region },
   );
 }
 
