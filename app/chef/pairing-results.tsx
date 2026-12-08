@@ -200,14 +200,13 @@ function GeneralResults({ results, summary, currency, wines }: { results: Genera
 
           <ServingBlock serving={result.serving} aperitif={result.aperitif} digestif={result.digestif} />
 
-          {/* Vinster Partners for this style, then Wine-Searcher (owner, 2026-12-07). */}
-          <TouchableOpacity
-            style={styles.cardBtn}
-            activeOpacity={0.8}
-            onPress={() => router.push({ pathname: '/chef/find-near-me', params: { style: result.wineStyle, region: result.region ?? '' } } as any)}
-          >
-            <Text style={styles.cardBtnText}>Find Wine Near Me</Text>
-          </TouchableOpacity>
+          {/* Find Wine Near Me (Vinster Partners, then Wine-Searcher) is faded
+              and not tappable until it works well (owner, 2026-12-08) — shown
+              so users can see it's coming. The screen stays at
+              /chef/find-near-me with params { style, region } for when it returns. */}
+          <View style={[styles.cardBtn, styles.cardBtnSoon]} pointerEvents="none">
+            <Text style={styles.cardBtnText}>Find Wine Near Me · Coming Soon</Text>
+          </View>
 
           {/* Find in My Cellar (owner, 2026-12-07): home wines that fit this
               style, matched on the phone — no lookup. */}
@@ -500,6 +499,7 @@ const styles = StyleSheet.create({
   // Gold-outline bubble buttons inside each cellar card (View in Your Cellar,
   // Select and Archive This Wine).
   cardBtn: { borderWidth: 1, borderColor: colors.gold, borderRadius: 12, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, alignItems: 'center', marginTop: spacing.sm },
+  cardBtnSoon: { opacity: 0.4 },
   cardBtnText: { fontSize: 14, fontFamily: fonts.headingSemibold, color: colors.gold, letterSpacing: 0.3 },
   // Scaled up to sit proportionally beneath the larger wine header, and set in
   // the same face as the title (headingBold) rather than body italic.
