@@ -225,6 +225,11 @@ export default function CellarTab() {
         <TouchableOpacity style={[styles.buttonVivino, { marginTop: spacing.xs }]} onPress={() => router.push('/profile/share-cellar' as any)} activeOpacity={0.85}>
           <Text style={styles.buttonVivinoText}>Share Cellar</Text>
         </TouchableOpacity>
+        {canEdit ? (
+          <TouchableOpacity style={[styles.buttonVivino, { marginTop: spacing.xs }]} onPress={() => router.push('/cellar/import-cellar?source=delivery' as any)} activeOpacity={0.85}>
+            <Text style={styles.buttonVivinoText}>Delivery Document</Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
 
       {/* Export by Location — pick one of the user's storage locations. */}

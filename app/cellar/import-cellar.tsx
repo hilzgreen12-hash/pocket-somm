@@ -27,6 +27,7 @@ import type { CellarWine, StorageLocation } from '../../src/types/wine';
 import { bottleSizeCl } from '../../src/components/BottleSizePicker';
 import { formatCurrency } from '../../src/constants/currency';
 import { showAlert } from '../../src/components/AppAlert';
+import { DeliveryReview } from '../../src/components/cellarList/DeliveryReview';
 import { colors, spacing } from '../../src/constants/theme';
 import { fontsSpectral as fonts } from '../../src/constants/fonts';
 import { launchCamera, launchImageLibrary } from '../../src/utils/imagePicker';
@@ -36,7 +37,7 @@ import { GATHER_LOCKED, GATHER_LOCKED_OPACITY } from '../../src/constants/featur
 import { CellarPassRequestModal } from '../../src/components/cellarList/CellarPassModals';
 import { CELLAR_PASS_MIN_WINES } from '../../src/api/cellarPass';
 
-type Stage = 'capture' | 'sheets' | 'analyzing' | 'review' | 'location' | 'adding' | 'done' | 'reviews-done' | 'prices-review' | 'prices-done';
+type Stage = 'capture' | 'sheets' | 'analyzing' | 'review' | 'location' | 'adding' | 'done' | 'reviews-done' | 'prices-review' | 'prices-done' | 'delivery';
 
 // Update Purchase Prices: a document line matched to a cellar wine that has no
 // purchase price of the user's own yet.
@@ -245,8 +246,13 @@ export default function ImportCellarScreen() {
   // Entry source from the "Upload Cellar Document" chooser: camera / library
   // (photo → OCR) or vivino (a Vivino CSV export → parse).
   // 'receipt': Add Wine → Scan a Receipt/Invoice (photo, upload or PDF).
-  const { source } = useLocalSearchParams<{ source?: 'camera' | 'library' | 'vivino' | 'cellartracker' | 'file' | 'vivino-reviews' | 'review-spreadsheet' | 'receipt' | 'prices' | 'values' }>();
+  const { source } = useLocalSearchParams<{ source?: 'camera' | 'library' | 'vivino' | 'cellartracker' | 'file' | 'vivino-reviews' | 'review-spreadsheet' | 'receipt' | 'prices' | 'values' | 'delivery' }>();
   const isReceipt = source === 'receipt';
+  // 'delivery': Cellar → Delivery Document — read a delivery note and move the
+  // wines on it (already in the cellar) to a home location. Nothing is added.
+  const isDelivery = source === 'delivery';
+  const [deliveryRows, setDeliveryRows] = useState<CellarImportWine[]>([]);
+  const [deliveryWarning, setDeliveryWarning] = useState<string | null>(null);
   // 'prices': Update Purchase Prices — read a spreadsheet, document, receipt or
   // invoice and fill in purchase prices for wines already in the cellar that
   // don't have one. Nothing else changes; wines not in the cellar are ignored.
@@ -374,7 +380,7 @@ export default function ImportCellarScreen() {
     if (total > 1) setProgress({ done, total });
     const results = await settleLimited(uris, SCREENSHOT_READS_AT_ONCE, async (uri) => {
       if (cancelled.current) return [];
-      const res = await importCellarDocument(await prepareImageBase64(uri), isReceipt ? 'receipt' : undefined);
+      const res = await importCellarDocument(await prepareImageBase64(uri), isReceipt || isDelivery ? 'receipt' : undefined);
       const read = res.wines;
       if (isReceipt && res.purchase_date && /^\d{4}-\d{2}-\d{2}$/.test(res.purchase_date) && res.purchase_date <= new Date().toISOString().slice(0, 10)) receiptDate.current = res.purchase_date;
       const shop = (res as { merchant?: string | null }).merchant;
@@ -520,6 +526,7 @@ export default function ImportCellarScreen() {
 
   async function presentWines(all: CellarImportWine[], from: 'file' | 'photo', warning: string | null = null) {
     if (isPrices) { await presentPrices(all, warning); return; }
+    if (isDelivery) { setDeliveryRows(all); setDeliveryWarning(warning); setStage('delivery'); return; }
     // Vintage is core identity — a file with NO vintages at all can't be imported
     // reliably. Block and send the user back to fix the file. The stage changes
     // first so closing the alert any way (back, tapping outside) leaves no spinner.
@@ -782,7 +789,7 @@ export default function ImportCellarScreen() {
       });
       // A recognised list with no quantity column is filed as one case of each
       // wine — say so before anything is imported (owner, 2026-12-07).
-      if (plan.some(({ sheet, known }) => known && assumesOneCaseEach(known.source, sheet.rows))) {
+      if (!isDelivery && plan.some(({ sheet, known }) => known && assumesOneCaseEach(known.source, sheet.rows))) {
         const carryOn = await new Promise<boolean>((resolve) => showAlert({
           title: 'No Quantity Column',
           dismissable: false,
@@ -1151,7 +1158,7 @@ export default function ImportCellarScreen() {
         <TouchableOpacity onPress={() => router.back()} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
           <Text accessibilityLabel="Back" style={[styles.back, { color: colors.gold, fontSize: 22 }]}>←</Text>
         </TouchableOpacity>
-        <Text style={styles.title}>{isValues ? 'Import Current Values' : isPrices ? 'Update Purchase Prices' : isReceipt ? 'Scan a Receipt/Invoice' : csv ? `Import from ${csv.name}` : 'Import a Cellar'}</Text>
+        <Text style={styles.title}>{isDelivery ? 'Delivery Document' : isValues ? 'Import Current Values' : isPrices ? 'Update Purchase Prices' : isReceipt ? 'Scan a Receipt/Invoice' : csv ? `Import from ${csv.name}` : 'Import a Cellar'}</Text>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -1162,6 +1169,19 @@ export default function ImportCellarScreen() {
               <Text style={styles.lead}>{source === 'vivino-reviews' ? 'Import your Vivino reviews' : 'Import reviews from a spreadsheet'}. Each rated wine becomes a review in Your Wine Reviews, grouped in a dated Import folder — no bottles are added to your cellar. CSV files only.</Text>
               <TouchableOpacity style={styles.primaryBtn} onPress={() => void pickReviewsFile()} activeOpacity={0.85}>
                 <Text style={styles.primaryBtnText}>Choose your CSV file</Text>
+              </TouchableOpacity>
+            </>
+          ) : isDelivery ? (
+            <>
+              <Text style={styles.lead}>For moving cases from one location to another, upload your delivery notes or other documentation with Vinster</Text>
+              <TouchableOpacity style={styles.primaryBtn} onPress={() => void pick('camera')} activeOpacity={0.85}>
+                <Text style={styles.primaryBtnText}>Scan a Document</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.secondaryBtn} onPress={() => void pick('library')} activeOpacity={0.85}>
+                <Text style={styles.secondaryBtnText}>Upload a Document</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.secondaryBtn} onPress={() => void pickCsvFile()} activeOpacity={0.85}>
+                <Text style={styles.secondaryBtnText}>Import a Document</Text>
               </TouchableOpacity>
             </>
           ) : isPrices ? (
@@ -1221,6 +1241,8 @@ export default function ImportCellarScreen() {
             </>
           )}
         </ScrollView>
+      ) : stage === 'delivery' ? (
+        <DeliveryReview rows={deliveryRows} warning={deliveryWarning} onChooseAnother={() => setStage('capture')} />
       ) : stage === 'sheets' ? (
         <ScrollView contentContainerStyle={styles.content}>
           <Text style={styles.sectionLabel}>This file has {sheets.length} lists — choose which to import</Text>
@@ -1257,7 +1279,7 @@ export default function ImportCellarScreen() {
         <View style={styles.centerBlock}>
           <ActivityIndicator color={colors.gold} />
           <Text style={styles.hint}>
-            {isPrices ? 'Vinster is reading your document…' : isReceipt ? 'Vinster is reading your receipt…' : 'Vinster is reading your cellar list…'}{progress ? `\n${progress.done} of ${progress.total} read` : ''}
+            {isPrices || isDelivery ? 'Vinster is reading your document…' : isReceipt ? 'Vinster is reading your receipt…' : 'Vinster is reading your cellar list…'}{progress ? `\n${progress.done} of ${progress.total} read` : ''}
           </Text>
         </View>
       ) : stage === 'location' ? (
