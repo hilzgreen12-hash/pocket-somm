@@ -1,4 +1,5 @@
 import Anthropic from 'npm:@anthropic-ai/sdk';
+import { GLASSWARE_RULES, OLD_CORK_RULE } from '../_shared/glassware.ts';
 import { requireSignedIn } from '../_shared/auth.ts';
 import { checkRateLimit } from '../_shared/rateLimit.ts';
 import { HOUSE_RULES } from '../_shared/houseRules.ts';
@@ -105,6 +106,10 @@ Select the 1 to 3 wines from this cellar that pair best with the dish. Prioritis
 
 VARIETY: When you recommend more than one wine, make them genuinely distinct options — do NOT return two wines from the same producer, and where the pairing is otherwise a toss-up, prefer wines from different countries or regions so the user has real choice. Only repeat a producer or region if the cellar simply has no comparable alternative and you say why.
 
+${GLASSWARE_RULES}
+
+${OLD_CORK_RULE}
+
 Return ONLY valid JSON with this structure:
 {
   "recommendations": [
@@ -116,7 +121,7 @@ Return ONLY valid JSON with this structure:
       "serving": {
         "temperature": "ideal serving temperature, e.g. '16-18°C, lightly cool'",
         "decant": "whether to decant and for how long, e.g. 'Decant 45-60 min' or 'No need to decant'",
-        "glassware": "the glass to use, e.g. 'Large Burgundy bowl' or 'Standard white-wine glass'"
+        "glassware": "the glass, from the GLASSWARE list, e.g. 'Burgundy Glass'"
       },
       "aperitif": {
         "style": "a lighter wine STYLE to serve BEFORE this wine, e.g. 'Crémant de Loire'",
@@ -160,6 +165,10 @@ When recommending a grape variety strongly associated with one region (e.g. Verm
 
 Rank by: pairing harmony with the dish → regional affinity → quality and value at the stated budget → availability and ease of finding a good example.
 
+${GLASSWARE_RULES}
+
+${OLD_CORK_RULE}
+
 Return ONLY valid JSON with this structure:
 {
   "recommendations": [
@@ -172,7 +181,7 @@ Return ONLY valid JSON with this structure:
       "serving": {
         "temperature": "ideal serving temperature for this style, e.g. '10-12°C, well chilled'",
         "decant": "whether to decant and for how long, e.g. 'Decant 30 min' or 'No need to decant'",
-        "glassware": "the glass to use, e.g. 'Tulip-shaped white-wine glass'"
+        "glassware": "the glass, from the GLASSWARE list, e.g. 'Burgundy Glass'"
       },
       "aperitif": {
         "style": "a lighter wine STYLE to serve BEFORE this one, e.g. 'Crémant de Loire'",

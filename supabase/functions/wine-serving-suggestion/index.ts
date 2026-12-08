@@ -2,6 +2,7 @@ import Anthropic from 'npm:@anthropic-ai/sdk';
 import { requireSignedIn } from '../_shared/auth.ts';
 import { checkRateLimit } from '../_shared/rateLimit.ts';
 import { HOUSE_RULES } from '../_shared/houseRules.ts';
+import { GLASSWARE_RULES, OLD_CORK_RULE } from '../_shared/glassware.ts';
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY')! });
 
@@ -23,8 +24,8 @@ Return ONLY valid JSON with this structure:
   "temperature": "ideal serving temperature as a short range only, e.g. '16–18°C'",
   "temperatureReason": "1 short sentence why that temperature suits THIS wine",
   "decant": "a short headline, max 4 words, e.g. 'Decant 45 min' or 'No decant'",
-  "decantReason": "1 short sentence why",
-  "glassware": "the glass, max 3 words, e.g. 'Burgundy bowl' or 'White-wine glass'",
+  "decantReason": "1 short sentence why (for a very old bottle, also how to draw the cork — see OLD BOTTLES)",
+  "glassware": "the glass, from the GLASSWARE list below, e.g. 'Burgundy Glass'",
   "glasswareReason": "1 short sentence why that glass suits it",
   "aperitif": {
     "style": "a lighter wine STYLE to serve BEFORE this wine, e.g. 'Crémant de Loire'",
@@ -37,6 +38,10 @@ Return ONLY valid JSON with this structure:
     "description": "1–2 sentences describing the KIND of wine to drink after this one (body, richness, sweetness, character) and why it follows it well. Do NOT name any wine, style, region, appellation, grape or producer."
   }
 }
+
+${GLASSWARE_RULES}
+
+${OLD_CORK_RULE}
 
 Tailor every field to THIS wine's colour, body, age and style. Return raw JSON only. No markdown. No explanation.`;
 }
