@@ -162,6 +162,10 @@ export function DrinkNowCarousel() {
     valueByCurrency[code] = (valueByCurrency[code] ?? 0) + (holdingValue(w) ?? 0);
   }
   const valueText = Object.entries(valueByCurrency).map(([code, amt]) => formatCurrency(amt, code, { decimals: 0 })).join(' · ');
+  // The valuation's date: the latest value estimate, as Cellar Statistics
+  // shows it ("£200,000 · Nov 3, 2026").
+  const lastValuedAt = owned.reduce<string | null>((d, w) => (w.estimated_value != null && w.estimated_value_at && (!d || w.estimated_value_at > d) ? w.estimated_value_at : d), null);
+  const valuedOn = lastValuedAt ? new Date(lastValuedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : null;
   const valuable = [...owned].filter((w) => w.estimated_value != null).sort((a, b) => (bottleValue(b) ?? 0) - (bottleValue(a) ?? 0));
   const statsPicture = valuable.length ? valuable : owned;
   // Bottle Count picture: the best-stocked wines.
@@ -170,17 +174,17 @@ export function DrinkNowCarousel() {
   // Examples only before there's anything real to show — never beside real tiles.
   const fill = owned.length === 0 ? CELLAR_EXAMPLES : [];
 
-  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const plural = (n: number, one: string, many: string) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`;
 
   // Each tile is faded with its category over it in gold and the detail
   // beneath in white (owner, 2026-12-07).
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.carousel}>
       {lastCall.length > 0 ? (
-        <GroupTile title="Drink Now" caption={plural(lastCall.length, 'Wine', 'Wines')} wines={lastCall} onPress={() => router.push('/cellar/last-call' as any)} />
+        <GroupTile title="Last Call" caption={`${plural(lastCall.length, 'Wine', 'Wines')} to drink soon`} wines={lastCall} onPress={() => router.push('/cellar/last-call' as any)} />
       ) : null}
       {runningLow.length > 0 ? (
-        <GroupTile title="Running Low" caption={plural(runningLow.length, 'Wine', 'Wines')} wines={runningLow.map((r) => r.wine)} onPress={() => router.push('/cellar/running-low' as any)} />
+        <GroupTile title="Running Low" caption={`${plural(runningLow.length, 'Wine', 'Wines')} to restock`} wines={runningLow.map((r) => r.wine)} onPress={() => router.push('/cellar/running-low' as any)} />
       ) : null}
       {topRegion && regionBottles > 0 ? (
         <GroupTile
@@ -191,10 +195,10 @@ export function DrinkNowCarousel() {
         />
       ) : null}
       {owned.length > 0 && valueText ? (
-        <GroupTile title="Cellar Value" caption={valueText} wines={statsPicture} onPress={() => router.push('/cellar/stats' as any)} />
+        <GroupTile title="Cellar Value" caption={valuedOn ? `${valueText} · ${valuedOn}` : valueText} wines={statsPicture} onPress={() => router.push('/cellar/stats' as any)} />
       ) : null}
       {owned.length > 0 ? (
-        <GroupTile title="Bottle Count" caption={plural(totalBottles, 'Bottle', 'Bottles')} wines={byBottles} onPress={() => router.push('/cellar/stats' as any)} />
+        <GroupTile title="Bottle Count" caption={`${plural(owned.length, 'Wine', 'Wines')} · ${plural(totalBottles, 'Bottle', 'Bottles')}`} wines={byBottles} onPress={() => router.push('/cellar/stats' as any)} />
       ) : null}
       {tiles.map(({ wine: w, badge, meta }) => (
         <TouchableOpacity key={`${w.id}-${badge}`} style={styles.card} onPress={() => router.push(`/cellar/${w.id}` as any)} activeOpacity={0.85}>
