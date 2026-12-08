@@ -71,13 +71,11 @@ export function JournalCarousel() {
           JOURNAL_EXAMPLES.map((c, i) => <PlaceholderCardView key={`ph-${i}`} card={c} stampCaps />)
         )}
       </ScrollView>
-      <Text style={styles.hint}>Listed by recency · Swipe to view all →</Text>
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  hint: { paddingHorizontal: spacing.xl, paddingTop: spacing.xs, paddingBottom: spacing.xs, fontSize: 12, fontFamily: fonts.bodyItalic, color: colors.textMuted, letterSpacing: 0.3 },
   carousel: { paddingHorizontal: spacing.xl, gap: spacing.sm, paddingBottom: spacing.md },
   card: { width: 190, height: 134, borderWidth: 1, borderColor: colors.borderWhite, borderRadius: 12, padding: spacing.md, justifyContent: 'center', alignItems: 'center', gap: spacing.xs, backgroundColor: colors.surface, overflow: 'hidden' },
   // The post's own image, faded under a dark scrim so the title stays legible.
