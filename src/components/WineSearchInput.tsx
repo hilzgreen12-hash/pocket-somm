@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, ActivityIndicator, StyleSheet } from 'react-native';
-import { searchWines, type WineSearchResult } from '../api/label';
+import { searchWines, searchWinesWeb, type WineSearchResult } from '../api/label';
 import { WineIdentityHeader } from './WineIdentityHeader';
 import { wineDotColour, wineDotColourKey } from '../utils/wineStyle';
 import { colors, spacing } from '../constants/theme';
@@ -44,6 +44,16 @@ export function WineSearchInput({ onSelect, initialQuery, onQueryChange }: Props
         // Ignore stale responses (a newer keystroke superseded this one).
         if (id !== reqIdRef.current) return;
         setResults(r);
+        // Nothing in Vinster's catalogue (or only "did you mean" guesses): once
+        // the user has paused, check Wine-Searcher too, as a label scan would.
+        // Still searching… stays up until it answers; a newer keystroke wins.
+        if (q.length >= 5 && !r.some((x) => !x.suggested)) {
+          await new Promise((res) => setTimeout(res, 700));
+          if (id !== reqIdRef.current) return;
+          const web = await searchWinesWeb(q);
+          if (id !== reqIdRef.current) return;
+          if (web.length) setResults([...web, ...r].slice(0, 8));
+        }
       } catch {
         if (id === reqIdRef.current) setResults([]);
       } finally {

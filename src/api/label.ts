@@ -114,6 +114,25 @@ export interface WineSearchResult {
 
 // Predictive wine typeahead for manual entry — returns real wines matching the
 // partial query, with clean/consistent formatting, to fill the identity fields.
+// Second step of the typeahead, run only after the user pauses and the catalogue
+// found no direct match: one Wine-Searcher check of the typed name (server-side,
+// cached, budgeted). Returns the wine only when Wine-Searcher recognises it — a
+// real wine, split into producer / name from the user's own words.
+export async function searchWinesWeb(query: string): Promise<WineSearchResult[]> {
+  const raw = query.trim();
+  if (raw.length < 5) return [];
+  const vintage = raw.match(/\b(?:19|20)\d{2}\b/)?.[0] ?? null;
+  try {
+    const { data, error } = await supabase.functions.invoke('wine-search', { body: { query: raw, web: true } });
+    if (error || !Array.isArray(data?.results)) return [];
+    return data.results.map((r: { producer: string; wineName: string | null; region: string | null; style: string | null; grape: string | null }) => ({
+      producer: r.producer, wineName: r.wineName ?? null, region: r.region ?? null, style: r.style ?? null, colour: null, grape: r.grape ?? null, vintage,
+    }));
+  } catch {
+    return [];
+  }
+}
+
 export async function searchWines(query: string): Promise<WineSearchResult[]> {
   const raw = query.trim();
   if (raw.length < 3) return [];

@@ -9,7 +9,7 @@ import { useQueryClient, useQuery } from '@tanstack/react-query';
 import { useLabelStore } from '../../src/stores/labelStore';
 import { normaliseVintage } from '../../src/utils/wineIdentity';
 import { wineDotColour, wineDotColourKey } from '../../src/utils/wineStyle';
-import { fetchAutoLabelUri, fetchWineCandidates, searchWines, candidateKey, type WineCandidate, type WineSearchResult } from '../../src/api/label';
+import { fetchAutoLabelUri, fetchWineCandidates, candidateKey, type WineCandidate, type WineSearchResult } from '../../src/api/label';
 import { formatWineTitle } from '../../src/utils/wineTitle';
 import { generateWineIntel, isWineNotFound } from '../../src/services/pricing';
 import { marketValuePer75 } from '../../src/services/purchaseEstimate';
@@ -95,10 +95,6 @@ export default function LabelConfirmScreen() {
   // After picking a wine from the predictive search, the vintage still isn't set
   // (the search has no vintage), so flag the field gold until the user fills it.
   const [highlightVintage, setHighlightVintage] = useState(false);
-  // True once the user picks a wine from the predictive search bar — that IS the
-  // confirmation, so Confirm skips the "Confirm the wine" match popup (only a
-  // hand-typed entry needs it). Reset if they then edit the producer / wine name.
-  const [pickedFromSearch, setPickedFromSearch] = useState(false);
   const [loading, setLoading] = useState(false);
 
   // Manual entry starts with a blank "+ Add" thumbnail: clear any leftover scan
@@ -153,10 +149,6 @@ export default function LabelConfirmScreen() {
   const [selectedCand, setSelectedCand] = useState<number | null>(null);
   const [loadingCandidates, setLoadingCandidates] = useState(false);
   // Manual entry → confirm the approved wine-name match before building the card.
-  const [matchOpen, setMatchOpen] = useState(false);
-  const [matchLoading, setMatchLoading] = useState(false);
-  const [matchOptions, setMatchOptions] = useState<WineSearchResult[]>([]);
-  const pendingConfirmRef = useRef<WineDetailsComplete | null>(null);
   // The Vintage box — focused after a search pick that has no year (see onSelect).
   const vintageInputRef = useRef<TextInput>(null);
   // Auto-open once when the scan came back low-confidence (undefined confidence
@@ -336,14 +328,10 @@ export default function LabelConfirmScreen() {
       return;
     }
 
-    // Manual entry → confirm the approved wine-name match first, then build the
-    // card for the match the user picks (or their typed entry if nothing matches).
-    // A hand-typed manual entry gets the approved-match confirmation; a wine
-    // picked from the search bar is already confirmed, so skip straight to intel.
-    if (isManual && !pickedFromSearch) {
-      await confirmManualMatch(confirmed);
-      return;
-    }
+    // Manual entry goes straight to the wine card, like a scan (owner
+    // 2026-12-09): the search above already offered Vinster's matches, so a
+    // second "Is this your wine?" pop-up added nothing. The card's identity
+    // check still stops an unknown wine being presented as real.
     await proceedIntel(confirmed);
   }
 
@@ -377,45 +365,6 @@ export default function LabelConfirmScreen() {
     } finally {
       setLoading(false);
     }
-  }
-
-  // Look up the approved wine-name match(es) for a manual entry and show a quick
-  // confirmation. No match found (or the lookup fails) → proceed with the typed
-  // entry rather than blocking.
-  async function confirmManualMatch(confirmed: WineDetailsComplete) {
-    pendingConfirmRef.current = confirmed;
-    setMatchLoading(true);
-    setMatchOptions([]);
-    setMatchOpen(true);
-    try {
-      const q = [confirmed.producer, confirmed.wineName].filter(Boolean).join(' ').trim();
-      const list = q ? await searchWines(q) : [];
-      setMatchOptions(list);
-      if (list.length === 0) {
-        setMatchOpen(false);
-        await proceedIntel(confirmed);
-      }
-    } catch {
-      setMatchOpen(false);
-      await proceedIntel(confirmed);
-    } finally {
-      setMatchLoading(false);
-    }
-  }
-
-  // Pick an approved match: keep the typed vintage/size/quantity, take the
-  // canonical producer / name / region / style from the match.
-  function pickMatch(r: WineSearchResult) {
-    const base = pendingConfirmRef.current;
-    if (!base) return;
-    setMatchOpen(false);
-    void proceedIntel({
-      ...base,
-      producer: r.producer || base.producer,
-      wineName: r.wineName ?? base.wineName,
-      region: r.region ?? base.region,
-      style: r.style ?? base.style,
-    });
   }
 
   // "Already in your cellar": add these bottles to that line, keep them as a
@@ -694,8 +643,6 @@ export default function LabelConfirmScreen() {
             // fields have opened.
             if (r.vintage || vintage.trim()) Keyboard.dismiss();
             else setTimeout(() => vintageInputRef.current?.focus(), 300);
-            // A search-bar pick IS the confirmation — skip the match popup.
-            setPickedFromSearch(true);
             // Show the filled-in fields so the vintage can be checked.
             setManualOpen(true);
           }} />
@@ -709,7 +656,7 @@ export default function LabelConfirmScreen() {
       <StartAlignedInput
         style={styles.input}
         value={producer}
-        onChangeText={(t) => { setProducer(t); setPickedFromSearch(false); }}
+        onChangeText={(t) => { setProducer(t); }}
         placeholder="e.g. Château Margaux"
         placeholderTextColor={colors.textMuted}
       />
@@ -727,7 +674,7 @@ export default function LabelConfirmScreen() {
       <StartAlignedInput
         style={styles.input}
         value={wineName}
-        onChangeText={(t) => { setWineName(t); setPickedFromSearch(false); }}
+        onChangeText={(t) => { setWineName(t); }}
         placeholder="e.g. Reserve, Cuvée Prestige"
         placeholderTextColor={colors.textMuted}
       />
@@ -804,41 +751,6 @@ export default function LabelConfirmScreen() {
       {/* "Which wine is this?" — this producer's plausible bottlings, so the
           user can fix a misread cuvée before confirming. Opens automatically on
           a low-confidence scan; also reachable via the link above. */}
-      {/* Manual-entry match confirmation: pick the approved wine before Vinster
-          builds the intel card. */}
-      <Modal visible={matchOpen} transparent animationType="fade" onRequestClose={() => { if (!matchLoading) setMatchOpen(false); }}>
-        <View style={styles.candOverlay}>
-          <View style={styles.candSheet}>
-            <Text style={styles.candTitle}>Is this your wine?</Text>
-            <Text style={styles.candBody}>Vinster found these possible matches — tap one only if it's genuinely your wine. Rare or unusual bottles it may not know, so if none look right, keep your own entry.</Text>
-            {matchLoading ? (
-              <View style={styles.candLoading}><ActivityIndicator color={colors.gold} /><Text style={styles.candLoadingText}>Finding the match…</Text></View>
-            ) : (
-              <>
-                <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 320 }}>
-                  {matchOptions.map((r, i) => (
-                    <TouchableOpacity key={`${r.producer}-${r.wineName ?? ''}-${i}`} style={styles.candRow} onPress={() => pickMatch(r)} activeOpacity={0.7}>
-                      <View style={[styles.colourDot, { backgroundColor: wineDotColour(wineDotColourKey(r)) }]} />
-                      <View style={styles.candRowText}>
-                        <Text style={styles.candItemName} numberOfLines={2}>{formatWineTitle({ producer: r.producer, wineName: r.wineName, region: r.region, vintage })}</Text>
-                        {r.style ? <Text style={styles.candItemMeta} numberOfLines={1}>{r.style}</Text> : null}
-                      </View>
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
-                <TouchableOpacity style={styles.candKeepBtn} onPress={() => { const b = pendingConfirmRef.current; setMatchOpen(false); if (b) void proceedIntel(b); }} activeOpacity={0.85}>
-                  <Text style={styles.candKeepText}>{matchOptions.length ? 'None of these — use what I typed' : 'Use what I typed'}</Text>
-                </TouchableOpacity>
-                {/* Discard — abandon this wine entirely rather than proceeding
-                    with any entry. Drops back out of the confirm flow. */}
-                <TouchableOpacity style={styles.candDiscard} onPress={() => { setMatchOpen(false); if (router.canGoBack()) router.back(); else router.replace('/(tabs)'); }} activeOpacity={0.7}>
-                  <Text style={styles.candDiscardText}>Discard</Text>
-                </TouchableOpacity>
-              </>
-            )}
-          </View>
-        </View>
-      </Modal>
 
       {/* Bin placement details — shown after the wine is confirmed: bottles,
           format and (optional) purchase price, then filed into the diamond. */}
