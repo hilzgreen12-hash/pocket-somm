@@ -132,7 +132,7 @@ export default function LabelResultsScreen() {
   const autoLabelUri = useAutoLabel(wineDetailsConfirmed?.producer, wineDetailsConfirmed?.wineName, !imageUri);
   const heroUri = imageUri ?? autoLabelUri;
   const { session } = useAuth();
-  const { wines, addWine, updateWine } = useCellar();
+  const { wines, isLoading: cellarLoading, addWine, updateWine } = useCellar();
   // Serve before/after picks come only from bottles kept at home.
   const { wines: homeWines } = useHomeCellarWines();
   const { saveManual, chosenWines } = useChosenWines();
@@ -264,10 +264,33 @@ export default function LabelResultsScreen() {
     // (below) fires first and drives a SINGLE generation for the right year, so
     // the card builds once (fast, streaming) instead of generate-as-NV → regen.
     if (fresh === '1' && !(wineDetailsConfirmed.vintage ?? '').trim()) return;
+    // A wine already in the cellar opens its own card (effect below) — don't
+    // spend a generation on an Intel card that won't be shown.
+    const d = wineDetailsConfirmed;
+    if (!cellarLoading && wines.some((w) => !w.archived_at && (w.quantity ?? 0) > 0 && sameWineIdentity({ producer: d.producer, wineName: d.wineName, region: d.region, vintage: d.vintage }, w))) return;
     genStartedRef.current = true;
     void runGenerate();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // Already in the cellar (owner 2026-12-09): a scan, upload or search that
+  // identifies a wine the user currently holds opens THAT wine's card on its
+  // Cellar tab, not a Wine Intel card. Archived / reviewed-only wines keep the
+  // Intel card with their history. Checked for each identity the card settles on
+  // (as read, then as Vinster names it), never after a save from this screen.
+  const cellarCheckedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!isIntelOnlyFlow || awaitingConfirm || cellarLoading || !wineDetailsConfirmed) return;
+    if (savedWineIdRef.current || saving) return;
+    const id = { producer: wineDetailsConfirmed.producer, wineName: wineDetailsConfirmed.wineName, region: wineDetailsConfirmed.region, vintage: wineDetailsConfirmed.vintage };
+    const key = [id.producer, id.wineName, id.vintage].join('|');
+    if (cellarCheckedRef.current.has(key)) return;
+    cellarCheckedRef.current.add(key);
+    const held = wines
+      .filter((w) => !w.archived_at && (w.quantity ?? 0) > 0 && sameWineIdentity(id, w))
+      .sort((a, b) => (b.quantity ?? 0) - (a.quantity ?? 0))[0];
+    if (held) router.replace(`/cellar/${held.id}?open=cellar&t=${Date.now()}` as any);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isIntelOnlyFlow, awaitingConfirm, cellarLoading, wineDetailsConfirmed, wines]);
   const [confirmOptions, setConfirmOptions] = useState<WineCandidate[]>([]);
   // Single-select index into the confirm list (0 = the wine as read, always the
   // first row). The user taps to select, then presses Confirm.

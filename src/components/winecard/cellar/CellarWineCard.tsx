@@ -85,7 +85,9 @@ export function CellarWineCard({ wine, intel, canEdit, cameFromReviews, tappedSl
   const wc = isArchived ? wcArchived : wcBase;
   const currency = preferences?.defaultCurrency ?? wine.estimated_value_currency ?? 'GBP';
 
-  const [tab, setTab] = useState<Tab>('overview');
+  // open=cellar: a scan or search of a wine already in the cellar lands here,
+  // on the Cellar tab (owner 2026-12-09).
+  const [tab, setTab] = useState<Tab>(request.open === 'cellar' ? 'cellar' : 'overview');
   const data = useWineCardData(wine);
   const market = useMarketComparison(wine, { open: tab === 'market', canEdit, currency });
   const serving = useServing(wine, { open: tab === 'somm', canEdit });
