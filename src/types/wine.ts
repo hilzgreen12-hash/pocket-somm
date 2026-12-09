@@ -445,6 +445,9 @@ export interface CellarWine {
   // Bottle volume in millilitres. 750 = standard, 1500 = magnum, 375 =
   // half, etc. Defaults to 750 on legacy rows via migration 040.
   bottle_size_ml: number;
+  // The cases this line arrived in (migration 172), e.g. [6, 6] = two cases
+  // of 6. Null = loose bottles. Shown only while quantity equals their total.
+  case_sizes?: number[] | null;
   created_at: string;
   updated_at: string;
   // Stamped by the database on every write (migration 150); the app syncs on it.

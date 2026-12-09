@@ -1,3 +1,4 @@
+import { caseSplitLabel } from '../../src/utils/caseSplit';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { View, Text, ScrollView, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, TextInput, Switch } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
@@ -110,6 +111,11 @@ function caseSummary(w: CellarImportWine): string {
   return `${w.cases && w.cases > 1 ? `${w.cases} × ` : ''}${caseName(w)}`;
 }
 
+function caseSizesOf(w: CellarImportWine): number[] | null {
+  const sizes = (w as CellarImportWine & { caseSizes?: number[] }).caseSizes;
+  return sizes && sizes.length > 1 && sizes.every((n) => n >= 3) ? sizes : null;
+}
+
 // The cellar line a new holding becomes. Imported values are for the bottle as
 // listed, at its own size — as Vinster keeps them. added_via 'import' means no
 // Wine Intel is generated for it in the background.
@@ -144,6 +150,9 @@ function newCellarRow(userId: string, id: string, w: CellarImportWine, defaultCu
     purchase_price: paid ?? null,
     purchase_price_currency: paid != null ? (w.currency ?? defaultCurrency) : null,
     bottle_size_ml: w.bottleSizeMl ?? 750,
+    // Cases merged from repeated lines (see presentWines): only real cases (3+
+    // bottles each) are recorded; loose bottles just add up.
+    case_sizes: caseSizesOf(w),
     added_via: receipt ? 'receipt' : 'import',
   };
 }
@@ -546,6 +555,33 @@ export default function ImportCellarScreen() {
     const noFormatCount = all.filter((w) => (w.bottleSizeMl as number | null) == null).length;
     if (noFormatCount > 0) {
       all = all.map((w) => ((w.bottleSizeMl as number | null) == null ? { ...w, bottleSizeMl: 750 } : w));
+    }
+    // The same wine, vintage and size listed more than once (e.g. two 6-bottle
+    // cases on two lines) is ONE cellar line with its cases recorded — "12x75cl,
+    // 2 × case of 6" — not two lines (owner 2026-12-09, Haut-Brion 2016).
+    {
+      const merged: CellarImportWine[] = [];
+      const at = new Map<string, number>();
+      for (const w of all) {
+        const k = wineKey(w);
+        const j = at.get(k);
+        if (j == null) { at.set(k, merged.length); merged.push(w); continue; }
+        const first = merged[j] as CellarImportWine & { caseSizes?: number[] };
+        const a = bottlesOf(first), b = bottlesOf(w);
+        merged[j] = {
+          ...first,
+          totalBottles: a + b,
+          caseSizes: [...(first.caseSizes ?? [a]), b],
+          // Both lines already read as cases of the same size: add the cases up,
+          // so the review shows "2 × OWC of 6"; otherwise list it as bottles.
+          ...(isCased(first) && isCased(w) && first.bottlesPerCase === w.bottlesPerCase
+            ? { cases: (first.cases ?? 1) + (w.cases ?? 1) }
+            : isCased(first) || isCased(w) ? { packaging: 'loose' as const } : {}),
+          purchasePricePerBottle: first.purchasePricePerBottle ?? w.purchasePricePerBottle,
+          marketPricePerBottle: first.marketPricePerBottle ?? w.marketPricePerBottle,
+        } as unknown as CellarImportWine;
+      }
+      all = merged;
     }
     const map = new Map<string, CellarWine>();
     const userId = session?.user.id;
@@ -1095,7 +1131,7 @@ export default function ImportCellarScreen() {
           {/* Format + purchase price on one gold line below the name
               (format listed once; price shows only when the file gave one). */}
           <Text style={styles.qtyFormat} numberOfLines={1}>
-            {isCased(w) ? caseSummary(w) : qtyFormat}{priceStr ? `  ·  ${priceStr}` : ''}
+            {isCased(w) ? caseSummary(w) : qtyFormat}{caseSplitLabel(caseSizesOf(w), qty) ? `  ·  ${caseSplitLabel(caseSizesOf(w), qty)}` : ''}{priceStr ? `  ·  ${priceStr}` : ''}
           </Text>
           <View style={styles.rowMetaRow}>
             {w.region ? <Text style={styles.rowMeta} numberOfLines={1}>{w.region}</Text> : null}

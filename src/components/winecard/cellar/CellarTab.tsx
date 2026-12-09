@@ -1,3 +1,4 @@
+import { caseSplitLabel } from '../../../utils/caseSplit';
 import { useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, TextInput, Keyboard, Modal, StyleSheet } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
@@ -124,6 +125,7 @@ export function CellarTab({ wine, data, canEdit, moving, onPlace, onAddToLocatio
       <View style={wc.Card}>
         <Text style={wc.Label}>Bottles in My Cellar</Text>
         <Text style={wc.Value}>{data.inCellar.label}</Text>
+        {caseSplitLabel(wine.case_sizes, wine.quantity) ? <Text style={wc.Label}>{caseSplitLabel(wine.case_sizes, wine.quantity)}</Text> : null}
         {entries.length > 0 || unplaced > 0 ? (
           <View style={wc.List}>
             {entries.map((e, i) => {

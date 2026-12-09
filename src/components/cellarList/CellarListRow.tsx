@@ -1,3 +1,4 @@
+import { caseSplitLabel } from '../../utils/caseSplit';
 import { memo } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { LabelThumb } from '../LabelThumb';
@@ -55,6 +56,7 @@ export const CellarListRow = memo(function CellarListRow({
         {score != null && <Text style={showYourScore ? styles.scoreYours : styles.score}>{score} pts</Text>}
         {valueText && <Text style={styles.value}>{valueText}</Text>}
         <Text style={styles.qty}>{bottles}x{bottleSizeCl(w.bottle_size_ml ?? 750)}</Text>
+        {caseSplitLabel(w.case_sizes, w.quantity) ? <Text style={styles.cases}>{caseSplitLabel(w.case_sizes, w.quantity)}</Text> : null}
       </View>
     </TouchableOpacity>
   );
@@ -70,4 +72,5 @@ const styles = StyleSheet.create({
   scoreYours: { fontSize: 13, fontFamily: fonts.bodyBold, color: colors.text },
   value: { fontSize: 12, fontFamily: fonts.bodySemibold, color: colors.text },
   qty: { fontSize: 11, fontFamily: fonts.bodyRegular, color: colors.textMuted },
+  cases: { fontSize: 10, fontFamily: fonts.bodyRegular, color: colors.textMuted, marginTop: 1 },
 });
