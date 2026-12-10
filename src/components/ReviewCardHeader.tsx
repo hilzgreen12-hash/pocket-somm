@@ -13,7 +13,7 @@ import { fonts } from '../constants/fonts';
 // keeps its own photo-add behaviour; it's wrapped in a cream frame here so it
 // matches the cellar card and never reads as a raw "cut-out" image.
 export function ReviewCardHeader({
-  thumbnail, producer, wineName, vintage, region, grape, onPressTitle,
+  thumbnail, producer, wineName, vintage, region, grape, bottleSizeMl, onPressTitle,
 }: {
   thumbnail: ReactNode;
   // When set, the wine identity is tappable (no visible edit affordance) —
@@ -24,6 +24,7 @@ export function ReviewCardHeader({
   vintage?: string | number | null;
   region?: string | null;
   grape?: string | null;
+  bottleSizeMl?: number | null;
 }) {
   return (
     <View style={styles.row}>
@@ -36,6 +37,7 @@ export function ReviewCardHeader({
             vintage={vintage != null ? String(vintage) : null}
             region={region}
             grape={grape}
+            bottleSizeMl={bottleSizeMl}
             align="left"
             size="lg"
           />
@@ -48,6 +50,7 @@ export function ReviewCardHeader({
             vintage={vintage != null ? String(vintage) : null}
             region={region}
             grape={grape}
+            bottleSizeMl={bottleSizeMl}
             align="left"
             size="lg"
           />

@@ -312,6 +312,7 @@ export function EditCellarReviewModal({ wine, visible, onClose, onSaved, editEnt
               vintage={wine.vintage}
               region={wine.region}
               grape={wine.grape_variety}
+              bottleSizeMl={wine.bottle_size_ml ?? 750}
               onPressTitle={onEditWine && !editEntryId && entriesOf(wine).length === 0
                 ? () => { suspendedForEditRef.current = wine.id; onEditWine(wine); }
                 : undefined}

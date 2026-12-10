@@ -4,6 +4,7 @@ import type { StyleProp, ViewStyle, TextStyle } from 'react-native';
 import { colors } from '../constants/theme';
 import { fonts } from '../constants/fonts';
 import { wineHeaderLine } from '../utils/wineHeader';
+import { bottleSizeLabel } from './BottleSizePicker';
 import { tidyWineRegion } from '../utils/regionFormat';
 
 // The one canonical wine header used across the whole app — wine cards, review
@@ -27,6 +28,8 @@ interface WineIdentityHeaderProps {
   vintage?: string | number | null;
   region?: string | null;
   grape?: string | null;
+  // When set, the bottle format joins the title ("… · 2016 · 150cl").
+  bottleSizeMl?: number | null;
   align?: 'left' | 'center';
   size?: WineHeaderSize;
   containerStyle?: StyleProp<ViewStyle>;
@@ -47,6 +50,7 @@ export function WineIdentityHeader({
   vintage,
   region,
   grape,
+  bottleSizeMl,
   align = 'center',
   size = 'md',
   containerStyle,
@@ -54,7 +58,8 @@ export function WineIdentityHeader({
   subStyle,
   numberOfLinesName,
 }: WineIdentityHeaderProps) {
-  const line1 = wineHeaderLine(producer, wineName, vintage);
+  const head = wineHeaderLine(producer, wineName, vintage);
+  const line1 = head && bottleSizeMl ? `${head} · ${bottleSizeLabel(bottleSizeMl)}` : head;
   const regionText = (tidyWineRegion(region) ?? '').trim();
   const grapeText = (grape ?? '').trim();
   const textAlign = align === 'center' ? 'center' : 'left';
