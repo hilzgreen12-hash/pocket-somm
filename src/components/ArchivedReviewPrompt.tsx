@@ -8,6 +8,8 @@ import { useChosenWines } from '../hooks/useChosenWines';
 import { wineHeaderLine } from '../utils/wineHeader';
 import { sameWineIdentity } from '../utils/wineMatch';
 import { entriesOf } from '../utils/cellarReview';
+import { updateCellarWine } from '../api/cellar';
+import { useQueryClient } from '@tanstack/react-query';
 import type { CellarWine } from '../types/wine';
 import { colors, spacing } from '../constants/theme';
 import { fonts } from '../constants/fonts';
@@ -39,6 +41,7 @@ export function ArchivedReviewPrompt() {
   const { wines: archive, isLoading } = useArchive();
   const { wines: live } = useCellar();
   const { chosenWines } = useChosenWines();
+  const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [focused, setFocused] = useState(false);
   useFocusEffect(useCallback(() => {
@@ -67,12 +70,15 @@ export function ArchivedReviewPrompt() {
     const reviewedChosen = chosenWines.filter((c) => !!((c.tasting_note && c.tasting_note.trim()) || (c.other_observations && c.other_observations.trim()) || c.user_score != null));
     const picked: CellarWine[] = [];
     const reviewed = [...archive, ...live].filter(hasReview);
+    // ✕'d off the list (on any archived entry of the wine, on any device):
+    // the wine is never offered again.
+    const offList = archive.filter((x) => !!x.review_prompt_dismissed_at || dismissed.has(x.id));
     const recent = archive
       .filter((w) => w.user_id === userId && w.archived_at && now - new Date(w.archived_at).getTime() <= WINDOW_MS)
       .sort((a, b) => new Date(b.archived_at!).getTime() - new Date(a.archived_at!).getTime());
     for (const w of recent) {
       if (picked.length >= MAX) break;
-      if (dismissed.has(w.id)) continue;
+      if (dismissed.has(w.id) || offList.some((x) => sameWineIdentity(x, w))) continue;
       // Reviewed already: on this entry, another archived entry of it, its
       // bottles still in the cellar (where a partial archive leaves the
       // reviews), or a restaurant / other review.
@@ -105,12 +111,22 @@ export function ArchivedReviewPrompt() {
     setOpen(false);
   }
   // ✕ on a wine: take it off this list for good (it stays in the archive).
+  // Marked on every archived entry of the wine, so a later archive of the
+  // same wine isn't offered either; the phone's own list hides it at once and
+  // covers an offline tap.
   function dismiss(w: CellarWine) {
+    const same = archive.filter((x) => x.user_id === userId && sameWineIdentity(x, w));
+    const ids = [...new Set([w.id, ...same.map((x) => x.id)])];
     setDismissed((prev) => {
-      const next = new Set(prev).add(w.id);
+      const next = new Set(prev);
+      ids.forEach((id) => next.add(id));
       AsyncStorage.setItem(dismissedKey, JSON.stringify([...next])).catch(() => {});
       return next;
     });
+    const at = new Date().toISOString();
+    Promise.all(ids.map((id) => updateCellarWine(id, { review_prompt_dismissed_at: at }).catch(() => {})))
+      .then(() => qc.invalidateQueries({ queryKey: ['cellar-archive', userId] }))
+      .catch(() => {});
   }
 
   // The list is live: a wine just reviewed, or removed, drops off it, and the

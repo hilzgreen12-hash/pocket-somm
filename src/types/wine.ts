@@ -400,6 +400,9 @@ export interface CellarWine {
   // post body so pre-existing posts aren't lost.
   review_note: string | null;
   archived_at: string | null;
+  // Migration 173. Set when the wine was ✕'d off the archived-without-a-review
+  // pop-up; it is never offered for review there again.
+  review_prompt_dismissed_at?: string | null;
   purchase_price: number | null;
   purchase_price_currency: string | null;
   // Migration 074. True when purchase_price is an auto-estimate (Wine-Searcher /
