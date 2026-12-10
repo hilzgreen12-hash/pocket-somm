@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLineupStore } from '../../../src/stores/lineupStore';
 import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet, ActivityIndicator } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useLocalSearchParams, router } from 'expo-router';
@@ -32,7 +33,7 @@ import type { BinCell } from '../../../src/types/wine';
 type Moving = { id: string; name: string; qty: number; fromCellId?: string };
 
 export default function BinDetailScreen() {
-  const { binId, highlight } = useLocalSearchParams<{ binId: string; highlight?: string }>();
+  const { binId, highlight, lineup } = useLocalSearchParams<{ binId: string; highlight?: string; lineup?: string }>();
   const { session } = useAuth();
   const qc = useQueryClient();
   const userId = session?.user.id;
@@ -50,6 +51,17 @@ export default function BinDetailScreen() {
     enabled: !!userId,
   });
   const bin = bins.find((b) => b.id === binId);
+
+  // ?lineup=1 (Add a Lineup from the Add Wine chooser) goes straight to the
+  // scanner; the bottles come back here.
+  const lineupHandled = useRef(false);
+  useEffect(() => {
+    if (lineup === '1' && !!bin && canEdit && !lineupHandled.current) {
+      lineupHandled.current = true;
+      useLineupStore.getState().start(binId!, 'bin');
+      router.push('/cellar/scan-lineup');
+    }
+  }, [lineup, !!bin, canEdit]);
   const { data: cells = [], isLoading } = useQuery({
     queryKey: ['bin-cells', binId],
     queryFn: () => getBinCells(binId!),

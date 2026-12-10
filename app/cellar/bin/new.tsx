@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator, Animated } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../../src/hooks/useAuth';
 import { invalidateCellarViews } from '../../../src/hooks/useCellar';
@@ -26,6 +26,7 @@ const HANDLE = 44;
 const SQRT2 = Math.SQRT2;
 
 export default function NewBinScreen() {
+  const { lineup } = useLocalSearchParams<{ lineup?: string }>();
   const { session } = useAuth();
   const qc = useQueryClient();
   const userId = session?.user.id;
@@ -82,7 +83,8 @@ export default function NewBinScreen() {
     try {
       const bin = await createBin(userId, name.trim(), across, down, capacity);
       invalidateCellarViews(qc);
-      router.replace(`/cellar/bin/${bin.id}` as any);
+      // Built from Add a Lineup: open the bin straight into the lineup scan.
+      router.replace(`/cellar/bin/${bin.id}${lineup === '1' ? '?lineup=1' : ''}` as any);
     } catch (err) {
       showAlert({ title: 'Could not create bin', body: err instanceof Error ? err.message : 'Please try again.' });
       setSaving(false);

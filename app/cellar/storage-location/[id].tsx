@@ -16,6 +16,7 @@ import { useAltCellarData, type AltCellarItem } from '../../../src/hooks/useAltC
 import { useStorageLocationNav } from '../../../src/hooks/useStorageLocationNav';
 import { useLabelImageUrl } from '../../../src/hooks/useLabelImageUrl';
 import { useRackStore } from '../../../src/stores/rackStore';
+import { useLineupStore } from '../../../src/stores/lineupStore';
 import { useLabelStore } from '../../../src/stores/labelStore';
 import { readLabelFromLibrary } from '../../../src/services/labelRead';
 import {
@@ -54,13 +55,24 @@ function listNames(names: string[]): string {
 }
 
 export default function StorageLocationScreen() {
-  const { id, highlight, placeWine } = useLocalSearchParams<{ id: string; highlight?: string; placeWine?: string }>();
+  const { id, highlight, placeWine, lineup } = useLocalSearchParams<{ id: string; highlight?: string; placeWine?: string; lineup?: string }>();
   const qc = useQueryClient();
   const { session } = useAuth();
   const userId = session?.user.id;
   const navigation = useNavigation();
   // View-only members of a shared cellar can look, but not change anything.
   const canEdit = useCellarContext().role !== 'view';
+
+  // ?lineup=1 (Add a Lineup from the Add Wine chooser) goes straight to the
+  // scanner; the bottles come back here.
+  const lineupHandled = useRef(false);
+  useEffect(() => {
+    if (lineup === '1' && !!id && canEdit && !lineupHandled.current) {
+      lineupHandled.current = true;
+      useLineupStore.getState().start(id!, 'location');
+      router.push('/cellar/scan-lineup');
+    }
+  }, [lineup, !!id, canEdit]);
   const { setPendingStorageLocationId, setPendingCaseId, setPendingWineId, setPendingAddMode } = useRackStore();
   const data = useAltCellarData(id, userId, highlight);
   const { location, isLoading, rows, cases, racks, allLocations, filters, items, awaiting } = data;

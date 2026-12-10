@@ -7,7 +7,10 @@ import * as ImageManipulator from 'expo-image-manipulator';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
 import { PermissionScreen } from '../../src/components/scan/PermissionScreen';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { getBins } from '../../src/api/bins';
+import { fetchStorageLocations } from '../../src/api/storageLocations';
+import { addLocationPlacement } from '../../src/api/placements';
 import { useCellar, invalidateCellarViews } from '../../src/hooks/useCellar';
 import { ensureConnectionForUpload } from '../../src/utils/connectionGuard';
 import { useRacks } from '../../src/hooks/useRacks';
@@ -95,7 +98,11 @@ export default function ScanLineupScreen() {
   const { racks } = useRacks();
   const { session } = useAuth();
   const qc = useQueryClient();
-  const { wines: lineupWines, imageUri, originRackId, setLineup, updateBottle } = useLineupStore();
+  const { wines: lineupWines, imageUri, originRackId, originKind, setLineup, updateBottle } = useLineupStore();
+  const userIdForUnits = session?.user.id;
+  // Bins and alt cellars, for the destination's name (same keys as the Cellar tab).
+  const { data: bins = [] } = useQuery({ queryKey: ['bins', userIdForUnits], queryFn: () => getBins(userIdForUnits!), enabled: !!userIdForUnits && originKind === 'bin' });
+  const { data: altCellars = [] } = useQuery({ queryKey: ['storage-locations', userIdForUnits], queryFn: () => fetchStorageLocations(userIdForUnits!), enabled: !!userIdForUnits && originKind === 'location' });
 
   // After the list is confirmed, the bottles go back to the rack "awaiting
   // placement" and the user taps an empty slot for each one, in scan order.
@@ -239,11 +246,13 @@ export default function ScanLineupScreen() {
     }
   }
 
-  const lineupRack = racks.find((r) => r.id === originRackId);
-  const lineupRackName = lineupRack?.name ?? 'the rack';
+  const lineupRack = originKind === 'rack' ? racks.find((r) => r.id === originRackId) : undefined;
+  const lineupRackName = (originKind === 'bin' ? bins.find((b) => b.id === originRackId)?.name
+    : originKind === 'location' ? altCellars.find((l) => l.id === originRackId)?.name
+    : lineupRack?.name) ?? (originKind === 'bin' ? 'the bin' : originKind === 'location' ? 'the alt cellar' : 'the rack');
   // Only true racks stack extra bottles vertically down a column — fridges and
   // bins don't, so the "+ Add more bottles vertically" link is rack-only.
-  const isRackType = (lineupRack?.storage_type ?? 'rack') === 'rack';
+  const isRackType = originKind === 'rack' && (lineupRack?.storage_type ?? 'rack') === 'rack';
   const allConfirmed = lineupWines.length > 0 && confirmed.size === lineupWines.length;
   // Total physical bottles vs distinct wines — duplicates (same producer + name
   // + vintage) are batched, so these differ when the lineup has repeats.
@@ -405,16 +414,22 @@ export default function ScanLineupScreen() {
     setPlacing(true);
     const saved = new Set(savedRows);
     try {
-      const room = await checkRoom(originRackId, pending.map(({ b }) => b));
+      // Bins and alt cellars take the lineup without exact positions, so there
+      // are no slots to count.
+      const gridded = originKind === 'rack';
+      const room = gridded ? await checkRoom(originRackId, pending.map(({ b }) => b)) : new Map<number, number>();
       if (!room) return;
       const imgDims = await lineupImageDims();
       for (const { b, i } of pending) {
         const size = b.bottleSizeMl ?? 750;
         const count = b.quantity ?? 1;
         // Rows wait for a slot in scan order while the rack has room for them.
-        const left = room.get(size) ?? 0;
-        room.set(size, Math.max(0, left - count));
-        const awaiting = left > 0 ? { awaiting_placement: true, awaiting_placement_unit_id: originRackId } : {};
+        const left = gridded ? room.get(size) ?? 0 : count;
+        if (gridded) room.set(size, Math.max(0, left - count));
+        // A bin's bottles wait on the bin screen to be tapped into a diamond;
+        // an alt cellar's go straight in below.
+        const awaiting = originKind === 'location' ? {}
+          : left > 0 ? { awaiting_placement: true, awaiting_placement_unit_id: originRackId } : {};
         // Exact matches only: a near match (a misread label) is added as its
         // own listing rather than merged into a different wine.
         const match = await findCellarMatch(b, userId);
@@ -434,8 +449,9 @@ export default function ScanLineupScreen() {
           await attachThumbnail(userId, added.id, b, imgDims);
           wineId = added.id;
         }
+        if (originKind === 'location') await addLocationPlacement(wineId, originRackId, null, count);
         if (!lineupIdsRef.current.includes(wineId)) lineupIdsRef.current.push(wineId);
-        if (left > 0) {
+        if (gridded && left > 0) {
           const positions = (b.positions?.length ? b.positions : [i]).slice(0, count);
           planRef.current.push({ wineId, positions, down: Math.max(0, count - positions.length) });
         }
@@ -444,6 +460,20 @@ export default function ScanLineupScreen() {
       }
       invalidateCellarViews(qc);
       useLineupStore.getState().clear();
+      if (!gridded) {
+        const merged = mergedRef.current;
+        const added = pending.reduce((n, { b }) => n + (b.quantity ?? 1), 0);
+        const where = lineupRackName;
+        router.replace((originKind === 'bin' ? `/cellar/bin/${originRackId}` : `/cellar/storage-location/${originRackId}`) as any);
+        setTimeout(() => showAlert({
+          title: 'Lineup added',
+          body: (originKind === 'bin'
+            ? `${added} ${added === 1 ? 'bottle is' : 'bottles are'} waiting in ${where} — long-press each wine, then tap a diamond to place it.`
+            : `${added} ${added === 1 ? 'bottle' : 'bottles'} added to ${where}.`)
+            + (merged.length ? `\n\nAdded to wines already in your cellar: ${merged.join(', ')}.` : ''),
+        }), 400);
+        return;
+      }
       useLineupStore.getState().setPlan({ rackId: originRackId, items: planRef.current });
       useLineupStore.getState().setMergedNote(mergedRef.current.length
         ? { rackId: originRackId, wineIds: lineupIdsRef.current, merged: mergedRef.current }
@@ -574,7 +604,9 @@ export default function ScanLineupScreen() {
               <TouchableOpacity style={styles.secondaryBtn} onPress={retake} activeOpacity={0.85}>
                 <Text style={styles.secondaryBtnText}>Retake</Text>
               </TouchableOpacity>
-              <Text style={styles.placementHintItalic}>Select the bottle placement on the next screen</Text>
+              {originKind !== 'location' ? (
+                <Text style={styles.placementHintItalic}>{originKind === 'bin' ? 'Place each wine in a diamond on the next screen' : 'Select the bottle placement on the next screen'}</Text>
+              ) : null}
             </>
           )}
         </ScrollView>

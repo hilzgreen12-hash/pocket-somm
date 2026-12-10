@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, Modal } from 'react-native';
 import { router } from 'expo-router';
+import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '../../hooks/useAuth';
+import { getBins } from '../../api/bins';
+import { fetchStorageLocations } from '../../api/storageLocations';
 import { useLabelStore } from '../../stores/labelStore';
 import { useRackStore } from '../../stores/rackStore';
 import { readLabelFromLibrary } from '../../services/labelRead';
@@ -26,6 +30,11 @@ export function AddWineChooser({ visible, racks, onClose, backTo = '/cellar/list
   const BACK_TO = encodeURIComponent(backTo);
   const [readingLabel, setReadingLabel] = useState(false);
   const resetLabelStore = useLabelStore((s) => s.reset);
+  // Bins and (home) alt cellars take a lineup too — same query keys as the
+  // Cellar tab, so these are usually already cached.
+  const userId = useAuth().session?.user.id;
+  const { data: bins = [] } = useQuery({ queryKey: ['bins', userId], queryFn: () => getBins(userId!), enabled: !!userId && visible });
+  const { data: altCellars = [] } = useQuery({ queryKey: ['storage-locations', userId], queryFn: () => fetchStorageLocations(userId!), enabled: !!userId && visible });
 
   // A blank Confirm form that returns here when cancelled.
   function startManualAdd() {
@@ -45,24 +54,33 @@ export function AddWineChooser({ visible, racks, onClose, backTo = '/cellar/list
     else if (read === 'label') router.push(`/label/confirm?via=upload&backTo=${BACK_TO}`);
   }
 
-  // A lineup is placed straight into a rack or fridge grid, so pick which one
-  // first (or build a new one), then hand off to its slot setup via ?lineup=1.
+  // A lineup goes into one home storage unit, picked first (or built new). A
+  // rack or fridge then places it slot by slot; a bin or alt cellar takes the
+  // wines without exact positions (owner, 2026-12-10).
   function startLineup() {
-    const grids = racks.filter((r) => r.storage_type === 'rack' || r.storage_type === 'fridge');
+    const units = [
+      ...racks.filter((r) => r.storage_type === 'rack' || r.storage_type === 'fridge')
+        .map((r) => ({ name: r.name, go: () => router.push(`/cellar/rack/${r.id}?lineup=1`) })),
+      ...bins.map((b) => ({ name: b.name, go: () => router.push(`/cellar/bin/${b.id}?lineup=1` as any) })),
+      // External storage is one-way (→ home only), so it isn't offered.
+      ...altCellars.filter((l) => !l.is_external)
+        .map((l) => ({ name: l.name, go: () => router.push(`/cellar/storage-location/${l.id}?lineup=1` as any) })),
+    ];
     showAlert({
       title: 'Add a Lineup',
-      body: grids.length
-        ? "Add up to 6 bottles at a time straight into a wine rack or fridge — select which one you're adding this lineup to below."
-        : 'Add up to 6 bottles at a time straight into a wine rack or fridge — create one to add this lineup to.',
+      body: units.length
+        ? "Add up to 6 bottles at a time straight into a wine rack, fridge, bin or alt cellar — select which one you're adding this lineup to below."
+        : 'Add up to 6 bottles at a time straight into a wine rack, fridge, bin or alt cellar — create one to add this lineup to.',
       buttons: [
-        ...grids.map((r) => ({ text: r.name, onPress: () => router.push(`/cellar/rack/${r.id}?lineup=1`) })),
+        ...units.map((u) => ({ text: u.name, onPress: u.go })),
         { text: 'Create A New Location', onPress: () => setTimeout(chooseNewGrid, 350) },
         { text: 'Cancel', style: 'cancel' as const },
       ],
     });
   }
 
-  // Build a new rack or fridge; once saved it opens into the lineup scan.
+  // Build a new rack, fridge, bin or alt cellar; once saved it opens into the
+  // lineup scan.
   function chooseNewGrid() {
     const build = (type: 'rack' | 'fridge') => {
       const store = useRackStore.getState();
@@ -78,6 +96,8 @@ export function AddWineChooser({ visible, racks, onClose, backTo = '/cellar/list
       buttons: [
         { text: 'Wine Rack', onPress: () => build('rack') },
         { text: 'Wine Fridge', onPress: () => build('fridge') },
+        { text: 'Wine Bin', onPress: () => router.push('/cellar/bin/new?lineup=1' as any) },
+        { text: 'Alt Cellar', onPress: () => router.push('/cellar/storage-location/new?lineup=1' as any) },
         { text: 'Cancel', style: 'cancel' },
       ],
     });

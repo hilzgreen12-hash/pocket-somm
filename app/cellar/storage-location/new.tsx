@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, Image, ActivityIndicator } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
@@ -19,6 +19,7 @@ import { launchCamera, launchImageLibrary } from '../../../src/utils/imagePicker
 // The photo is taken as-is (any orientation) and displayed with the whole
 // image visible — no forced crop.
 export default function NewStorageLocationScreen() {
+  const { lineup } = useLocalSearchParams<{ lineup?: string }>();
   const { session } = useAuth();
   const qc = useQueryClient();
   const [photoUri, setPhotoUri] = useState<string | null>(null);
@@ -68,7 +69,8 @@ export default function NewStorageLocationScreen() {
       const path = await uploadLocationPhoto(session.user.id, photoUri, loc.id);
       await setStorageLocationPhoto(loc.id, path);
       invalidateCellarViews(qc);
-      router.replace(`/cellar/storage-location/${loc.id}` as any);
+      // Built from Add a Lineup: open it straight into the lineup scan.
+      router.replace(`/cellar/storage-location/${loc.id}${lineup === '1' ? '?lineup=1' : ''}` as any);
     } catch (err) {
       if (createdId) {
         try { await deleteStorageLocation(createdId); } catch { /* best-effort rollback */ }
