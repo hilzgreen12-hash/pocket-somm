@@ -61,6 +61,28 @@ supabase/functions/_shared/fx.ts
 supabase/functions/_shared/auth.ts
 supabase/functions/_shared/rateLimit.ts
 
+# --- Database: fast catalogue + cellar lookups (owner lock, 2026-12-10) ---
+# Speed fixes for searching the ~53k-row catalogue and finding racked bottles.
+# The migration files are locked, AND any new SQL (migration, seed, db query,
+# Supabase tool) that creates / drops / alters / replaces one of the database
+# objects named on the "sql:" lines needs the owner's approval too.
+supabase/migrations/171_catalog_producer_index.sql
+supabase/migrations/174_rack_slots_wine_index.sql
+supabase/migrations/175_catalog_search_key_indexes.sql
+supabase/migrations/176_catalog_lookup_stored_keys.sql
+sql:catalog_producer_wines
+sql:catalog_sounds_like
+sql:producer_unaccent
+sql:display_norm
+sql:display_sound
+sql:wines_catalog_search_key_prefix
+sql:wines_catalog_search_key_trgm
+sql:wines_catalog_producer_unaccent_trgm
+sql:wines_catalog_producer_norm_trgm
+sql:wines_catalog_display_norm_col_trgm
+sql:wines_catalog_display_sound_col_trgm
+sql:rack_slots_cellar_wine_idx
+
 # --- The safeguards themselves ---
 scripts/recognition-check.mts
 scripts/protected-scan-paths.txt

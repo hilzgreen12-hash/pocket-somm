@@ -2,13 +2,13 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash",
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|mcp__claude_ai_Supabase__execute_sql|mcp__claude_ai_Supabase__apply_migration",
         "hooks": [
           {
             "type": "command",
             "command": "python3 -I \"$CLAUDE_PROJECT_DIR/scripts/protect-scan-guard.py\"",
             "timeout": 10,
-            "statusMessage": "Checking protected scan code"
+            "statusMessage": "Checking protected scan code and database lookups"
           }
         ]
       }

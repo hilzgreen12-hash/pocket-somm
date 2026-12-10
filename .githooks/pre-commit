@@ -9,7 +9,7 @@ LIST="$ROOT/scripts/protected-scan-paths.txt"
 [ -f "$LIST" ] || { echo "Protected-path list missing: $LIST" >&2; exit 1; }
 HITS=$(git diff --cached --name-only --diff-filter=ACDMRT | python3 -I -c '
 import sys
-pats = [l.strip() for l in open(sys.argv[1], encoding="utf-8") if l.strip() and not l.lstrip().startswith("#")]
+pats = [l.strip() for l in open(sys.argv[1], encoding="utf-8") if l.strip() and not l.lstrip().startswith("#") and not l.strip().startswith("sql:")]
 for f in (x.strip() for x in sys.stdin):
     if not f: continue
     for p in pats:
@@ -20,6 +20,25 @@ if [ -n "$HITS" ]; then
   echo "" >&2
   echo "PROTECTED SCAN CODE — this commit changes label / wine-list scanning, uploading or searching:" >&2
   echo "$HITS" >&2
+  echo "" >&2
+  echo "Only commit this if the owner approved the change. Then: SCAN_CHANGE_APPROVED=1 git commit ..." >&2
+  exit 1
+fi
+# New / changed SQL that alters a protected database lookup object ("sql:" lines).
+SQLHITS=$(git diff --cached --name-only --diff-filter=ACMRT -- '*.sql' | while read -r f; do
+  git show ":$f" | python3 -I -c '
+import re, sys
+names = [l.strip()[4:] for l in open(sys.argv[1], encoding="utf-8") if l.strip().startswith("sql:")]
+t = sys.stdin.read()
+if re.search(r"\b(create|drop|alter|replace|reindex|rename|comment\s+on)\b", t, re.I):
+    h = [n for n in names if re.search(r"\b" + re.escape(n) + r"\b", t)]
+    if h: print("  " + sys.argv[2] + ": " + ", ".join(h))
+' "$LIST" "$f"
+done)
+if [ -n "$SQLHITS" ]; then
+  echo "" >&2
+  echo "PROTECTED DATABASE LOOKUPS — this commit changes the fast catalogue / cellar lookup functions or indexes:" >&2
+  echo "$SQLHITS" >&2
   echo "" >&2
   echo "Only commit this if the owner approved the change. Then: SCAN_CHANGE_APPROVED=1 git commit ..." >&2
   exit 1

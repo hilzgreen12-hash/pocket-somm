@@ -22,10 +22,37 @@ LIST = os.path.join(ROOT, 'scripts', 'protected-scan-paths.txt')
 def patterns():
     try:
         with open(LIST, encoding='utf-8') as f:
-            return [l.strip() for l in f if l.strip() and not l.lstrip().startswith('#')]
+            return [l.strip() for l in f if l.strip() and not l.lstrip().startswith('#') and not l.strip().startswith('sql:')]
     except OSError:
         # The list itself is missing: treat that as a protected change.
         return None
+
+
+def sql_names():
+    """Protected database objects ("sql:" lines in the list)."""
+    try:
+        with open(LIST, encoding='utf-8') as f:
+            return [l.strip()[4:] for l in f if l.strip().startswith('sql:')]
+    except OSError:
+        return []
+
+
+# SQL that changes a database object (reading / calling one is fine).
+DDL = re.compile(r'\b(create|drop|alter|replace|reindex|rename|comment\s+on)\b', re.I)
+
+
+def sql_hits(text):
+    """Protected objects a piece of SQL would change."""
+    if not text or not DDL.search(text):
+        return []
+    return [n for n in sql_names() if re.search(r'\b' + re.escape(n) + r'\b', text)]
+
+
+DB_HEADER = 'PROTECTED DATABASE LOOKUPS — the fast catalogue / cellar lookup functions and indexes (owner lock 2026-12-10). '
+
+
+def ask_sql(hits):
+    ask(DB_HEADER + 'This would change: ' + ', '.join(hits) + '. Only approve if you asked for this change.')
 
 
 def rel(path):
@@ -69,6 +96,23 @@ WRITES = re.compile(
 def check_bash(cmd, pats):
     # Harmless redirects (discarding output) aren't writes.
     scan = re.sub(r'\d?>\s*/dev/null|2>&1|&>\s*/dev/null', ' ', cmd)
+    # SQL run against the database, inline or from a file (-f x.sql / < x.sql).
+    if re.search(r'\b(db\s+query|psql|db\s+push|migration\s+up)\b', scan):
+        text = scan
+        for f in re.findall(r'(?:-f\s+|<\s*)([^\s;|&]+\.sql)', scan):
+            try:
+                with open(os.path.join(ROOT, f) if not os.path.isabs(f) else f, encoding='utf-8') as fh:
+                    text += '\n' + fh.read()
+            except OSError:
+                pass
+        hits = sql_hits(text)
+        if hits:
+            ask_sql(hits)
+    # Writing SQL into a file from the shell.
+    if WRITES.search(scan):
+        hits = sql_hits(scan)
+        if hits:
+            ask_sql(hits)
     # Deploying a protected edge function.
     m = re.findall(r'functions\s+deploy\s+([a-z0-9-]+)', scan)
     fns = [f for f in m if any(p == f'supabase/functions/{f}/**' for p in pats)]
@@ -100,6 +144,17 @@ def main():
         hit = protected_file(path, pats) if path else None
         if hit:
             ask(HEADER + f'About to change {rel(path)} (protected by "{hit}"). Only approve if you asked for this change.')
+        if path.endswith('.sql'):
+            text = inp.get('content') or inp.get('new_string') or ''
+            for e in inp.get('edits') or []:
+                text += '\n' + (e.get('new_string') or '')
+            hits = sql_hits(text)
+            if hits:
+                ask_sql(hits)
+    elif tool.startswith('mcp__') and ('execute_sql' in tool or 'apply_migration' in tool):
+        hits = sql_hits(inp.get('query') or '')
+        if hits:
+            ask_sql(hits)
     elif tool == 'Bash':
         check_bash(inp.get('command') or '', pats)
 
