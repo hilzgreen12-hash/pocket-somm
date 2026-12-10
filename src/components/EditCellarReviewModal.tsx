@@ -6,6 +6,7 @@ import { shareResult, sharerNameFrom, vinsterSharedLead } from '../utils/shareCa
 import { askShareNote, afterNoteRedraw } from '../services/shareNote';
 import { captureRef } from 'react-native-view-shot';
 import { useCellar } from '../hooks/useCellar';
+import { sameWineIdentity } from '../utils/wineMatch';
 import { useAuth } from '../hooks/useAuth';
 import { LabelThumb } from './LabelThumb';
 import { ReviewCardHeader, ReviewedLineEditable } from './ReviewCardHeader';
@@ -49,7 +50,7 @@ interface Props {
 // A cellar review is a list of dated entries on the cellar_wines row
 // (review_entries); this writes one entry, new or edited, and nothing else.
 export function EditCellarReviewModal({ wine, visible, onClose, onSaved, editEntryId = null, onEditWine, seed }: Props) {
-  const { updateWine } = useCellar();
+  const { wines: cellarWines, updateWine } = useCellar();
   const { session } = useAuth();
 
   const [reviewNote, setReviewNote] = useState('');
@@ -122,6 +123,9 @@ export function EditCellarReviewModal({ wine, visible, onClose, onSaved, editEnt
     const parsedPrice = pricePaid.trim() ? parseFloat(pricePaid.trim()) : NaN;
     const priceValue = Number.isFinite(parsedPrice) && parsedPrice >= 0 ? parsedPrice : null;
     const currency = (wine.purchase_price_currency ?? 'GBP').toUpperCase();
+    // The field opens pre-filled with the bottle's current price, so only a
+    // changed value counts as the user entering one.
+    const priceTyped = priceValue != null && priceValue !== (wine.purchase_price != null ? Number(wine.purchase_price) : null);
     const entry = buildEntry({
       note: reviewNote, personalNotes, score: parsedScore,
       location: locationTrim, date: dateTrim || null, drinkingWindow,
@@ -139,8 +143,33 @@ export function EditCellarReviewModal({ wine, visible, onClose, onSaved, editEnt
         ...flatMirror(latestEntry(nextEntries)),
         purchase_price: priceValue,
         purchase_price_currency: priceValue != null ? currency : null,
+        // A price typed here is the user's own, not the auto-estimate it replaced.
+        ...(priceTyped ? { purchase_price_estimated: false, purchase_price_at: new Date().toISOString() } : {}),
       },
     });
+    // Owner rule (2026-12-10): a price paid entered in a review also goes on the
+    // other cellar lines of the same wine, vintage and bottle size — but only
+    // those without a price of their own (none, or only Vinster's estimate).
+    if (priceTyped && priceValue != null) {
+      const size = wine.bottle_size_ml ?? 750;
+      const others = cellarWines.filter((w) => w.id !== wine.id && !w.archived_at
+        && (w.bottle_size_ml ?? 750) === size
+        && (w.purchase_price == null || w.purchase_price_estimated)
+        && sameWineIdentity(w, wine));
+      for (const w of others) {
+        try {
+          await updateWine.mutateAsync({
+            id: w.id,
+            updates: {
+              purchase_price: priceValue,
+              purchase_price_currency: currency,
+              purchase_price_estimated: false,
+              purchase_price_at: new Date().toISOString(),
+            },
+          });
+        } catch { /* the review itself is saved; a missed copy is not worth failing it */ }
+      }
+    }
   }
 
   async function handleSave() {
