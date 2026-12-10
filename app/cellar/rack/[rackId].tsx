@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { showAlert } from '../../../src/components/AppAlert';
 import { useAuth } from '../../../src/hooks/useAuth';
 import { useRack, useRacks } from '../../../src/hooks/useRacks';
-import { useCellar, invalidateCellarViews } from '../../../src/hooks/useCellar';
+import { useCellar, invalidateCellarViews, refreshAfterSlotMove } from '../../../src/hooks/useCellar';
 import { useCellarContext } from '../../../src/hooks/useCellarContext';
 import { useStorageLocationNav } from '../../../src/hooks/useStorageLocationNav';
 import { useRackStore } from '../../../src/stores/rackStore';
@@ -358,8 +358,23 @@ export default function RackGridScreen() {
     if (targetWine && !(await warnIfSizeMismatch(targetWine, sourceRack, [m.row]))) return;
     setPendingMove(null);
 
-    // Same-rack moves show at once (the header count reads the same cache, so it
-    // moves too); a cross-rack move spans two caches, so it waits for the refetch.
+    // Shown at once: same-rack moves in this rack's cache (the header count
+    // reads it too); a cross-rack move also lands here straight away and leaves
+    // (or swaps into) the source rack's cache.
+    if (m.sourceRackId !== rackId) {
+      const srcSlot = qc.getQueryData<RackSlot[]>(['rack-slots', m.sourceRackId])?.find((s) => s.row_index === m.row && s.col_index === m.col);
+      const movingRow = srcSlot?.wine ?? movingWine ?? null;
+      qc.setQueryData<RackSlot[]>(['rack-slots', rackId], (old = []) => {
+        const rest = old.filter((s) => !(s.row_index === toRow && s.col_index === toCol));
+        const base = old.find((s) => s.row_index === toRow && s.col_index === toCol) ?? srcSlot;
+        return base ? [...rest, { ...base, rack_id: rackId, row_index: toRow, col_index: toCol, cellar_wine_id: m.wineId, wine: movingRow } as RackSlot] : old;
+      });
+      qc.setQueryData<RackSlot[]>(['rack-slots', m.sourceRackId], (old) => {
+        if (!old) return old;
+        if (target) return old.map((s) => (s.row_index === m.row && s.col_index === m.col ? { ...s, cellar_wine_id: target.cellar_wine_id, wine: targetWine } : s));
+        return old.filter((s) => !(s.row_index === m.row && s.col_index === m.col));
+      });
+    }
     if (m.sourceRackId === rackId) {
       const srcWine = slotMap[slotKey(m.row, m.col)]?.wine ?? null;
       qc.setQueryData<RackSlot[]>(['rack-slots', rackId], (old = []) => {
@@ -378,9 +393,10 @@ export default function RackGridScreen() {
     try {
       await moveRackSlot(m.wineId, { rackId: m.sourceRackId, row: m.row, col: m.col }, { rackId, row: toRow, col: toCol }, target?.cellar_wine_id ?? null);
       setSavedMsg(m.sourceRackId !== rackId ? `Moved to this ${noun}` : 'Bottle moved');
+      void refreshAfterSlotMove(qc, [rackId, m.sourceRackId]);
     } catch (err) {
       showAlert({ title: 'Move failed', body: errorBody(err) });
-    } finally {
+      // Undo what was shown: reload both racks as they really are.
       invalidateCellarViews(qc);
     }
   }

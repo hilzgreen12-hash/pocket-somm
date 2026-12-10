@@ -24,6 +24,22 @@ export function invalidateCellarViews(qc: QueryClient): void {
   for (const key of CELLAR_VIEW_KEYS) void qc.invalidateQueries({ queryKey: [key] });
 }
 
+// Moving bottles between racks/fridges (owner, 2026-12-10: reorganising was
+// slow). A full refresh after every bottle fired ~25 requests per move, and
+// with a run of moves those queued behind each other for seconds. Instead the
+// racks involved reload at once, and the rest of the cellar views refresh once,
+// a few seconds after the last move.
+let settleTimer: ReturnType<typeof setTimeout> | null = null;
+export function scheduleCellarViewsRefresh(qc: QueryClient, delayMs = 3500): void {
+  if (settleTimer) clearTimeout(settleTimer);
+  settleTimer = setTimeout(() => { settleTimer = null; invalidateCellarViews(qc); }, delayMs);
+}
+export async function refreshAfterSlotMove(qc: QueryClient, rackIds: string[]): Promise<void> {
+  await Promise.all([...new Set(rackIds)].map((id) =>
+    qc.refetchQueries({ queryKey: ['rack-slots', id] }, { cancelRefetch: false }).catch(() => {})));
+  scheduleCellarViewsRefresh(qc);
+}
+
 export function useCellar() {
   const { session } = useAuth();
   const userId = session?.user.id ?? '';

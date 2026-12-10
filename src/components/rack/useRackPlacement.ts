@@ -3,7 +3,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { showAlert } from '../AppAlert';
 import { useRackStore } from '../../stores/rackStore';
 import { useLineupStore } from '../../stores/lineupStore';
-import { invalidateCellarViews } from '../../hooks/useCellar';
+import { invalidateCellarViews, refreshAfterSlotMove } from '../../hooks/useCellar';
 import { assignSlots, clearSlotOfWine, getRackSlots, type SlotPos } from '../../api/racks';
 import { fetchPlacementsForWine, fetchPlacementsForWines, placedCount } from '../../api/placements';
 import { getCellarWineById, updateCellarWine } from '../../api/cellar';
@@ -96,9 +96,10 @@ export function useRackPlacement({ rack, rackId, slotMap, wines, racks, location
 
   // Re-reads every view after a write; resolves once this rack's slots are back,
   // so an optimistic fill hands over to the real one without a flicker.
+  // This rack first, on its own, so the screen confirms quickly; then the rest.
   async function refreshViews() {
+    await qc.refetchQueries({ queryKey: ['rack-slots', rackId] }, { cancelRefetch: false }).catch(() => {});
     invalidateCellarViews(qc);
-    await qc.refetchQueries({ queryKey: ['rack-slots', rackId] }, { cancelRefetch: false });
   }
 
   function exitMode() {
@@ -453,6 +454,13 @@ export function useRackPlacement({ rack, rackId, slotMap, wines, racks, location
       notify(missed > 0
         ? `${bottles(placed)} placed — ${missed} ${missed === 1 ? 'slot was' : 'slots were'} left empty`
         : `${placed === 1 ? 'Bottle' : bottles(placed)} placed in this rack`);
+      if (fromRack) {
+        // Rack to rack: only the two racks reload now; the rest settles later.
+        exitMode();
+        await refreshAfterSlotMove(qc, [rackId, fromRack.id]);
+        dropOptimistic(keys);
+        return;
+      }
       await finishPlaceExisting(keys);
     } catch (err) {
       showAlert({ title: 'Could not place', body: errorBody(err) });
