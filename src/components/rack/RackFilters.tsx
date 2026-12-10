@@ -183,80 +183,87 @@ export function RackFilters({ filters: f, winesInRack, wines, canEdit, onWineLon
 
   return (
     <>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll} contentContainerStyle={styles.chipRow} keyboardShouldPersistTaps="handled">
-        <TouchableOpacity style={[styles.chip, f.listOpen && styles.chipActive]} onPress={() => { f.setListOpen(!f.listOpen); f.setMaturityOpen(false); }} activeOpacity={0.7}>
-          <Text style={[styles.chipText, f.listOpen && styles.chipTextActive]} allowFontScaling={false}>List {f.listOpen ? '▴' : '▾'}</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={[styles.chip, !!f.maturity && styles.chipActive]} onPress={() => { f.setMaturityOpen(!f.maturityOpen); f.setListOpen(false); }} activeOpacity={0.7}>
-          <Text style={[styles.chipText, !!f.maturity && styles.chipTextActive]} allowFontScaling={false}>{f.maturity ? (maturityLabel ?? 'Maturity') : 'Maturity'} ▾</Text>
-        </TouchableOpacity>
-        {customFilters.map((cf) => {
-          const active = f.activeFilterId === cf.id;
-          return (
-            <TouchableOpacity
-              key={cf.id}
-              style={[styles.chip, active && styles.chipActive]}
-              onPress={() => f.toggleFilter(cf.id)}
-              onLongPress={canEdit ? () => openFilterOptions(cf) : undefined}
-              delayLongPress={400}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.chipText, active && styles.chipTextActive]} numberOfLines={1} allowFontScaling={false}>{cf.name}</Text>
-            </TouchableOpacity>
-          );
-        })}
-        {canEdit && (
-          <TouchableOpacity style={styles.chipAdd} onPress={() => setEditor({ id: null, name: '', picked: new Set(), initial: new Set() })} activeOpacity={0.7}>
-            <Text style={styles.chipAddText} allowFontScaling={false}>+ Add</Text>
-          </TouchableOpacity>
-        )}
-      </ScrollView>
-
-      {f.maturityOpen && (
-        <View style={styles.dropdown}>
-          {MATURITY_OPTIONS.map((o) => {
-            const active = f.maturity === o.value;
-            return (
-              <TouchableOpacity key={o.value || 'all'} style={[styles.option, active && styles.optionActive]} onPress={() => f.selectMaturity(o.value)} activeOpacity={0.7}>
-                <Text style={[styles.optionText, active && styles.optionTextActive]}>{o.label}</Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      )}
-
-      {/* A maturity with no matches says so — an unlit grid reads as broken. */}
-      {!!f.maturity && f.highlightedIds.size === 0 && (
-        <Text style={styles.noMatch}>No Matches — no bottles here are {maturityLabel ?? 'that maturity'}.</Text>
-      )}
-
-      {highlightedCount > 0 && (
-        <View style={styles.highlightNote}>
-          <Text style={styles.highlightNoteText} numberOfLines={2}>
-            {highlightedCount} bottle{highlightedCount === 1 ? '' : 's'} of {highlightedWine ? (wineHeaderLine(highlightedWine.producer, highlightedWine.wine_name, highlightedWine.vintage) || highlightedWine.wine_name) : 'this wine'} highlighted
+      {/* Highlight All Bottles: a clear gold panel in place of the filter chips
+          and search (not needed while one wine is lit up), owner 2026-12-10. */}
+      {highlightedCount > 0 ? (
+        <View style={styles.highlightPanel} accessibilityLiveRegion="polite">
+          <Text style={styles.highlightPanelCount} allowFontScaling={false}>
+            {highlightedCount} {highlightedCount === 1 ? 'Bottle' : 'Bottles'} Highlighted
           </Text>
-          <TouchableOpacity onPress={f.clearHighlight} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-            <Text style={styles.highlightNoteClear}>Clear</Text>
+          <Text style={styles.highlightPanelWine} numberOfLines={2}>
+            {highlightedWine ? (wineHeaderLine(highlightedWine.producer, highlightedWine.wine_name, highlightedWine.vintage) || highlightedWine.wine_name) : 'This wine'}
+          </Text>
+          <TouchableOpacity style={styles.highlightPanelClear} onPress={f.clearHighlight} activeOpacity={0.8} accessibilityRole="button">
+            <Text style={styles.highlightPanelClearText}>Clear</Text>
           </TouchableOpacity>
         </View>
-      )}
+      ) : (
+        <>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll} contentContainerStyle={styles.chipRow} keyboardShouldPersistTaps="handled">
+            <TouchableOpacity style={[styles.chip, f.listOpen && styles.chipActive]} onPress={() => { f.setListOpen(!f.listOpen); f.setMaturityOpen(false); }} activeOpacity={0.7}>
+              <Text style={[styles.chipText, f.listOpen && styles.chipTextActive]} allowFontScaling={false}>List {f.listOpen ? '▴' : '▾'}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.chip, !!f.maturity && styles.chipActive]} onPress={() => { f.setMaturityOpen(!f.maturityOpen); f.setListOpen(false); }} activeOpacity={0.7}>
+              <Text style={[styles.chipText, !!f.maturity && styles.chipTextActive]} allowFontScaling={false}>{f.maturity ? (maturityLabel ?? 'Maturity') : 'Maturity'} ▾</Text>
+            </TouchableOpacity>
+            {customFilters.map((cf) => {
+              const active = f.activeFilterId === cf.id;
+              return (
+                <TouchableOpacity
+                  key={cf.id}
+                  style={[styles.chip, active && styles.chipActive]}
+                  onPress={() => f.toggleFilter(cf.id)}
+                  onLongPress={canEdit ? () => openFilterOptions(cf) : undefined}
+                  delayLongPress={400}
+                  activeOpacity={0.7}
+                >
+                  <Text style={[styles.chipText, active && styles.chipTextActive]} numberOfLines={1} allowFontScaling={false}>{cf.name}</Text>
+                </TouchableOpacity>
+              );
+            })}
+            {canEdit && (
+              <TouchableOpacity style={styles.chipAdd} onPress={() => setEditor({ id: null, name: '', picked: new Set(), initial: new Set() })} activeOpacity={0.7}>
+                <Text style={styles.chipAddText} allowFontScaling={false}>+ Add</Text>
+              </TouchableOpacity>
+            )}
+          </ScrollView>
 
-      <View style={styles.searchRow}>
-        <TextInput
-          style={styles.searchInput}
-          value={f.searchQuery}
-          onChangeText={f.search}
-          placeholder="Search producer, wine, region, vintage…"
-          placeholderTextColor={colors.textMuted}
-          returnKeyType="search"
-          clearButtonMode="while-editing"
-        />
-        {f.searchQuery.length > 0 && (
-          <TouchableOpacity onPress={() => f.search('')} style={styles.searchClear}>
-            <Text style={styles.searchClearText}>✕</Text>
-          </TouchableOpacity>
-        )}
-      </View>
+          {f.maturityOpen && (
+            <View style={styles.dropdown}>
+              {MATURITY_OPTIONS.map((o) => {
+                const active = f.maturity === o.value;
+                return (
+                  <TouchableOpacity key={o.value || 'all'} style={[styles.option, active && styles.optionActive]} onPress={() => f.selectMaturity(o.value)} activeOpacity={0.7}>
+                    <Text style={[styles.optionText, active && styles.optionTextActive]}>{o.label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
+
+          {/* A maturity with no matches says so — an unlit grid reads as broken. */}
+          {!!f.maturity && f.highlightedIds.size === 0 && (
+            <Text style={styles.noMatch}>No Matches — no bottles here are {maturityLabel ?? 'that maturity'}.</Text>
+          )}
+
+          <View style={styles.searchRow}>
+            <TextInput
+              style={styles.searchInput}
+              value={f.searchQuery}
+              onChangeText={f.search}
+              placeholder="Search producer, wine, region, vintage…"
+              placeholderTextColor={colors.textMuted}
+              returnKeyType="search"
+              clearButtonMode="while-editing"
+            />
+            {f.searchQuery.length > 0 && (
+              <TouchableOpacity onPress={() => f.search('')} style={styles.searchClear}>
+                <Text style={styles.searchClearText}>✕</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </>
+      )}
 
       {f.listOpen && (
         <View style={styles.list}>
@@ -364,9 +371,11 @@ const styles = StyleSheet.create({
   optionText: { fontFamily: fonts.bodyRegular, fontSize: 14, color: colors.text },
   optionTextActive: { color: colors.gold, fontFamily: fonts.bodySemibold },
   noMatch: { fontFamily: fonts.bodyItalic, fontSize: 14, color: colors.gold, textAlign: 'center', paddingHorizontal: spacing.md, paddingBottom: spacing.sm },
-  highlightNote: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, paddingHorizontal: spacing.xl, marginBottom: spacing.sm },
-  highlightNoteText: { flex: 1, fontFamily: fonts.bodyItalic, fontSize: 13, color: colors.text },
-  highlightNoteClear: { fontFamily: fonts.bodySemibold, fontSize: 13, color: colors.gold },
+  highlightPanel: { marginHorizontal: spacing.md, marginBottom: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg, borderWidth: 1.5, borderColor: colors.gold, borderRadius: 14, backgroundColor: 'rgba(212,176,96,0.14)', alignItems: 'center' },
+  highlightPanelCount: { fontFamily: fonts.headingBold, fontSize: 20, color: colors.gold, textAlign: 'center' },
+  highlightPanelWine: { fontFamily: fonts.bodySemibold, fontSize: 16, color: colors.text, textAlign: 'center', marginTop: 4, lineHeight: 22 },
+  highlightPanelClear: { marginTop: spacing.sm, borderWidth: 1, borderColor: colors.gold, borderRadius: 10, paddingVertical: 6, paddingHorizontal: spacing.xl },
+  highlightPanelClearText: { fontFamily: fonts.headingSemibold, fontSize: 15, color: colors.gold },
   searchRow: { flexDirection: 'row', alignItems: 'center', marginHorizontal: spacing.md, marginBottom: spacing.md, borderWidth: 1, borderColor: colors.border, borderRadius: 10, backgroundColor: colors.background, paddingHorizontal: spacing.md },
   // Inter — form input
   searchInput: { flex: 1, paddingVertical: spacing.sm, fontSize: 16, fontFamily: fonts.bodyRegular, color: colors.text },
