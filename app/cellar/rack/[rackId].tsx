@@ -669,15 +669,19 @@ export default function RackGridScreen() {
   // the wine's last bottles deletes the wine (and its reviews), so that goes
   // through the shared confirmation instead.
   async function deleteBottles(wine: CellarWine, count: number, slot?: SlotPos) {
+    // Off the grid at once (owner, 2026-12-10: a delete must look immediate);
+    // the fresh count below only decides whether it's the whole wine.
+    const cachedTotal = wine.quantity ?? 1;
+    if (cachedTotal - count > 0) dropFromGrid(wine.id, count, slot);
     const fresh = await getCellarWineById(wine.id).catch(() => null);
-    const total = fresh?.quantity ?? wine.quantity ?? 1;
+    const total = fresh?.quantity ?? cachedTotal;
     if (total - count <= 0) {
       setCountPrompt(null);
+      invalidateCellarViews(qc); // puts back what was taken off, pending the confirm
       confirmDeleteWine(fresh ?? wine);
       return;
     }
     setCountBusy(true);
-    dropFromGrid(wine.id, count, slot);
     try {
       await freeSlotsHere(wine.id, count, slot);
       // A count beyond this rack's bottles (with too few loose) frees the rest elsewhere.
@@ -702,14 +706,15 @@ export default function RackGridScreen() {
       reviewsLost: reviewsOn([wine]),
       deleteText: 'Delete permanently',
       onDelete: async () => {
+        // Gone from the grid and the cellar list at once; the refetch below
+        // restores it if the delete fails.
+        dropFromGrid(wine.id, Infinity);
+        if (session?.user.id) {
+          qc.setQueryData<CellarWine[]>(['cellar', session.user.id], (old) => (old ?? []).filter((w) => w.id !== wine.id));
+        }
         try {
           // Deleting the row also deletes its rack slots and placements (cascade).
           await deleteCellarWine(wine.id);
-          // Prune from the cache at once so the deleted wine can't linger (and
-          // falsely match a fresh add) if the refetch is slow.
-          if (session?.user.id) {
-            qc.setQueryData<CellarWine[]>(['cellar', session.user.id], (old) => (old ?? []).filter((w) => w.id !== wine.id));
-          }
         } catch (err) {
           showAlert({ title: 'Could not delete', body: errorBody(err) });
         } finally {
@@ -717,6 +722,7 @@ export default function RackGridScreen() {
         }
       },
       onArchive: async () => {
+        dropFromGrid(wine.id, Infinity);
         try {
           await archiveBottles(wine.id, Infinity, todayYmd(), { fromUnit: { kind: 'rack', id: rackId } });
           setSavedMsg('Wine archived');
