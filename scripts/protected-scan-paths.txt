@@ -70,6 +70,7 @@ supabase/migrations/171_catalog_producer_index.sql
 supabase/migrations/174_rack_slots_wine_index.sql
 supabase/migrations/175_catalog_search_key_indexes.sql
 supabase/migrations/176_catalog_lookup_stored_keys.sql
+supabase/migrations/177_producer_lookup_threshold.sql
 sql:catalog_producer_wines
 sql:catalog_sounds_like
 sql:producer_unaccent
