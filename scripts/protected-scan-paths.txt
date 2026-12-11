@@ -54,6 +54,7 @@ supabase/functions/wine-candidates/**
 supabase/functions/wine-searcher-proxy/**
 supabase/functions/producer-range/**
 supabase/functions/_shared/vintageFacts.ts
+supabase/functions/_shared/nvEdition.ts
 supabase/functions/_shared/intelCache.ts
 supabase/functions/_shared/houseRules.ts
 supabase/functions/_shared/tasteProfile.ts

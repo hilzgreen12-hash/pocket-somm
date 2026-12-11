@@ -1179,6 +1179,12 @@ export default function LabelResultsScreen() {
 
   const wine = wineDetailsConfirmed;
   const intel = intelligence ?? EMPTY_INTEL;
+  // A numbered NV release with a known base year reads "NV · Base 2014".
+  // Also when an earlier scan stored the base year itself as the vintage
+  // ("Les Parcelles XIX" · 2019).
+  const vintageShown = wine?.vintage && intel.baseVintage
+    && (/^nv$/i.test(String(wine.vintage)) || String(wine.vintage) === String(intel.baseVintage))
+    ? `NV · Base ${intel.baseVintage}` : wine?.vintage;
 
   // Confirm screen: shown either when a scan couldn't be verified (no card yet),
   // or when the user taps "Not this wine?" to correct a confident misread over an
@@ -2101,6 +2107,7 @@ export default function LabelResultsScreen() {
                   {intel.tastingNotes ? (
                     <>
                       <Text style={wc.H2}>Vinster's Review</Text>
+                      {intel.editionNote ? <Text style={[wc.BodyText, { color: colors.gold }]}>{intel.editionNote}</Text> : null}
                       <Text style={wc.BodyText}>{intel.tastingNotes}</Text>
                     </>
                   ) : null}
@@ -2355,7 +2362,7 @@ export default function LabelResultsScreen() {
         <WineCardHero
           path={null}
           uri={heroUri}
-          title={[wine.producer, wine.wineName !== wine.producer ? wine.wineName : null, wine.vintage].filter(Boolean).join(' ')}
+          title={[wine.producer, wine.wineName !== wine.producer ? wine.wineName : null, vintageShown].filter(Boolean).join(' ')}
           subtitle={[wine.region, (wine.grape ?? '').trim() || intel.grapeVariety].filter(Boolean).join(' · ')}
           chip=""
           onBack={intelGoBack}
@@ -2442,7 +2449,7 @@ export default function LabelResultsScreen() {
             <WineIdentityHeader
               producer={wine.producer}
               wineName={wine.wineName}
-              vintage={wine.vintage}
+              vintage={vintageShown}
               region={wine.region}
               grape={(wine.grape ?? '').trim() || intel.grapeVariety}
               align="left"

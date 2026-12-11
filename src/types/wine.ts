@@ -207,6 +207,11 @@ export interface WineIntelligence {
   // Distinct from tastingNotes (character in the glass); this is context/verdict.
   // Null when Vinster has no specific vintage/producer knowledge to share.
   insiderNote?: string | null;
+  // Numbered release (server _shared/nvEdition.ts): "XIV", "169ème Édition", "P2"…,
+  // its base year when the house's rule gives one, and a one-line explanation.
+  edition?: string | null;
+  baseVintage?: number | null;
+  editionNote?: string | null;
   // Single best per-bottle estimate. Returned null readily — only set when
   // Vinster is reasonably confident — since a wrong number is worse than
   // none. The low/high bracket a plausible range; valueConfidence flags how

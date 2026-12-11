@@ -1,6 +1,7 @@
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { resolveCatalogKey, vintageKey, readVintageFacts, recordIdentifiedWine, verifiedProducerWines, verifiedBrandWines, webLookupConfirmed } from '../_shared/vintageFacts.ts';
 import { intelCacheKey, readIntelCache, saveIntelCache } from '../_shared/intelCache.ts';
+import { detectEdition } from '../_shared/nvEdition.ts';
 import { requireSignedIn } from '../_shared/auth.ts';
 import { checkRateLimit } from '../_shared/rateLimit.ts';
 
@@ -42,6 +43,13 @@ Deno.serve(async (req) => {
     const grapeValue: string | null = (typeof grape === 'string' && grape.trim()) ? grape.trim() : null;
 
     const vintageStr = vintage === 'NV' ? 'Non-Vintage' : vintage;
+    // A numbered release Vinster knows how to read (Les Parcelles XIV = base
+    // 2014, Dom Pérignon P2, Grand Siècle Itération …) — pure string work, no
+    // lookup. See _shared/nvEdition.ts.
+    const edition = producer ? detectEdition(String(producer), wineName ? String(wineName) : null, vintage ? String(vintage) : null) : null;
+    // Base-year editions and multi-vintage blends share one NV record; their
+    // per-edition facts must not be mixed into it.
+    const editionSharesNv = !!edition && edition.kind !== 'plenitude';
     const wineNameStr = wineName ? `\n- Wine Name: ${wineName}` : '';
     const styleStr = styleValue ? `\n- Style: ${styleValue} (confirmed by user — use this to disambiguate if producer makes multiple wines of this name)` : '';
     const grapeStr = grapeValue ? `\n- Grape: ${grapeValue} (confirmed — this pins which wine it is when the producer sells more than one under this name; treat the grape as known)` : '';
@@ -110,12 +118,12 @@ Return only the raw JSON — no markdown, no explanation.`;
     // What Vinster has already recorded for this vintage (wine_vintage_facts) —
     // guidance so repeat lookups stay consistent and build on earlier findings.
     const vKey = vintageKey(vintage);
-    const catalogKey = producer ? (await resolveCatalogKey(String(producer), wineName ? String(wineName) : null)).key : '';
+    const catalogKey = producer ? (await resolveCatalogKey(String(producer), edition?.catalogWineName ?? (wineName ? String(wineName) : null))).key : '';
 
     // A saved result for this exact request → return it: instant, free, and the
     // same card (insider note included) every time it's opened.
     const cacheKey = catalogKey ? intelCacheKey({
-      catalogKey, vintage: vKey, currency: cur, style: styleValue, grape: grapeValue,
+      catalogKey, vintage: edition ? `${vKey ?? '-'}~${edition.edition}` : vKey, currency: cur, style: styleValue, grape: grapeValue,
       anchor: wsScoreNum == null ? '-' : `${anchorAllVintage ? 'avg' : 'v'}${wsScoreNum}`,
     }) : '';
     if (cacheKey) {
@@ -133,7 +141,7 @@ Return only the raw JSON — no markdown, no explanation.`;
     const limited = await checkRateLimit(auth.userId, quick ? 'wine-intelligence-quick' : 'wine-intelligence', HOURLY_LIMIT, DAILY_LIMIT);
     if (limited) return limited;
 
-    const recorded = catalogKey && vKey ? await readVintageFacts(catalogKey, vKey) : null;
+    const recorded = catalogKey && vKey && !editionSharesNv ? await readVintageFacts(catalogKey, vKey) : null;
     const recordedGuidance = recorded && (recorded.critic_score != null || recorded.drink_from != null)
       ? `\n\nVINSTER'S RECORD for this wine and vintage (from earlier lookups, IF this is the same wine):${
           recorded.critic_score != null ? ` critic score ${recorded.critic_score}/100 (${recorded.score_note ?? "Vinster's earlier estimate"});` : ''}${
@@ -169,7 +177,7 @@ Return only the raw JSON — no markdown, no explanation.`;
     const userContent = `Provide intelligence on this wine:
 - Producer: ${producer}
 - Region: ${region}${wineNameStr}
-- Vintage: ${vintageStr}${styleStr}${grapeStr}${wsScoreStr}${scoreGuidance}${recordedGuidance}${knownWinesStr}${brandWinesStr}${researchStr}${quick ? QUICK_INSTRUCTION : ''}`;
+- Vintage: ${vintageStr}${edition ? edition.promptLine : ''}${styleStr}${grapeStr}${wsScoreStr}${scoreGuidance}${recordedGuidance}${knownWinesStr}${brandWinesStr}${researchStr}${quick ? QUICK_INSTRUCTION : ''}`;
 
     // Up to 2 attempts. Claude is non-deterministic, so an occasional response
     // that leads with a non-text block, wraps the JSON in prose/markdown, or gets
@@ -237,9 +245,15 @@ Return only the raw JSON — no markdown, no explanation.`;
       }), { headers: { 'Content-Type': 'application/json' } });
     }
     parsed.identified = true;
+    if (edition) {
+      parsed.edition = edition.edition;
+      parsed.baseVintage = edition.baseVintage;
+      parsed.editionNote = edition.note;
+    }
 
     if (quick) {
       const stats: Record<string, unknown> = { identified: true, isSpirit: parsed.isSpirit === true };
+      if (edition) { stats.edition = edition.edition; stats.baseVintage = edition.baseVintage; stats.editionNote = edition.note; }
       for (const f of QUICK_FIELDS) stats[f] = parsed[f] ?? null;
       if (stats.isSpirit) { stats.drinkingWindowFrom = null; stats.drinkingWindowTo = null; stats.drinkingWindowStatus = null; }
       // Held for the full call running alongside (it adopts these numbers).
@@ -302,7 +316,7 @@ Return only the raw JSON — no markdown, no explanation.`;
     // Runs after the response is sent, so it never slows the card.
     if (parsed.isSpirit !== true && producer) {
       const canonProducer = parsed.canonicalProducer ?? String(producer).trim();
-      const canonWine = parsed.canonicalWineName ?? (wineName ? String(wineName).trim() : null);
+      const canonWine = edition?.catalogWineName ?? parsed.canonicalWineName ?? (wineName ? String(wineName).trim() : null);
       const wsVintageScore = wsScoreNum != null && !anchorAllVintage;
       const wsAverage = wsScoreNum != null && anchorAllVintage ? wsScoreNum : null;
       const save = (async () => {
@@ -312,7 +326,7 @@ Return only the raw JSON — no markdown, no explanation.`;
           region: typeof region === 'string' && region.trim() ? region.trim() : null,
           grape: typeof parsed.grapeVariety === 'string' && parsed.grapeVariety.trim() ? parsed.grapeVariety.trim() : grapeValue,
           style: styleValue,
-          vintage: vKey,
+          vintage: editionSharesNv ? null : vKey,
           criticScore: wsVintageScore ? wsScoreNum : parsed.criticScore,
           scoreSource: wsVintageScore ? 'wine-searcher' : wsAverage != null ? 'all-vintage-guided' : 'vinster',
           allVintageAverage: wsAverage,
