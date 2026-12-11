@@ -13,7 +13,7 @@
 // Any other edition number is left alone. Pure string work — no lookups — so
 // it adds no time to a scan.
 
-export type EditionKind = 'base' | 'plenitude' | 'blend';
+export type EditionKind = 'base' | 'plenitude' | 'blend' | 'solera';
 
 export interface EditionInfo {
   kind: EditionKind;
@@ -65,7 +65,81 @@ const LP_ITERATIONS: Record<number, string> = {
 
 const BOLLINGER_VILLAGES: Record<string, string> = { vz: 'Verzenay', tx: 'Tauxières', ayc: 'Aÿ' };
 
+function solera(name: string, since: number): EditionInfo {
+  return {
+    kind: 'solera', edition: 'Solera', baseVintage: null, blendVintages: null, catalogWineName: null,
+    note: `${name}: a solera (perpetual reserve) begun in ${since}, so no single base year; the back label gives the disgorgement date.`,
+    promptLine: `\n- Edition: ${name} is a solera (perpetual reserve) begun in ${since} — there is NO single base year. Never state or imply a base year for it; describe it as a solera, and you may mention the disgorgement date if known.`,
+  };
+}
+
+const SELOSSE_LIEUX_DITS: [RegExp, string][] = [
+  [/les carelles/, 'Les Carelles'], [/chemin de chalons/, 'Chemin de Châlons'], [/les chantereines/, 'Les Chantereines'],
+  [/sous le mont/, 'Sous le Mont'], [/la cote faron/, 'La Côte Faron'], [/le bout du clos/, 'Le Bout du Clos'],
+];
+
 const RULES: Rule[] = [
+  // Lanson Le Black Création NNN: blends counted since the house's founding in
+  // 1760, so base = 1760 + N (257 → 2017, 258 → 2018).
+  {
+    producer: /^lanson\b/,
+    match: (w) => {
+      const m = w.match(/creation\s*(?:n[o°]\.?\s*)?(2[5-9]\d)\b/);
+      const n = m ? Number(m[1]) : NaN;
+      const y = Number.isFinite(n) ? okYear(1760 + n) : null;
+      return y ? base(`Création ${n}`, y, '') : null;
+    },
+  },
+  // Charles Dufour Bulles de Comptoir #N: base = 2009 + N (#9 → 2018, #11 → 2020).
+  {
+    producer: /charles dufour/,
+    match: (w) => {
+      const m = w.match(/bulles de comptoir\s*(?:#|n[o°]\.?\s*)?\s*(\d{1,2})\b/);
+      const y = m ? okYear(2009 + Number(m[1])) : null;
+      return y ? base(`#${m![1]}`, y, '') : null;
+    },
+  },
+  // Henriot Cuve 38 Édition N (Blanc de Blancs magnum, a perpetual reserve since
+  // 1990): base = 2006 + N (1st → 2007, 6th → 2012).
+  {
+    producer: /henriot/,
+    match: (w) => {
+      if (!/cuve\s*38/.test(w)) return null;
+      const m = w.replace(/cuve\s*38/, ' ').match(/(?:edition\s*(?:n[o°]\.?\s*)?(\d{1,2})|(\d{1,2})\s*(?:e|eme|th|st|nd|rd)?\s*edition)\b/);
+      const n = m ? Number(m[1] ?? m[2]) : NaN;
+      const y = Number.isFinite(n) ? okYear(2006 + n) : null;
+      return y ? base(`Édition ${n}`, y, 'from a perpetual reserve begun in 1990') : null;
+    },
+  },
+  // Charles Heidsieck Brut Réserve "Mis en cave YYYY" (older labels): the year it
+  // went into the cellar; the main harvest is the year before (2017 → 2016).
+  {
+    producer: /charles heidsieck/,
+    match: (w) => {
+      const m = w.match(/mis en cave\s*(?:en\s*)?((?:19|20)\d{2})\b/);
+      const y = m ? okYear(Number(m[1]) - 1) : null;
+      return y ? base(`Mis en Cave ${m![1]}`, y, `cellared in ${m![1]}`) : null;
+    },
+  },
+  // Vouette & Sorbée Fidèle Rxx: base = 20xx (R18 → 2018, R20 → 2020).
+  {
+    producer: /vouette/,
+    match: (w) => {
+      const m = w.match(/\br\s?(\d{2})\b/);
+      const y = m ? okYear(2000 + Number(m[1])) : null;
+      return y ? base(`R${m![1]}`, y, '') : null;
+    },
+  },
+  // Jacques Selosse: Substance (solera since 1986) and the six Lieux-dits
+  // (soleras since 2003) have no base year — keep Wine Intel from inventing one.
+  {
+    producer: /selosse/,
+    match: (w) => {
+      if (/substance/.test(w)) return solera('Substance', 1986);
+      const ld = SELOSSE_LIEUX_DITS.find(([re]) => re.test(w));
+      return ld ? solera(ld[1], 2003) : null;
+    },
+  },
   // Pierre Paillard Les Parcelles: Roman numeral = base year (XVII = 2017, XVIII = 2018).
   {
     producer: /pierre paillard/,
