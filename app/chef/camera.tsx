@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
-import { View, Text, Image, ActivityIndicator, StyleSheet, Dimensions } from 'react-native';
+import { View, Text, ActivityIndicator, StyleSheet, Dimensions } from 'react-native';
+import { Image as ExpoImage } from 'expo-image';
 import { showAlert } from '../../src/components/AppAlert';
 import { ensureConnectionForUpload } from '../../src/utils/connectionGuard';
 import { router, useFocusEffect } from 'expo-router';
@@ -99,7 +100,9 @@ export default function ChefCameraScreen() {
   if (previewUri) {
     return (
       <View style={styles.container}>
-        <Image source={{ uri: previewUri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+        {/* expo-image applies the photo's EXIF orientation; React Native's Image
+            showed some Android captures sideways (owner, 2026-12-11). */}
+        <ExpoImage source={{ uri: previewUri }} style={StyleSheet.absoluteFill} contentFit="cover" />
         <View style={styles.processingOverlay}>
           <ActivityIndicator size="large" color={colors.gold} />
           <Text style={styles.processingText}>Reading the label…</Text>
