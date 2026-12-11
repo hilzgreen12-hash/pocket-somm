@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../src/hooks/useAuth';
 import { FeedCard } from '../../src/components/community/CommunityCards';
-import { FEED_KEY, listFeed, setCheer, type FeedItem } from '../../src/api/community';
+import { FEED_KEY, listFeed, setCheer, type FeedCursor, type FeedItem } from '../../src/api/community';
 import { showAlert } from '../../src/components/AppAlert';
 import { colors, spacing } from '../../src/constants/theme';
 import { fonts } from '../../src/constants/fonts';
@@ -24,9 +24,13 @@ export default function CommunityFeedScreen() {
 
   const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage, refetch, isRefetching } = useInfiniteQuery({
     queryKey: [FEED_KEY, 'list', cat ?? null, bulkId ?? null],
-    initialPageParam: undefined as string | undefined,
+    initialPageParam: undefined as FeedCursor | undefined,
     queryFn: ({ pageParam }) => listFeed({ category: cat, bulkId, limit: PAGE, before: pageParam }),
-    getNextPageParam: (last) => (last.length === PAGE ? last[last.length - 1].created_at : undefined),
+    // Compound cursor (created_at, id): bulk-shared rows share one created_at.
+    getNextPageParam: (last): FeedCursor | undefined => {
+      const tail = last[last.length - 1];
+      return last.length === PAGE && tail ? { createdAt: tail.created_at, id: tail.id } : undefined;
+    },
   });
   const items = (data?.pages ?? []).flat();
 

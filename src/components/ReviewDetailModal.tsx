@@ -112,6 +112,10 @@ export function ReviewDetailModal({
       setFetchedNote(note ?? '');
       // Persist it so re-opening the card is instant and never regenerates.
       if (note) onNoteGenerated?.(note);
+    } catch {
+      // Offline / fetch failed: show the empty-note fallback (reopening retries)
+      // rather than an unhandled rejection (owner bug sweep 2026-12-11).
+      setFetchedNote('');
     } finally {
       setNoteLoading(false);
     }

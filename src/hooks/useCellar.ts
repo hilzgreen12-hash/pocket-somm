@@ -36,7 +36,9 @@ export function scheduleCellarViewsRefresh(qc: QueryClient, delayMs = 3500): voi
 }
 export async function refreshAfterSlotMove(qc: QueryClient, rackIds: string[]): Promise<void> {
   await Promise.all([...new Set(rackIds)].map((id) =>
-    qc.refetchQueries({ queryKey: ['rack-slots', id] }, { cancelRefetch: false }).catch(() => {})));
+    // cancelRefetch: a fetch started before this move would return the old
+    // grid, so restart it rather than reuse it (owner bug sweep 2026-12-11).
+    qc.refetchQueries({ queryKey: ['rack-slots', id] }, { cancelRefetch: true }).catch(() => {})));
   scheduleCellarViewsRefresh(qc);
 }
 

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Modal, View, Text, TextInput, TouchableOpacity, StyleSheet, Keyboard, Image } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { launchCamera, launchImageLibrary } from '../utils/imagePicker';
@@ -11,6 +11,7 @@ import { LabelPhotoViewer } from './LabelPhotoViewer';
 import { useQueryClient } from '@tanstack/react-query';
 import { useChosenWines } from '../hooks/useChosenWines';
 import { useAuth } from '../hooks/useAuth';
+import { usePreferences } from '../hooks/usePreferences';
 import { patchChosenWine, clearChosenReview } from '../api/chosenWines';
 import { generateWineIntel } from '../services/pricing';
 import { showAlert } from './AppAlert';
@@ -35,6 +36,7 @@ interface Props {
 export function EditChosenWineModal({ wine, visible, onClose, onSaved, initialIdentityEdit = false }: Props) {
   const { update, remove } = useChosenWines();
   const { session } = useAuth();
+  const { preferences } = usePreferences();
   const qc = useQueryClient();
 
   const [userScore, setUserScore] = useState<number | null>(null);
@@ -66,7 +68,12 @@ export function EditChosenWineModal({ wine, visible, onClose, onSaved, initialId
   const [linkSessionId, setLinkSessionId] = useState<string | null>(null);
   const [visitPickerOpen, setVisitPickerOpen] = useState(false);
 
-  const currency = (wine?.currency ?? 'GBP').toUpperCase();
+  // Imported reviews and visit bottles had no currency — fall back to the
+  // user's own, not GBP (owner bug sweep 2026-12-11).
+  const currency = (wine?.currency || preferences?.defaultCurrency || 'GBP').toUpperCase();
+  // The review date last loaded into reviewDate (yyyy-mm-dd), so a date saved
+  // via "Edit wine" can be picked up without clobbering one the user is typing.
+  const syncedDateRef = useRef('');
 
   useEffect(() => {
     if (visible && wine) {
@@ -84,6 +91,7 @@ export function EditChosenWineModal({ wine, visible, onClose, onSaved, initialId
       setLocCity(wine.city ?? '');
       setLocName(wine.restaurant_name ?? '');
       setReviewDate(isoToYmd(wine.chosen_at));
+      syncedDateRef.current = isoToYmd(wine.chosen_at);
       setLinkSessionId(wine.scan_session_id ?? null);
       // Prefill the city from GPS when the review has none yet.
       if (!wine.city) captureCity().then((c) => { if (c) setLocCity((cur) => cur || c); });
@@ -98,6 +106,18 @@ export function EditChosenWineModal({ wine, visible, onClose, onSaved, initialId
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, wine?.id]);
+
+  // The row's date changed underneath (e.g. "Edit wine" saved a new one, then
+  // the list refetched): follow it unless the user has edited the date here,
+  // else Save Review wrote the old date back (owner bug sweep 2026-12-11).
+  useEffect(() => {
+    if (!visible || !wine) return;
+    const live = isoToYmd(wine.chosen_at);
+    if (live === syncedDateRef.current) return;
+    setReviewDate((cur) => (cur === syncedDateRef.current ? live : cur));
+    syncedDateRef.current = live;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, wine?.chosen_at]);
 
   async function fetchEstimate(w: ChosenWine, announce: boolean) {
     if (estimating) return;
@@ -279,6 +299,14 @@ export function EditChosenWineModal({ wine, visible, onClose, onSaved, initialId
       // writes the edited restaurant/city, not the pre-edit values.
       setLocName(editRestaurant.trim());
       setLocCity(editCity.trim());
+      // Same for the date: the `wine` prop can be the row as it was when the
+      // editor opened, so carry the saved date into reviewDate (unless the user
+      // has already changed it here) — else Save Review restored the old date.
+      if (chosenIso) {
+        const prevSynced = syncedDateRef.current;
+        setReviewDate((cur) => (cur === prevSynced ? editDate : cur));
+        syncedDateRef.current = editDate;
+      }
       qc.invalidateQueries({ queryKey: ['chosen-wines', session.user.id] });
       setIdentityEditOpen(false);
       onSaved();

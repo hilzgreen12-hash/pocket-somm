@@ -10,8 +10,10 @@ const corsHeaders = {
 // Every photo a user uploads lives under their own folder in these buckets:
 // wine-labels holds their private photos (<userId>/<wineId>.jpg plus
 // restaurants, locations, labels, cookbook, lineups); community holds their
-// member photo and shared review photos (mig 146).
-const BUCKETS = ['wine-labels', 'community'];
+// member photo and shared review photos (mig 146); shared-files holds the PDFs
+// they shared as links (<userId>/recipes|cellars/…, mig 157) — public, so they
+// must go too (owner bug sweep 2026-12-11).
+const BUCKETS = ['wine-labels', 'community', 'shared-files'];
 const PAGE = 1000;
 
 async function removeUserFiles(admin: SupabaseClient, userId: string): Promise<void> {

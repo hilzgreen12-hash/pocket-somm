@@ -1,6 +1,8 @@
 import { supabase } from './supabase';
 import { syncList, type ListSpec } from './listSync';
 import { evictCachedLabel } from './labelImageCache';
+import { selectAllPages } from './paging';
+import { homeCurrency } from '../utils/localCurrency';
 import { ymdToIso } from '../utils/reviewDate';
 import type { ChosenWine, WineRecommendation } from '../types/wine';
 
@@ -118,32 +120,88 @@ interface ImportReviewInput {
 // Chunked so a big cellar import stays under the request payload limit. Returns
 // the new row ids (for assigning the batch to an "Import" folder). No AI/enrich
 // at import time — reviews come in flat, intel is generated on demand later.
-export async function bulkCreateChosenReviews(userId: string, items: ImportReviewInput[]): Promise<string[]> {
+//
+// Idempotent for dated reviews (owner bug sweep 2026-12-11): a failure mid-import
+// left the earlier chunks in place and re-importing duplicated them. chosen_wines
+// has no unique constraint to upsert on, so rows already stored for this user
+// with the same producer / wine / vintage / date / score / note are matched
+// one-for-one (a multiset, so genuine identical lines in the file still each
+// get a row) and reused instead of inserted again; their ids are still returned
+// so the Import folder covers them. Undated reviews (chosen_at = now()) have no
+// stable key and are always inserted.
+export async function bulkCreateChosenReviews(userId: string, items: ImportReviewInput[], currency?: string | null): Promise<string[]> {
   if (items.length === 0) return [];
+  // Rows had no currency (Edit Review then assumed GBP) — stamp the user's own.
+  const cur = await homeCurrency(currency ?? null);
   const CHUNK = 500;
   const ids: string[] = [];
-  for (let i = 0; i < items.length; i += CHUNK) {
-    const rows = items.slice(i, i + CHUNK).map((it) => ({
-      user_id: userId,
-      scan_session_id: null,
-      wine_name: it.wineName.trim() || it.producer.trim() || 'Unnamed wine',
-      producer: it.producer.trim() || null,
-      region: it.region?.trim() || null,
-      vintage: it.vintage,
-      style: it.style,
-      tasting_note: it.tastingNote?.trim() || null,
-      other_observations: it.otherObservations?.trim() || null,
-      user_score: it.userScore,
-      is_favourite: false,
-      restaurant_name: null,
-      city: it.location?.trim() || null,
-      label_image_path: it.labelImagePath,
-      source: 'other' as const,
-      ...(it.reviewDate ? { chosen_at: toChosenAt(it.reviewDate) } : {}),
-      // Repeat tastings of the same wine share a review_group_id so they collapse
-      // into one review card (dated entries), matching Vinster's native model.
-      ...(it.reviewGroupId ? { review_group_id: it.reviewGroupId } : {}),
-    }));
+  const toRow = (it: ImportReviewInput) => ({
+    user_id: userId,
+    scan_session_id: null,
+    wine_name: it.wineName.trim() || it.producer.trim() || 'Unnamed wine',
+    producer: it.producer.trim() || null,
+    region: it.region?.trim() || null,
+    vintage: it.vintage,
+    style: it.style,
+    tasting_note: it.tastingNote?.trim() || null,
+    other_observations: it.otherObservations?.trim() || null,
+    user_score: it.userScore,
+    is_favourite: false,
+    restaurant_name: null,
+    city: it.location?.trim() || null,
+    label_image_path: it.labelImagePath,
+    source: 'other' as const,
+    currency: cur,
+    ...(it.reviewDate ? { chosen_at: toChosenAt(it.reviewDate) } : {}),
+    // Repeat tastings of the same wine share a review_group_id so they collapse
+    // into one review card (dated entries), matching Vinster's native model.
+    ...(it.reviewGroupId ? { review_group_id: it.reviewGroupId } : {}),
+  });
+  type Row = ReturnType<typeof toRow>;
+  const keyOf = (r: { producer: string | null; wine_name: string | null; vintage: number | null; chosen_at?: string | null; user_score: number | null; tasting_note: string | null }) =>
+    r.chosen_at
+      ? [(r.producer ?? '').toLowerCase(), (r.wine_name ?? '').toLowerCase(), r.vintage ?? '', new Date(r.chosen_at).getTime(), r.user_score ?? '', (r.tasting_note ?? '').trim()].join('|')
+      : null;
+
+  const all: Row[] = items.map(toRow);
+  // Existing rows in the import's date range, keyed for matching.
+  const existing = new Map<string, { id: string; groupId: string | null }[]>();
+  const dated = all.map((r) => (r.chosen_at ? new Date(r.chosen_at).getTime() : NaN)).filter(Number.isFinite).sort((a, b) => a - b)
+    .map((t) => new Date(t).toISOString());
+  if (dated.length) {
+    const found = await selectAllPages<{ id: string; producer: string | null; wine_name: string | null; vintage: number | null; chosen_at: string; user_score: number | null; tasting_note: string | null; review_group_id: string | null }>((from, to) => supabase
+      .from('chosen_wines')
+      .select('id, producer, wine_name, vintage, chosen_at, user_score, tasting_note, review_group_id')
+      .eq('user_id', userId).eq('source', 'other').is('scan_session_id', null)
+      .gte('chosen_at', dated[0]).lte('chosen_at', dated[dated.length - 1])
+      .order('id')
+      .range(from, to));
+    for (const r of found) {
+      const k = keyOf(r);
+      if (!k) continue;
+      const list = existing.get(k);
+      if (list) list.push({ id: r.id, groupId: r.review_group_id }); else existing.set(k, [{ id: r.id, groupId: r.review_group_id }]);
+    }
+  }
+  // A wine whose earlier tastings already landed keeps their review group, so a
+  // resumed import doesn't split one wine across two cards.
+  const groupRemap = new Map<string, string>();
+  const pending: Row[] = [];
+  for (const r of all) {
+    const k = keyOf(r);
+    const match = k ? existing.get(k)?.shift() : undefined;
+    if (match) {
+      ids.push(match.id);
+      if (r.review_group_id && match.groupId) groupRemap.set(r.review_group_id, match.groupId);
+      continue;
+    }
+    pending.push(r);
+  }
+  for (const r of pending) {
+    if (r.review_group_id && groupRemap.has(r.review_group_id)) r.review_group_id = groupRemap.get(r.review_group_id)!;
+  }
+  for (let i = 0; i < pending.length; i += CHUNK) {
+    const rows = pending.slice(i, i + CHUNK);
     const { data, error } = await supabase.from('chosen_wines').insert(rows).select('id');
     if (error) throw new Error(error.message);
     for (const r of data ?? []) ids.push((r as { id: string }).id);
@@ -167,7 +225,11 @@ export async function addSessionBottle(userId: string, input: {
   // 'restaurant' = a List Bottle (chosen off the restaurant's list);
   // 'other' = an Off-List Bottle (brought to the visit, e.g. from home).
   source: 'restaurant' | 'other';
+  // The user's currency; read from their profile when not given (rows had none,
+  // so Edit Review assumed GBP — owner bug sweep 2026-12-11).
+  currency?: string | null;
 }): Promise<ChosenWine> {
+  const currency = await homeCurrency(input.currency ?? null);
   const { data, error } = await supabase.from('chosen_wines').insert({
     user_id: userId,
     scan_session_id: input.sessionId,
@@ -179,6 +241,7 @@ export async function addSessionBottle(userId: string, input: {
     restaurant_name: input.restaurantName?.trim() || null,
     city: input.city?.trim() || null,
     source: input.source,
+    currency,
   }).select().single();
   if (error) throw new Error(error.message);
   return data as ChosenWine;

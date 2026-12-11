@@ -93,13 +93,57 @@ WRITES = re.compile(
 )
 
 
+MIGRATIONS = 'supabase/migrations'
+
+
+def _git(*args):
+    import subprocess
+    try:
+        return subprocess.run(['git', '-C', ROOT, *args], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ''
+
+
+def _num(name):
+    m = re.match(r'(\d+)', os.path.basename(name))
+    return int(m.group(1)) if m else -1
+
+
+def pending_migrations():
+    """Migration files a db push could apply: untracked or modified in git, plus
+    any numbered above the highest committed one. If git can't be read, every
+    migration file is checked (safe side)."""
+    try:
+        on_disk = sorted(f'{MIGRATIONS}/{n}' for n in os.listdir(os.path.join(ROOT, MIGRATIONS)) if n.endswith('.sql'))
+    except OSError:
+        return []
+    committed = [l.strip() for l in _git('ls-files', '--', MIGRATIONS).splitlines() if l.strip().endswith('.sql')]
+    if not committed:
+        return on_disk
+    out = set()
+    for line in _git('status', '--porcelain', '--untracked-files=all', '--', MIGRATIONS).splitlines():
+        path = line[3:].strip().strip('"')
+        if ' -> ' in path:
+            path = path.split(' -> ', 1)[1]
+        if path.endswith('.sql'):
+            out.add(path)
+    top = max(_num(c) for c in committed)
+    out.update(f for f in on_disk if _num(f) > top)
+    return sorted(out)
+
+
 def check_bash(cmd, pats):
     # Harmless redirects (discarding output) aren't writes.
     scan = re.sub(r'\d?>\s*/dev/null|2>&1|&>\s*/dev/null', ' ', cmd)
-    # SQL run against the database, inline or from a file (-f x.sql / < x.sql).
+    # SQL run against the database, inline or from a file (-f x.sql / --file x.sql /
+    # --file=x.sql / < x.sql). db push / migration up apply migration files, so
+    # read every pending one too (owner bug sweep 2026-12-11).
     if re.search(r'\b(db\s+query|psql|db\s+push|migration\s+up)\b', scan):
         text = scan
-        for f in re.findall(r'(?:-f\s+|<\s*)([^\s;|&]+\.sql)', scan):
+        files = re.findall(r'(?:(?<![\w-])-f\s+|--file(?:=|\s+)|<\s*)([^\s;|&]+\.sql)', scan)
+        if re.search(r'\b(db\s+push|migration\s+up)\b', scan):
+            files += pending_migrations()
+        for f in files:
             try:
                 with open(os.path.join(ROOT, f) if not os.path.isabs(f) else f, encoding='utf-8') as fh:
                     text += '\n' + fh.read()

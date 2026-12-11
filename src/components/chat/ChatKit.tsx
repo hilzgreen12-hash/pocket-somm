@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Modal, View, Text, TextInput, TouchableOpacity, ScrollView, ActivityIndicator, Image,
-  StyleSheet, useWindowDimensions, KeyboardAvoidingView, Platform, Linking,
+  StyleSheet, useWindowDimensions, KeyboardAvoidingView, Platform, Linking, Keyboard,
 } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { MicButton } from '../MicButton';
@@ -133,6 +133,14 @@ export function ChatSheet({ visible, onClose, chat, opening, children }: {
   const { height: winH } = useWindowDimensions();
   const scroll = useRef<ScrollView>(null);
   const empty = chat.items.length === 0 && !chat.busy;
+  // iOS: the sheet shrinks when the keyboard opens but the thread doesn't
+  // scroll, so the answer field (always last) sat under the keyboard. Scroll
+  // to the end once it's up (owner bug sweep 2026-12-11).
+  useEffect(() => {
+    if (Platform.OS !== 'ios' || !visible) return;
+    const sub = Keyboard.addListener('keyboardDidShow', () => scroll.current?.scrollToEnd({ animated: true }));
+    return () => sub.remove();
+  }, [visible]);
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.overlay}>

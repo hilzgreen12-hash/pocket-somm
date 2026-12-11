@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, View, Text, TextInput, TouchableOpacity, FlatList, StyleSheet, useWindowDimensions } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { router } from 'expo-router';
@@ -64,7 +64,16 @@ function cookbookMatches(sessions: ChefLabelSession[], said: string): ChefLabelS
 // Requirements' Ask Vinster) or 'wineForDish' (Find a Wine Pairing's); presetWine skips "Which wine?" when the bottle is
 // already known (e.g. opened from a wine card).
 export function PairVoiceModal({ visible, onClose, startWith, presetWine }: { visible: boolean; onClose: () => void; startWith?: 'dishForWine' | 'wineForDish'; presetWine?: WineDetailsComplete | null }) {
-  const { wines } = useCellar();
+  const { wines, isLoading: cellarLoading, isError: cellarError } = useCellar();
+  // Latest cellar state for flows already running (their closure is stale):
+  // loading/offline must not read as an empty cellar (owner bug sweep 2026-12-11).
+  const cellarRef = useRef({ wines, loading: cellarLoading, error: cellarError });
+  cellarRef.current = { wines, loading: cellarLoading, error: cellarError };
+  // "Find An Alternative Selection": one run at a time, and only the newest
+  // button works — older copies in the thread are ignored, so repeat taps
+  // can't start parallel runs and waste Wine-Searcher calls (owner bug sweep 2026-12-11).
+  const altBusy = useRef(false);
+  const altGen = useRef(0);
   const { sessions } = useChefLabelHistory();
   const { preferences } = usePreferences();
   const currency = (preferences?.defaultCurrency ?? 'GBP').toUpperCase();
@@ -87,6 +96,12 @@ export function PairVoiceModal({ visible, onClose, startWith, presetWine }: { vi
     });
   }
 
+  function runAlt(gen: number, flow: () => Promise<void>) {
+    if (altBusy.current || gen !== altGen.current) return;
+    altBusy.current = true;
+    start(() => flow().finally(() => { altBusy.current = false; }));
+  }
+
   // ---- Find a wine for my dish -----------------------------------------
   // Quick: the dish, then the style of wine it wants and up to three bottles
   // from the whole cellar (home and external). Only an empty cellar falls back
@@ -94,7 +109,17 @@ export function PairVoiceModal({ visible, onClose, startWith, presetWine }: { vi
   const runWineForDish = () => start(async () => {
     chat.hear('Find a wine for my dish');
     const dish = await chat.ask("Describe the dish and I'll find a wine from your cellar", 'ie. Roast chicken with morels and a creamy sauce', 'food');
-    const pool: CellarWine[] = wines;
+    if (cellarRef.current.loading) {
+      await chat.working('Loading your cellar…', async () => {
+        for (let i = 0; i < 50 && cellarRef.current.loading; i++) await new Promise((r) => setTimeout(r, 200));
+      });
+    }
+    const pool: CellarWine[] = cellarRef.current.wines;
+    if (!pool.length && (cellarRef.current.loading || cellarRef.current.error)) {
+      chat.say("Couldn't load your cellar — check your connection");
+      chat.push(<DoneButton onPress={onClose} />);
+      return;
+    }
     let fromCellar = true;
     if (!pool.length) {
       chat.say("Your cellar is empty, so I'll find something to buy instead.");
@@ -117,7 +142,8 @@ export function PairVoiceModal({ visible, onClose, startWith, presetWine }: { vi
             ))}
           </View>,
         );
-        chat.push(<OutlineButton label="Find An Alternative Selection" onPress={() => start(() => showCellar(true))} />);
+        const gen = ++altGen.current;
+        chat.push(<OutlineButton label="Find An Alternative Selection" onPress={() => runAlt(gen, () => showCellar(true))} />);
         chat.push(<DoneButton onPress={onClose} />);
       };
       await showCellar(false);
@@ -156,7 +182,8 @@ export function PairVoiceModal({ visible, onClose, startWith, presetWine }: { vi
           ))}
         </View>,
       );
-      chat.push(<OutlineButton label="Find An Alternative Selection" onPress={() => start(() => showBuy(true))} />);
+      const gen = ++altGen.current;
+      chat.push(<OutlineButton label="Find An Alternative Selection" onPress={() => runAlt(gen, () => showBuy(true))} />);
       chat.push(<DoneButton onPress={onClose} />);
     };
     await showBuy(false);

@@ -19,6 +19,7 @@ export default function AuthCallbackScreen() {
 
   useEffect(() => {
     let cancelled = false;
+    let cleanup: (() => void) | null = null;
     (async () => {
       if (params.error_description) {
         if (!cancelled) {
@@ -27,33 +28,52 @@ export default function AuthCallbackScreen() {
         }
         return;
       }
-      // Poll for a session — _layout's handler may already be mid-flight.
-      // Three quick checks at 200ms intervals is enough in practice.
-      for (let i = 0; i < 3; i++) {
-        // A throw here would escape the IIFE leaving status stuck on
-        // 'verifying' — a permanent spinner with no retry, because the
-        // error branch that renders "Back to sign in" is never reached.
-        // Treat a failed read as "no session yet" and fall through.
-        let session = null;
-        try {
-          ({ data: { session } } = await supabase.auth.getSession());
-        } catch {
-          session = null;
-        }
-        if (cancelled) return;
-        if (session) {
-          setStatus('ok');
-          setTimeout(() => router.replace('/'), 600);
-          return;
-        }
-        await new Promise((r) => setTimeout(r, 200));
+      // _layout's handler may still be verifying the token (a slow network can
+      // take seconds), so check once, then wait up to 10s for SIGNED_IN before
+      // calling the link dead — 3×200ms showed the error while the real
+      // redemption was still in flight (owner bug sweep 2026-12-11).
+      const hasSession = async () => {
+        // A throw would leave status stuck on 'verifying' (a permanent
+        // spinner) — treat a failed read as "no session yet".
+        try { return !!(await supabase.auth.getSession()).data.session; } catch { return false; }
+      };
+      let signedIn = await hasSession();
+      if (!signedIn && !cancelled) {
+        signedIn = await new Promise<boolean>((resolve) => {
+          let done = false;
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          let poll: ReturnType<typeof setInterval> | undefined;
+          let unsubscribe: (() => void) | undefined;
+          const finish = (ok: boolean) => {
+            if (done) return;
+            done = true;
+            clearTimeout(timer);
+            clearInterval(poll);
+            unsubscribe?.();
+            resolve(ok);
+          };
+          const { data } = supabase.auth.onAuthStateChange((event, session) => {
+            if (session && (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION')) finish(true);
+          });
+          unsubscribe = () => data.subscription.unsubscribe();
+          if (done) unsubscribe();
+          // Belt and braces: a session set before we subscribed.
+          poll = setInterval(() => { void hasSession().then((ok) => { if (ok) finish(true); }); }, 1000);
+          timer = setTimeout(() => { void hasSession().then(finish); }, 10_000);
+          if (done) { clearInterval(poll); clearTimeout(timer); }
+          cleanup = () => finish(false);
+        });
       }
-      if (!cancelled) {
-        setErrorMessage('Verification link could not be redeemed. Please request a fresh one.');
-        setStatus('error');
+      if (cancelled) return;
+      if (signedIn) {
+        setStatus('ok');
+        setTimeout(() => router.replace('/'), 600);
+        return;
       }
+      setErrorMessage('Verification link could not be redeemed. Please request a fresh one.');
+      setStatus('error');
     })();
-    return () => { cancelled = true; };
+    return () => { cancelled = true; cleanup?.(); };
   }, []);
 
   return (

@@ -112,8 +112,9 @@ function fromChosenRow(row: ChosenWine): UnifiedEntry {
     note: row.tasting_note,
     personalNotes: row.other_observations,
     drinkingWindow: row.user_drinking_window,
-    pricePaid: row.menu_price ?? null,
-    priceCurrency: row.currency ?? null,
+    // The price Edit Review writes (purchase_price); menu_price for older rows (owner bug sweep 2026-12-11).
+    pricePaid: row.purchase_price ?? row.menu_price ?? null,
+    priceCurrency: (row.purchase_price != null ? row.purchase_price_currency : null) ?? row.currency ?? null,
   };
 }
 
@@ -144,14 +145,20 @@ function tastingKey(e: UnifiedEntry): string | null {
 
 // Fold identical tastings into one entry. Earlier entries win, so callers list
 // chosen entries first and the restaurant/other copy is the one shown.
+// Only a cross-store copy is a twin (a chosen row and the cellar-entry copy the
+// old sync made of it): two genuine same-kind entries with the same day/score/
+// note are separate tastings, and an original absorbs at most one twin — else
+// deleting the visible entry silently deleted the others too (owner bug sweep
+// 2026-12-11).
 function mergeTwins(entries: UnifiedEntry[]): UnifiedEntry[] {
   const kept: UnifiedEntry[] = [];
-  const byKey = new Map<string, UnifiedEntry>();
+  const byKey = new Map<string, UnifiedEntry[]>();
   for (const e of entries) {
     const k = tastingKey(e);
-    const original = k ? byKey.get(k) : undefined;
+    const candidates = k ? byKey.get(k) ?? [] : [];
+    const original = candidates.find((o) => o.ref.kind !== e.ref.kind && o.twins.length === 0);
     if (original) { original.twins.push(e.ref); continue; }
-    if (k) byKey.set(k, e);
+    if (k) byKey.set(k, [...candidates, e]);
     kept.push(e);
   }
   return kept;

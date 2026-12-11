@@ -7,6 +7,7 @@ import { useRackStore } from '../../../stores/rackStore';
 import { getCellarWineById, updateCellarWine, deleteCellarWine } from '../../../api/cellar';
 import { clearSlotOfWine, assignSlots } from '../../../api/racks';
 import { addLocationPlacement, moveBottlesToLocation, fetchPlacementsForWine, placedCount } from '../../../api/placements';
+import { noteAwaitingForBin } from '../../../services/binMoves';
 import { removeWineFromFilter } from '../../../api/customFilters';
 import { evictCachedLabel } from '../../../api/labelImageCache';
 import { archiveBottles, archiveDateIso } from '../../../services/archiveNight';
@@ -158,7 +159,15 @@ export function useBottleActions(wine: CellarWine, data: WineCardData, opts: { t
     setWorking(true);
     let freedTapped = false;
     try {
-      if (wine.archived_at || count >= wine.quantity) {
+      // Whole-wine delete is decided on a fresh read, not the cached count: if
+      // bottles were added meanwhile, only the chosen count goes (owner bug
+      // sweep 2026-12-11).
+      const wholeLine = !!wine.archived_at || (count >= wine.quantity && await (async () => {
+        const now = await getCellarWineById(wine.id);
+        if (!now || now.archived_at) throw new Error('This wine is no longer in your cellar. Go back and try again.');
+        return count >= now.quantity;
+      })());
+      if (wholeLine) {
         const ids = new Set(wine.archived_at ? data.archiveLine.map((r) => r.id) : [wine.id]);
         for (const id of ids) await deleteCellarWine(id);
         evictCachedLabel(wine.label_image_path);
@@ -199,6 +208,8 @@ export function useBottleActions(wine: CellarWine, data: WineCardData, opts: { t
       ...(dest.kind === 'bin' ? { awaiting_placement: true, awaiting_placement_unit_id: dest.id } : {}),
     });
     if (dest.kind === 'location' && dest.id) await addLocationPlacement(wine.id, dest.id, null, count);
+    // The bin files only these, not other loose bottles (owner bug sweep 2026-12-11).
+    if (dest.kind === 'bin' && dest.id) noteAwaitingForBin(wine.id, dest.id, count);
     refresh();
     if (dest.kind === 'bin') router.push(`/cellar/bin/${dest.id}?highlight=${wine.id}`);
     if (dest.kind === 'location') router.push(`/cellar/storage-location/${dest.id}?highlight=${wine.id}`);
@@ -230,6 +241,8 @@ export function useBottleActions(wine: CellarWine, data: WineCardData, opts: { t
         if (sending === 0) return;
         ready = await loosenBottlesFor(wine.id, fresh.quantity, sending, data.externalIds, { kind: dest.kind, id: dest.id });
         await updateCellarWine(wine.id, { awaiting_placement: true, awaiting_placement_unit_id: dest.id });
+        // The bin files only the bottles sent, not every loose one (owner bug sweep 2026-12-11).
+        if (dest.kind === 'bin') noteAwaitingForBin(wine.id, dest.id, ready);
       }
       refresh();
       // The card's own split (placements) is fetched fresh before anything is

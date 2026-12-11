@@ -37,6 +37,8 @@ export const THUMB_WIDTH = 480;
 // 100-slot rack (or a background warm-up) can't flood the network or CPU.
 const MAX_CONCURRENT = 4;
 const SIGNED_URL_TIMEOUT_MS = 8000;
+// A cached image is re-checked against the bucket at most this often.
+const REVALIDATE_MS = 24 * 60 * 60 * 1000;
 
 // One index entry per cached image, keyed by the flattened storage path.
 // `v` is the retake version: upload paths are deterministic (userId/wineId.jpg),
@@ -45,7 +47,10 @@ const SIGNED_URL_TIMEOUT_MS = 8000;
 // stale label in already-rendered instances. Bumping a version (and writing to
 // a versioned filename) makes the resolved URI genuinely change on a retake.
 // Persisted in the index so the right file is found after a restart.
-type Entry = { v: number; used: number; bytes: number };
+// `checked`/`sig` (owner bug sweep 2026-12-11): when the copy was last compared
+// with the bucket, and the object's etag/version then. Uploads upsert to the
+// same path, so without this a retake made on ANOTHER device never showed here.
+type Entry = { v: number; used: number; bytes: number; checked?: number; sig?: string };
 let index: Record<string, Entry> | null = null;
 let indexLoad: Promise<Record<string, Entry>> | null = null;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -216,7 +221,7 @@ export async function getCachedLabelUri(path: string | null | undefined, opts: L
   const key = keyFor(path);
   const cached = fullFile(key, idx[key]?.v ?? 0);
   try {
-    if (cached.exists) { touch(key, cached); return cached.uri; }
+    if (cached.exists) { touch(key, cached); revalidate(path, key); return cached.uri; }
   } catch { /* fall through to download */ }
 
   return once(`full:${key}`, () => limited(async () => {
@@ -234,7 +239,7 @@ export async function getCachedLabelUri(path: string | null | undefined, opts: L
       // A retake landed while we downloaded: its primed file wins.
       if ((idx[key]?.v ?? 0) !== v || dest.exists) { remove(part); return fullFile(key, idx[key]?.v ?? 0).uri; }
       part.move(dest);
-      idx[key] = { v, used: Date.now(), bytes: sizeOf(dest) };
+      idx[key] = { v, used: Date.now(), bytes: sizeOf(dest), checked: Date.now() };
       scheduleSave();
       evictIfNeeded();
       return dest.uri;
@@ -243,6 +248,59 @@ export async function getCachedLabelUri(path: string | null | undefined, opts: L
       return signed;
     }
   }, !!opts.background));
+}
+
+// At most once a day per image, ask the bucket (a cheap metadata call, in the
+// background lane) whether the object changed since we cached it — a retake on
+// another device upserts the same path. If it did, download it as the next
+// version (new filename → new URI) and drop the old full + thumb; the label
+// query's short staleTime then picks up the new URI. The cached copy is served
+// meanwhile, and offline/failed checks simply wait for tomorrow.
+function revalidate(path: string, key: string) {
+  const e = index?.[key];
+  if (!e || Date.now() - (e.checked ?? 0) < REVALIDATE_MS) return;
+  e.checked = Date.now();
+  scheduleSave();
+  void once(`check:${key}`, () => limited(async () => {
+    try {
+      const res = await withTimeout(supabase.storage.from(BUCKET).info(path), SIGNED_URL_TIMEOUT_MS);
+      if (!res || res.error || !res.data) return;
+      const d = res.data as { etag?: string; version?: string; lastModified?: string; updatedAt?: string };
+      const sig = d.etag || d.version || d.lastModified || '';
+      const cur = index?.[key];
+      if (!sig || !cur) return;
+      const v = cur.v;
+      let changed: boolean;
+      if (cur.sig) changed = cur.sig !== sig;
+      else {
+        // First check of an older entry: compare the server's modified time
+        // with when our copy was written (1-min slack for clock skew).
+        const serverMs = Date.parse(d.lastModified || d.updatedAt || '');
+        const localMs = fullFile(key, v).modificationTime ?? 0;
+        changed = !!serverMs && !!localMs && serverMs > localMs + 60_000;
+      }
+      if (!changed) { cur.sig = sig; scheduleSave(); return; }
+      const signedRes = await withTimeout(supabase.storage.from(BUCKET).createSignedUrl(path, 3600), SIGNED_URL_TIMEOUT_MS);
+      const signed = signedRes && !signedRes.error ? (signedRes.data?.signedUrl ?? null) : null;
+      if (!signed) return;
+      const dest = fullFile(key, v + 1);
+      const part = new File(CACHE_DIR, `${dest.name}.part`);
+      try {
+        ensureDir();
+        remove(part);
+        await File.downloadFileAsync(signed, part);
+        // Retaken here or evicted meanwhile: leave the newer state alone.
+        if (!index?.[key] || index[key].v !== v) { remove(part); return; }
+        remove(dest);
+        part.move(dest);
+        remove(fullFile(key, v));
+        remove(thumbFile(key, v));
+        index[key] = { v: v + 1, used: Date.now(), bytes: sizeOf(dest), checked: Date.now(), sig };
+        saveNow();
+        evictIfNeeded();
+      } catch { remove(part); }
+    } catch { /* try again tomorrow */ }
+  }, true));
 }
 
 // Small (THUMB_WIDTH) local thumbnail for a label image, made from the cached
@@ -297,7 +355,9 @@ export function primeCachedLabel(path: string, bytes: Uint8Array): void {
       dest.write(bytes);
       remove(fullFile(key, prev));
       remove(thumbFile(key, prev));
-      idx[key] = { v: next, used: Date.now(), bytes: bytes.byteLength };
+      // Checked now: this device just wrote these bytes; the next daily check
+      // records the bucket's etag (our file is newer than its modified time).
+      idx[key] = { v: next, used: Date.now(), bytes: bytes.byteLength, checked: Date.now() };
       // Saved at once: a retake's version must survive the app closing, or
       // the next launch would look for the old file.
       saveNow();

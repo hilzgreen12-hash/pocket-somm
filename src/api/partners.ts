@@ -220,9 +220,18 @@ export async function matchReceiptToPartnerTaps(lines: ReceiptLine[], receiptMer
     if (error || !data?.length) return 0;
     type Tap = { referral_id: string; merchant_name: string; producer: string | null; wine_name: string; vintage: string | null; bottle_size_ml: number | null; tapped_at: string };
     let taps = data as Tap[];
-    const day = receiptDate && /^\d{4}-\d{2}-\d{2}$/.test(receiptDate) ? receiptDate : new Date().toISOString().slice(0, 10);
-    // Only taps made before the purchase (a day's grace).
-    taps = taps.filter((t) => t.tapped_at.slice(0, 10) <= day || Date.parse(t.tapped_at) - Date.parse(day) < 864e5);
+    // No printed date: today in LOCAL time — the UTC date was a day off for
+    // evening purchases away from UTC (owner bug sweep 2026-12-11).
+    const now = new Date();
+    const localToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const day = receiptDate && /^\d{4}-\d{2}-\d{2}$/.test(receiptDate) ? receiptDate : localToday;
+    // Only taps made on or before the purchase day (local), and within the 60
+    // days before it — a months-old tap shouldn't claim a fresh purchase.
+    const [y, m, d] = day.split('-').map(Number);
+    const dayStart = new Date(y, m - 1, d).getTime();
+    const dayEnd = dayStart + 864e5;
+    const earliest = dayStart - 60 * 864e5;
+    taps = taps.filter((t) => { const at = Date.parse(t.tapped_at); return at >= earliest && at < dayEnd; });
     if (receiptMerchant) {
       const printed = shopWords(receiptMerchant);
       taps = taps.filter((t) => [...shopWords(t.merchant_name)].some((w) => printed.has(w)));

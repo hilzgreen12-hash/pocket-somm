@@ -13,7 +13,9 @@
 // Any other edition number is left alone. Pure string work — no lookups — so
 // it adds no time to a scan.
 
-export type EditionKind = 'base' | 'plenitude' | 'blend' | 'solera';
+// 'harvest': a numbered single-harvest release (Pertois-Lebrun No.16 = the 2016
+// harvest) — a real vintage, not an NV base, so no baseVintage (bug sweep 2026-12-11).
+export type EditionKind = 'base' | 'plenitude' | 'blend' | 'solera' | 'harvest';
 
 export interface EditionInfo {
   kind: EditionKind;
@@ -21,6 +23,7 @@ export interface EditionInfo {
   baseVintage: number | null; // base year (kind 'base' only)
   blendVintages: string | null; // "2012, 2008 and 2007" (kind 'blend' only)
   catalogWineName: string | null; // the catalogue's name for the wine itself, when editions share one row
+  harvestVintage?: number | null; // the harvest year (kind 'harvest' only) — its own vintage-facts record
   note: string;               // one line for the card
   promptLine: string;         // for the Wine Intel request
 }
@@ -97,7 +100,9 @@ const RULES: Rule[] = [
       const m = w.match(/\bn[o°]\.?\s?(\d{2})\b/);
       const y = m ? okYear(2000 + Number(m[1])) : null;
       if (!y) return null;
-      const info = base(`No.${m![1]}`, y, '');
+      // Single harvest, not an NV base: kind 'harvest', no baseVintage, so the
+      // card shows the real vintage rather than "NV · Base".
+      const info: EditionInfo = { ...base(`No.${m![1]}`, y, ''), kind: 'harvest', baseVintage: null, harvestVintage: y };
       info.note = `No.${m![1]}: wine from the ${y} harvest (Pertois-Lebrun number their lieu-dit releases by harvest).`;
       info.promptLine = `\n- Edition: No.${m![1]} — Pertois-Lebrun's release from the ${y} harvest. Treat ${y} as its vintage for character, drinking window and scores, and mention it in the tasting notes.`;
       return info;
@@ -185,10 +190,13 @@ const RULES: Rule[] = [
   {
     producer: /pierre paillard/,
     match: (w, raw) => {
-      const m = raw.match(/\bparcelles\s+([IVXLC]{1,7})\b/i);
-      const n = m ? roman(m[1]) : null;
+      // The numeral can sit anywhere after "Parcelles" ("Les Parcelles Extra
+      // Brut XVIII"); only well-formed numerals count, so "Cru" never does.
+      const after = raw.match(/\bparcelles\b(.*)$/i)?.[1] ?? '';
+      const tok = after.split(/[^A-Za-z]+/).find((t) => /^(?=[ivxlc]{2,7}$)c{0,3}(xc|xl|l?x{0,3})(ix|iv|v?i{0,3})$/i.test(t));
+      const n = tok ? roman(tok) : null;
       const y = n != null ? okYear(2000 + n) : null;
-      return y ? base(m![1].toUpperCase(), y, '', 'Les Parcelles Bouzy Grand Cru Extra Brut') : null;
+      return y ? base(tok!.toUpperCase(), y, '', 'Les Parcelles Bouzy Grand Cru Extra Brut') : null;
     },
   },
   // Krug Grande Cuvée NNNème Édition: base = 2000 + (N − 156) (169 → 2013, 171 → 2015).
@@ -295,7 +303,10 @@ const RULES: Rule[] = [
       const yrs = p === 2 ? 'around 15 years or more' : 'around 25 years or more';
       const v = vintage && /^\d{4}$/.test(vintage) ? vintage : null;
       return {
-        kind: 'plenitude', edition: `P${p}`, baseVintage: null, blendVintages: null, catalogWineName: null,
+        // The catalogue lists the Plénitudes as their own wines ("P2", "P2 Rosé",
+        // "P3"); without this "Rosé P2" resolved to the standard "Rosé" row and
+        // shared its vintage facts (bug sweep 2026-12-11).
+        kind: 'plenitude', edition: `P${p}`, baseVintage: null, blendVintages: null, catalogWineName: `P${p}${rose ? ' Rosé' : ''}`,
         note: `P${p}: Dom Pérignon's ${p === 2 ? 'second' : 'third'} Plénitude${rose ? ' (Rosé)' : ''} — ${v ? `the ${v} vintage` : 'a vintage'} held back and released after ${yrs} on the lees.`,
         promptLine: `\n- Release: P${p} (Dom Pérignon's ${p === 2 ? 'second' : 'third'} Plénitude${rose ? ', Rosé' : ''}) — ${v ? `the ${v} vintage` : 'the vintage'} held back for a later release after ${yrs} on the lees. Treat it as a DIFFERENT release from the standard ${v ?? ''} Dom Pérignon: its own critic scores, its own (much higher) value and its own drinking window. Mention the extended lees ageing in the tasting notes.`,
       };

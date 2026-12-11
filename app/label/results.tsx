@@ -136,7 +136,7 @@ export default function LabelResultsScreen() {
   // Serve before/after picks come only from bottles kept at home.
   const { wines: homeWines } = useHomeCellarWines();
   const { saveManual, chosenWines } = useChosenWines();
-  const { create: createLabel } = useLabels();
+  const { create: createLabel, remove: removeLabel } = useLabels();
   const { setPendingWineId, setPendingStorageType, pendingStorageLocationId, setPendingStorageLocationId, pendingCaseId, setPendingCaseId } = useRackStore();
   const { racks } = useRacks();
   const { preferences } = usePreferences();
@@ -219,6 +219,19 @@ export default function LabelResultsScreen() {
   // Vinster couldn't confirm the wine exists (identity gate) — no card is built.
   const [notFound, setNotFound] = useState(false);
   const genStartedRef = useRef(false);
+  // Staleness guard for slow background results (owner bug sweep 2026-12-11):
+  // the wine store is global, so intel/vintages/verdict/rarity started for wine
+  // A could land on wine B's card (scan A, back out, scan B; Edit Wine; a new
+  // vintage). Each result captures the wine's key at start and is dropped if the
+  // card has moved on — or a newer generation started — by the time it lands.
+  const wineKeyOf = (d: { producer?: string | null; wineName?: string | null; vintage?: string | null } | null | undefined) =>
+    d ? `${wineNameKey(d.producer, d.wineName)}|${(d.vintage ?? '').trim().toLowerCase()}` : '';
+  const isStillWine = (key: string) => wineKeyOf(useLabelStore.getState().wineDetailsConfirmed) === key;
+  const genTokenRef = useRef(0);
+  const vintagesTokenRef = useRef(0);
+  // Producer+name of the wine the on-screen intel was generated for here (null =
+  // intel handed in by the caller). The cloud save refuses a mismatch.
+  const intelForNameRef = useRef<string | null>(null);
   // True while we're building intel for a skeleton arrival — drives the swirls.
   const intelLoading = isIntelOnlyFlow && gen === '1' && !intelligence && !awaitingConfirm && !genError && !notFound;
   // Generate the intel on THIS screen (skeleton arrival). Records to Recent Scans
@@ -239,21 +252,28 @@ export default function LabelResultsScreen() {
     setGenError(false);
     setNotFound(false);
     setEarlyStats(null);
+    const token = ++genTokenRef.current;
+    const forKey = wineKeyOf(details);
+    const stale = () => token !== genTokenRef.current || !isStillWine(forKey);
     try {
       // Generation can start before preferences load (it runs on arrival):
       // use this session's currency choice, else the profile's — never a guess.
       const currency = peekIntelCurrency(preferences?.defaultCurrency)
         ?? (await fetchHomeCurrency(preferences?.defaultCurrency));
-      const generated = await generateWineIntel(details, currency, null, (st) => setEarlyStats((prev) => ({ ...(prev ?? {}), ...st })));
+      const generated = await generateWineIntel(details, currency, null, (st) => { if (!stale()) setEarlyStats((prev) => ({ ...(prev ?? {}), ...st })); });
+      // Card moved on to another wine (or a newer generation) — drop this result.
+      if (stale()) return;
       // Show the wine's correct spelling when Vinster recognised a garbled name.
       const named = withCanonicalName(details, generated);
       if (named !== details) setWineDetailsConfirmed(named);
+      intelForNameRef.current = wineNameKey(named.producer, named.wineName);
       setIntelligence(generated);
       useLastIntelStore.getState().setLast(named, generated, { recordRecent: noRecent !== '1' });
       // Opened from Recent Scans with an empty/missing snapshot → heal the stored
       // label so it's instant (and never shows the prompt) next time.
       if (labelId) { try { await updateLabelIntel(labelId, generated); } catch { /* best-effort */ } }
     } catch (e) {
+      if (stale()) return;
       if (isWineNotFound(e)) setNotFound(true);
       else setGenError(true);
     }
@@ -342,14 +362,16 @@ export default function LabelResultsScreen() {
     intelVerdictKeyRef.current = key;
     const v = vintageVerdict(vintageRows, w.vintage, (n) => formatCurrency(n, userCurrency, { decimals: 0 }));
     const intelNow = intelligence;
+    // Staleness check (owner bug sweep 2026-12-11): drop a verdict for a previous wine.
+    const forKey = wineKeyOf(w);
     setIntelVerdictLoading(true);
     generateVintageVerdict({ producer: w.producer, wine_name: w.wineName, region: w.region, vintage: w.vintage, grape_variety: w.grape ?? null, style: w.style ?? null } as unknown as Parameters<typeof generateVintageVerdict>[0], {
       rows: vintageRows, currency: userCurrency, qualityRank: v.qualityRank, valueRank: v.valueRank, total: v.total, bestValueVintage: v.bestValueVintage,
       window: intelNow ? { from: intelNow.drinkingWindowFrom, to: intelNow.drinkingWindowTo, status: intelNow.drinkingWindowStatus } : null,
       rarity: intelRarity?.label || null,
     })
-      .then((t) => setIntelVerdict(t))
-      .catch(() => { intelVerdictKeyRef.current = null; })
+      .then((t) => { if (isStillWine(forKey) && intelVerdictKeyRef.current === key) setIntelVerdict(t); })
+      .catch(() => { if (intelVerdictKeyRef.current === key) intelVerdictKeyRef.current = null; })
       .finally(() => setIntelVerdictLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [intelTab, vintageRows]);
@@ -517,6 +539,7 @@ export default function LabelResultsScreen() {
       const generated = await generateWineIntel(identity, userCurrency);
       const named = withCanonicalName(identity, generated);
       setWineDetailsConfirmed(named);
+      intelForNameRef.current = wineNameKey(named.producer, named.wineName);
       setIntelligence(generated);
       useLastIntelStore.getState().setLast(named, generated);
       // The user has already confirmed the wine — don't re-prompt the post-card
@@ -576,6 +599,7 @@ export default function LabelResultsScreen() {
       };
       const generated = await generateWineIntel(confirmed, userCurrency);
       setWineDetailsConfirmed(confirmed);
+      intelForNameRef.current = wineNameKey(confirmed.producer, confirmed.wineName);
       setIntelligence(generated);
       useLastIntelStore.getState().setLast(confirmed, generated);
       setBottleSizeMl(editBottleSizeMl);
@@ -767,6 +791,9 @@ export default function LabelResultsScreen() {
     const usable = !!(intelligence && (intelligence.criticScore != null || intelligence.estimatedValue != null));
     if (!usable) return;
     if (cloudSavedRef.current || !session?.user.id) return;
+    // Never save intel generated for another wine under this wine's identity
+    // (owner bug sweep 2026-12-11).
+    if (intelForNameRef.current && intelForNameRef.current !== wineNameKey(wineDetailsConfirmed.producer, wineDetailsConfirmed.wineName)) return;
     cloudSavedRef.current = true;
     (async () => {
       try {
@@ -860,13 +887,38 @@ export default function LabelResultsScreen() {
       region: c.region ?? wineDetailsConfirmed.region,
       style: c.style ?? wineDetailsConfirmed.style,
     };
+    // Owner bug sweep 2026-12-11: revert the identity on failure, and on
+    // success do what the other regenerate paths do (per-wine reset, last-intel
+    // store, a cloud label row under the corrected identity).
+    const previous = wineDetailsConfirmed;
+    // The intel on screen is still the old wine's until the new one lands.
+    intelForNameRef.current = wineNameKey(previous.producer, previous.wineName);
     setWineDetailsConfirmed(updated);
     setRegenerating(true);
+    const token = ++genTokenRef.current;
+    const forKey = wineKeyOf(updated);
+    const stale = () => token !== genTokenRef.current || !isStillWine(forKey);
     try {
-      const fresh = await generateWineIntel(updated, userCurrency);
-      setIntelligence(fresh);
+      const generated = await generateWineIntel(updated, userCurrency);
+      if (stale()) return;
+      const named = withCanonicalName(updated, generated);
+      if (named !== updated) setWineDetailsConfirmed(named);
+      intelForNameRef.current = wineNameKey(named.producer, named.wineName);
+      setIntelligence(generated);
+      useLastIntelStore.getState().setLast(named, generated);
+      resetPerWineState();
+      // The cloud label row already saved for this scan carries the old identity:
+      // drop it and let the cloud-save effect write the corrected wine.
+      if (!labelId && savedLabelIdRef.current) {
+        const oldId = savedLabelIdRef.current;
+        savedLabelIdRef.current = null;
+        removeLabel.mutate(oldId);
+      }
+      cloudSavedRef.current = false;
       setCandidatesOpen(false);
     } catch {
+      if (stale()) return;
+      setWineDetailsConfirmed(previous);
       showAlert({ title: 'Could not update', body: 'Please try again.' });
     } finally {
       setRegenerating(false);
@@ -1692,6 +1744,10 @@ export default function LabelResultsScreen() {
   // vintage assessment instead (as on the wine card). Refresh re-runs it.
   async function loadVintages() {
     if (!wine) return;
+    // Drop results that land after Edit Wine / a vintage change (owner bug sweep 2026-12-11).
+    const token = ++vintagesTokenRef.current;
+    const forKey = wineKeyOf(wine);
+    const stale = () => token !== vintagesTokenRef.current || !isStillWine(forKey);
     setVintagesLoading(true);
     setVintagesDown(false);
     setVintagesIncomplete(false);
@@ -1703,6 +1759,7 @@ export default function LabelResultsScreen() {
       const queryName = wineQueryName(wine.producer, wine.wineName) || (wine.wineName ?? '');
       const scanned = wine.vintage && wine.vintage !== 'NV' ? Number(wine.vintage) : NaN;
       const { rows, incomplete } = await fetchVintageComparison(queryName, userCurrency, Number.isFinite(scanned) ? scanned : null, wineQueryAltName(wine.producer, wine.wineName, wine.region));
+      if (stale()) return;
       setVintageRows(rows);
       setVintagesIncomplete(incomplete);
       // Too few vintages to compare (fewer than two with a price and a score):
@@ -1710,15 +1767,17 @@ export default function LabelResultsScreen() {
       if (vintageVerdict(rows, wine.vintage, String).total < 2) {
         try {
           const note = await generateMarketVintage({ producer: wine.producer, wine_name: wine.wineName, region: wine.region, vintage: wine.vintage, grape_variety: wine.grape ?? null, style: wine.style ?? null } as unknown as Parameters<typeof generateMarketVintage>[0], userCurrency);
+          if (stale()) return;
           setIntelMarketNote(note);
           setIntelMarketUnknown(note === null);
         } catch { /* leave the plain no-data line */ }
       }
     } catch (e) {
+      if (stale()) return;
       setVintageRows([]);
       if (isWineSearcherUnavailable(e)) setVintagesDown(true);
     } finally {
-      setVintagesLoading(false);
+      if (token === vintagesTokenRef.current) setVintagesLoading(false);
     }
   }
 
@@ -1994,9 +2053,11 @@ export default function LabelResultsScreen() {
     if (t === 'market' && !vintagesExpanded) toggleVintages();
     if (t === 'market' && !intelRarityTriedRef.current && wine) {
       intelRarityTriedRef.current = true;
+      // Staleness check (owner bug sweep 2026-12-11): drop a rarity for a previous wine.
+      const forKey = wineKeyOf(wine);
       void generateRarity({ producer: wine.producer, wine_name: wine.wineName, region: wine.region, vintage: wine.vintage, grape_variety: wine.grape ?? null, style: wine.style ?? null } as unknown as Parameters<typeof generateRarity>[0])
-        .then((r) => setIntelRarity(r ?? null))
-        .catch(() => { intelRarityTriedRef.current = false; });
+        .then((r) => { if (isStillWine(forKey)) setIntelRarity(r ?? null); })
+        .catch(() => { if (isStillWine(forKey)) intelRarityTriedRef.current = false; });
     }
     if (t === 'serve' && !servingExpanded) void toggleServing();
   }

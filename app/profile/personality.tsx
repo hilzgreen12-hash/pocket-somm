@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, ActivityIndicator, Share } from 'react-native';
 import { showAlert } from '../../src/components/AppAlert';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { useKeepAwake } from 'expo-keep-awake';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { captureRef } from 'react-native-view-shot';
@@ -52,6 +53,7 @@ export default function PersonalityScreen() {
   const { archive, archiveLoading } = useScanHistory();
   const { sessions: chefLabelSessions, isLoading: labelLoading } = useChefLabelHistory();
   const { sessions: chefPairingSessions, isLoading: pairingLoading } = useChefPairingHistory();
+  const qc = useQueryClient();
   // Whether the activity that feeds the readiness gate is still loading. Until
   // it settles the counts read as zero, so hasEnoughData is transiently false —
   // gating the "not enough data" message on this stops the screen from telling
@@ -234,6 +236,11 @@ export default function PersonalityScreen() {
       });
       if (archiveError) {
         console.error('[personality] failed to append sketch to archive:', archiveError);
+      } else {
+        // Refresh the You carousel AND the Home tile, which reads its own
+        // ['latest-alter-ego-sketch'] query (owner bug sweep 2026-12-11).
+        qc.invalidateQueries({ queryKey: ['alter-ego-sketches'] });
+        qc.invalidateQueries({ queryKey: ['latest-alter-ego-sketch'] });
       }
 
       // Snapshot the engagement score at generation time, so growth since this

@@ -184,8 +184,28 @@ export function savePersistedQueries(qc: QueryClient): void {
 export function restorePersistedQueries(qc: QueryClient): Promise<void> {
   const restore = persistQueryClientRestore({ ...persistOptions, queryClient: qc })
     .catch(() => {})
+    .then(() => dropMovedFileUris(qc))
     .then(() => restoreBigLists(qc));
   return Promise.race([restore, new Promise<void>((r) => setTimeout(r, RESTORE_TIMEOUT_MS))]);
+}
+
+// Saved image look-ups hold ABSOLUTE file:// uris, and the iOS app-container
+// path can change on an app update — now that saved lists survive updates, a
+// restored uri could point at a folder that no longer exists, so tiles failed
+// and repairLabelImage deleted the still-valid cached file and re-downloaded
+// it (owner bug sweep 2026-12-11). Drop any restored image uri outside this
+// launch's document/cache folders; it re-resolves from disk with no network.
+// The lists themselves are untouched and still survive updates.
+const FILE_URI_KEYS = new Set<string>(['label-image', 'auto-label']);
+function dropMovedFileUris(qc: QueryClient): void {
+  const roots = [Paths.document.uri, Paths.cache.uri].map((u) => u.replace(/\/+$/, ''));
+  qc.removeQueries({
+    predicate: (q) => {
+      if (!FILE_URI_KEYS.has(String(q.queryKey[0]))) return false;
+      const d = q.state.data;
+      return typeof d === 'string' && d.startsWith('file:') && !roots.some((r) => d.startsWith(r + '/'));
+    },
+  });
 }
 
 // Big lists ------------------------------------------------------------------

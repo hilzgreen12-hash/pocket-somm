@@ -86,6 +86,38 @@ sql:wines_catalog_display_norm_col_trgm
 sql:wines_catalog_display_sound_col_trgm
 sql:rack_slots_cellar_wine_idx
 
+# --- Bug sweep 2026-12-11 (owner: lock all fixed files) ---
+# Fixes from the full-app bug scan. Any change needs the owner's approval.
+app/auth/callback.tsx
+app/cellar/bin/[binId].tsx
+app/cellar/bin/cell/[cellId].tsx
+app/cellar/rack/[rackId].tsx
+app/cellar/scan-lineup.tsx
+app/community/feed.tsx
+app/profile/personality.tsx
+app/wines/chosen.tsx
+src/api/chosenWines.ts
+src/api/community.ts
+src/api/labelImageCache.ts
+src/api/partners.ts
+src/api/queryPersistence.ts
+src/api/racks.ts
+src/components/AlterEgoCarousel.tsx
+src/components/chat/ChatKit.tsx
+src/components/EditChosenWineModal.tsx
+src/components/HomeVoiceModal.tsx
+src/components/MicButton.tsx
+src/components/PairVoiceModal.tsx
+src/components/rack/useRackPlacement.ts
+src/components/ReviewDetailModal.tsx
+src/components/winecard/cellar/useBottleActions.ts
+src/hooks/useCellar.ts
+src/services/binMoves.ts
+src/services/rackMoves.ts
+src/utils/reviewModel.ts
+supabase/functions/delete-account/**
+supabase/migrations/178_bug_sweep_security.sql
+
 # --- The safeguards themselves ---
 scripts/recognition-check.mts
 scripts/protected-scan-paths.txt

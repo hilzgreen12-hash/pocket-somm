@@ -133,6 +133,8 @@ export function AlterEgoCarousel() {
               if (error) throw new Error(error.message);
               if (s.image_path) removeAlterEgoPhoto(s.image_path);
               qc.invalidateQueries({ queryKey: ['alter-ego-sketches', userId] });
+              // The Home tile reads its own query (owner bug sweep 2026-12-11).
+              qc.invalidateQueries({ queryKey: ['latest-alter-ego-sketch', userId] });
             } catch (e) {
               showAlert({ title: 'Could not delete', body: e instanceof Error ? e.message : 'Please try again.' });
             }

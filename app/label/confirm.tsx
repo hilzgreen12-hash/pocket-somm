@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { ManualInputToggle } from '../../src/components/ManualInputToggle';
-import { Text, TextInput, TouchableOpacity, StyleSheet, Modal, View, ScrollView, ActivityIndicator, Image, Keyboard } from 'react-native';
+import { Text, TextInput, TouchableOpacity, StyleSheet, Modal, View, ScrollView, ActivityIndicator, Image, Keyboard, KeyboardAvoidingView, TouchableWithoutFeedback } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { showAlert } from '../../src/components/AppAlert';
 import { useKeepAwake } from 'expo-keep-awake';
@@ -755,6 +755,11 @@ export default function LabelConfirmScreen() {
       {/* Bin placement details — shown after the wine is confirmed: bottles,
           format and (optional) purchase price, then filed into the diamond. */}
       <Modal visible={binPopupOpen} transparent animationType="fade" onRequestClose={() => !placing && setBinPopupOpen(false)}>
+        {/* Keyboard-avoiding (app pattern) + tap anywhere off a field to dismiss
+            the number pad, which has no return key: on iPhone it covered the
+            buttons with no way out (owner bug sweep 2026-12-11). */}
+        <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+        <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
         <View style={styles.candOverlay}>
           <View style={styles.candSheet}>
             <Text style={styles.candTitle}>Add to Diamond</Text>
@@ -799,6 +804,8 @@ export default function LabelConfirmScreen() {
             </TouchableOpacity>
           </View>
         </View>
+        </TouchableWithoutFeedback>
+        </KeyboardAvoidingView>
       </Modal>
 
       <Modal visible={candidatesOpen} transparent animationType="fade" onRequestClose={() => setCandidatesOpen(false)}>

@@ -176,9 +176,15 @@ export async function clearWineFromRacks(cellarWineId: string): Promise<void> {
 // free that unit's bottles, never another unit's. Without a rackId it frees
 // across all racks (used for whole-wine moves and removals). Returns how many
 // slots were actually freed.
-export async function removeSlotsForWine(cellarWineId: string, count: number, rackId?: string): Promise<number> {
+// `preferred` (needs `rackId`): the slot the user tapped is freed first, so a
+// move from a slot takes THAT bottle (owner bug sweep 2026-12-11); the rest go
+// in the usual order.
+export async function removeSlotsForWine(cellarWineId: string, count: number, rackId?: string, preferred?: SlotPos): Promise<number> {
   if (count <= 0) return 0;
   assertCanEditCellar();
+  if (rackId && preferred && await clearSlotOfWine(rackId, preferred.row, preferred.col, cellarWineId)) {
+    return 1 + await removeSlotsForWine(cellarWineId, count - 1, rackId);
+  }
   let q = supabase
     .from('rack_slots')
     .select('id')

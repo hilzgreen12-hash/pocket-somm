@@ -23,7 +23,7 @@ export type PlacementMode =
   | { kind: 'addMore'; wineId: string; wineName: string }
   // Bottles that already exist (wine card "Place", Quick Command, a move from
   // another rack): tap up to `limit` empty slots, then Confirm.
-  | { kind: 'placeExisting'; wine: CellarWine; limit: number; fromRack: { id: string; name: string } | null };
+  | { kind: 'placeExisting'; wine: CellarWine; limit: number; fromRack: { id: string; name: string } | null; fromSlot?: { row: number; col: number } };
 
 // "Select from Cellar List" picked a wine kept in an alt cellar or bin: the
 // screen asks how many to move here (or confirms the one bottle).
@@ -42,7 +42,7 @@ interface Args {
   locations: StorageLocation[];
   notify: (msg: string) => void;
   // Route hand-offs: ?placeWine=&placeLimit=[&fromRack=] and ?addMoreWine=.
-  params: { placeWine?: string; placeLimit?: string; fromRack?: string; addMoreWine?: string };
+  params: { placeWine?: string; placeLimit?: string; fromRack?: string; addMoreWine?: string; fromRow?: string; fromCol?: string };
 }
 
 export function useRackPlacement({ rack, rackId, slotMap, wines, racks, locations, notify, params }: Args) {
@@ -385,8 +385,12 @@ export function useRackPlacement({ rack, rackId, slotMap, wines, racks, location
       wine,
       limit: Math.max(1, parseInt(params.placeLimit ?? '1', 10) || 1),
       fromRack: from ? { id: from.id, name: from.name } : null,
+      // The tapped source slot moves first (owner bug sweep 2026-12-11).
+      fromSlot: from && params.fromRow != null && params.fromCol != null
+        && Number.isFinite(Number(params.fromRow)) && Number.isFinite(Number(params.fromCol))
+        ? { row: Number(params.fromRow), col: Number(params.fromCol) } : undefined,
     });
-  }, [params.placeWine, params.placeLimit, params.fromRack, wines, racks]);
+  }, [params.placeWine, params.placeLimit, params.fromRack, params.fromRow, params.fromCol, wines, racks]);
 
   function togglePlaceExisting(row: number, col: number) {
     if (mode.kind !== 'placeExisting') return;
@@ -418,7 +422,7 @@ export function useRackPlacement({ rack, rackId, slotMap, wines, racks, location
 
   async function confirmPlaceExisting() {
     if (mode.kind !== 'placeExisting' || !rack || busy.current || selected.size === 0) return;
-    const { wine, fromRack } = mode;
+    const { wine, fromRack, fromSlot } = mode;
     const keys = [...selected];
     const slots = keys.map(parseSlotKey);
     busy.current = true;
@@ -438,7 +442,7 @@ export function useRackPlacement({ rack, rackId, slotMap, wines, racks, location
       if (!(await warnIfSizeMismatch(wine, rack, targets.map((s) => s.row)))) return;
       let placed: number;
       if (fromRack) {
-        const { moved, refused } = await moveBottlesBetweenRacks(wine.id, fromRack.id, rackId, targets);
+        const { moved, refused } = await moveBottlesBetweenRacks(wine.id, fromRack.id, rackId, targets, fromSlot);
         placed = moved;
         if (refused) showAlert({ title: moved ? `Moved ${moved} of ${targets.length}` : 'Could not move', body: refused.message });
       } else {

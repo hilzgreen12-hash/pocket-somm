@@ -192,15 +192,23 @@ export type FeedTile =
   | { kind: 'review'; item: FeedItem }
   | { kind: 'bulk'; bulkId: string; username: string | null; avatarPath: string | null; count: number; latest: FeedItem };
 
+// Paging cursor: the last row's (created_at, id). A bulk share gives many rows
+// the same created_at, so a created_at-only cursor skipped the rest of them on
+// the next page (owner bug sweep 2026-12-11).
+export interface FeedCursor { createdAt: string; id: string }
+
 export async function listFeed(opts: {
-  category?: 'wine' | 'restaurant'; bulkId?: string; userId?: string; limit?: number; before?: string;
+  category?: 'wine' | 'restaurant'; bulkId?: string; userId?: string; limit?: number; before?: FeedCursor;
 } = {}): Promise<FeedItem[]> {
   let q = supabase.from('community_feed').select('*').eq('status', 'visible')
-    .order('created_at', { ascending: false }).limit(opts.limit ?? 30);
+    .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(opts.limit ?? 30);
   if (opts.category) q = q.eq('category', opts.category);
   if (opts.bulkId) q = q.eq('bulk_share_id', opts.bulkId);
   if (opts.userId) q = q.eq('user_id', opts.userId);
-  if (opts.before) q = q.lt('created_at', opts.before);
+  if (opts.before) {
+    const { createdAt, id } = opts.before;
+    q = q.or(`created_at.lt."${createdAt}",and(created_at.eq."${createdAt}",id.lt.${id})`);
+  }
   const { data, error } = await q;
   if (error) throw error;
   return (data ?? []) as FeedItem[];

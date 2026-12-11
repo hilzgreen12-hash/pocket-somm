@@ -1,5 +1,5 @@
 import Anthropic from 'npm:@anthropic-ai/sdk';
-import { resolveCatalogKey, vintageKey, readVintageFacts, recordIdentifiedWine, verifiedProducerWines, verifiedBrandWines, webLookupConfirmed } from '../_shared/vintageFacts.ts';
+import { resolveCatalogKey, vintageKey, readVintageFacts, recordIdentifiedWine, verifiedProducerWines, verifiedBrandWines, webLookupConfirmed, webResearchGuidance } from '../_shared/vintageFacts.ts';
 import { intelCacheKey, readIntelCache, saveIntelCache } from '../_shared/intelCache.ts';
 import { detectEdition } from '../_shared/nvEdition.ts';
 import { trustedRename } from '../_shared/renameGuard.ts';
@@ -12,6 +12,23 @@ const HOURLY_LIMIT = 40;
 const DAILY_LIMIT = 150;
 
 const client = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY')! });
+
+// The rename guard, with the verified-catalogue lookup made lazy (bug sweep
+// 2026-12-11): checked first with no list; only a changed-words rename (not a
+// pure addition) fetches the verified wines — of the CANONICAL producer when
+// the model corrected the producer — and is checked again. `known` is the
+// label producer's list when already in hand.
+async function renameAllowed(o: {
+  labelWine: string; canonicalWine: string; producer: string; canonicalProducer: string | null;
+  context: (string | null)[]; known?: string[];
+}): Promise<boolean> {
+  const first = trustedRename({ ...o, verifiedWines: [] });
+  if (first.ok || !first.needsVerified) return first.ok;
+  const cp = (o.canonicalProducer ?? '').trim();
+  const corrected = !!cp && cp.toLowerCase() !== o.producer.trim().toLowerCase();
+  const list = !corrected && o.known ? o.known : await verifiedProducerWines(corrected ? cp : o.producer);
+  return trustedRename({ ...o, verifiedWines: list }).ok;
+}
 
 Deno.serve(async (req) => {
   try {
@@ -49,8 +66,10 @@ Deno.serve(async (req) => {
     // lookup. See _shared/nvEdition.ts.
     const edition = producer ? detectEdition(String(producer), wineName ? String(wineName) : null, vintage ? String(vintage) : null) : null;
     // Base-year editions and multi-vintage blends share one NV record; their
-    // per-edition facts must not be mixed into it.
-    const editionSharesNv = !!edition && edition.kind !== 'plenitude';
+    // per-edition facts must not be mixed into it. Soleras (Selosse Substance)
+    // keep the NV record; Plénitudes and single-harvest releases have their own
+    // year record (bug sweep 2026-12-11).
+    const editionSharesNv = !!edition && (edition.kind === 'base' || edition.kind === 'blend');
     const wineNameStr = wineName ? `\n- Wine Name: ${wineName}` : '';
     const styleStr = styleValue ? `\n- Style: ${styleValue} (confirmed by user — use this to disambiguate if producer makes multiple wines of this name)` : '';
     const grapeStr = grapeValue ? `\n- Grape: ${grapeValue} (confirmed — this pins which wine it is when the producer sells more than one under this name; treat the grape as known)` : '';
@@ -119,6 +138,9 @@ Return only the raw JSON — no markdown, no explanation.`;
     // What Vinster has already recorded for this vintage (wine_vintage_facts) —
     // guidance so repeat lookups stay consistent and build on earlier findings.
     const vKey = vintageKey(vintage);
+    // A single-harvest release (Pertois-Lebrun No.16) records under its harvest year.
+    const factsVintage = edition?.kind === 'harvest' && edition.harvestVintage && (!vKey || vKey === 'NV')
+      ? String(edition.harvestVintage) : vKey;
     const catalogKey = producer ? (await resolveCatalogKey(String(producer), edition?.catalogWineName ?? (wineName ? String(wineName) : null))).key : '';
 
     // A saved result for this exact request → return it: instant, free, and the
@@ -132,15 +154,19 @@ Return only the raw JSON — no markdown, no explanation.`;
       if (saved) {
         // A card saved before the rename guard may carry an invented name
         // ("Les Mottelettes Ambonnay …") — check it the same way on reuse.
-        if (wineName && typeof saved.canonicalWineName === 'string' && saved.canonicalWineName.trim()
-          && !trustedRename({
-            labelWine: String(wineName), canonicalWine: saved.canonicalWineName, producer: String(producer),
+        // Also run for a producer-only label (empty wine name).
+        if (typeof saved.canonicalWineName === 'string' && saved.canonicalWineName.trim()
+          && !(await renameAllowed({
+            labelWine: String(wineName ?? ''), canonicalWine: saved.canonicalWineName, producer: String(producer),
             canonicalProducer: typeof saved.canonicalProducer === 'string' ? saved.canonicalProducer : null,
             context: [typeof region === 'string' ? region : null, grapeValue, styleValue],
-            verifiedWines: await verifiedProducerWines(String(producer)),
-          })) {
-          saved.canonicalWineName = String(wineName).trim();
+          }))) {
+          // Empty for a producer-only label: clients fall back to the producer.
+          saved.canonicalWineName = String(wineName ?? '').trim();
         }
+        // Edition fields from today's rules (a card saved earlier may carry an
+        // outdated base year, e.g. Pertois-Lebrun No.16 before it became 'harvest').
+        if (edition) { saved.edition = edition.edition; saved.baseVintage = edition.baseVintage; saved.editionNote = edition.note; }
         return new Response(JSON.stringify(saved), { headers: { 'Content-Type': 'application/json' } });
       }
     }
@@ -153,7 +179,7 @@ Return only the raw JSON — no markdown, no explanation.`;
     const limited = await checkRateLimit(auth.userId, quick ? 'wine-intelligence-quick' : 'wine-intelligence', HOURLY_LIMIT, DAILY_LIMIT);
     if (limited) return limited;
 
-    const recorded = catalogKey && vKey && !editionSharesNv ? await readVintageFacts(catalogKey, vKey) : null;
+    const recorded = catalogKey && factsVintage && !editionSharesNv ? await readVintageFacts(catalogKey, factsVintage) : null;
     const recordedGuidance = recorded && (recorded.critic_score != null || recorded.drink_from != null)
       ? `\n\nVINSTER'S RECORD for this wine and vintage (from earlier lookups, IF this is the same wine):${
           recorded.critic_score != null ? ` critic score ${recorded.critic_score}/100 (${recorded.score_note ?? "Vinster's earlier estimate"});` : ''}${
@@ -261,16 +287,20 @@ Return only the raw JSON — no markdown, no explanation.`;
     // garbled read, but must not make the label more specific than what's
     // printed or swap in another cuvée — see _shared/renameGuard.ts. A rejected
     // rename keeps the label's own name (never null: bulk Update would fall
-    // back to the producer's name).
-    if (wineName && typeof parsed.canonicalWineName === 'string' && parsed.canonicalWineName.trim()
-      && !trustedRename({
-        labelWine: String(wineName), canonicalWine: parsed.canonicalWineName, producer: String(producer),
+    // back to the producer's name). Runs for a producer-only label too; there
+    // the kept name is '' — bulkIntel / useWineIntel then fall back to the
+    // producer, which is right for a label that names only the producer.
+    let renameRejected = false;
+    if (typeof parsed.canonicalWineName === 'string' && parsed.canonicalWineName.trim()
+      && !(await renameAllowed({
+        labelWine: String(wineName ?? ''), canonicalWine: parsed.canonicalWineName, producer: String(producer),
         canonicalProducer: typeof parsed.canonicalProducer === 'string' ? parsed.canonicalProducer : null,
         context: [typeof region === 'string' ? region : null, grapeValue, styleValue],
-        verifiedWines: knownWines,
-      })) {
+        known: knownWines,
+      }))) {
       console.warn('wine-intelligence: rename rejected', JSON.stringify({ producer, wineName, canonical: parsed.canonicalWineName }));
-      parsed.canonicalWineName = String(wineName).trim();
+      parsed.canonicalWineName = String(wineName ?? '').trim();
+      renameRejected = true;
     }
     if (edition) {
       parsed.edition = edition.edition;
@@ -341,9 +371,13 @@ Return only the raw JSON — no markdown, no explanation.`;
     // and record this vintage's score and drinking window. Identified wines only
     // (the gate above returned already for anything else); spirits aren't wines.
     // Runs after the response is sent, so it never slows the card.
-    if (parsed.isSpirit !== true && producer) {
+    // A rejected rename under a CORRECTED producer: the label's (possibly
+    // garbled) name must not be catalogued under the new producer — skip.
+    const producerCorrected = typeof parsed.canonicalProducer === 'string' && parsed.canonicalProducer.trim()
+      && parsed.canonicalProducer.trim().toLowerCase() !== String(producer ?? '').trim().toLowerCase();
+    if (parsed.isSpirit !== true && producer && !(renameRejected && producerCorrected)) {
       const canonProducer = parsed.canonicalProducer ?? String(producer).trim();
-      const canonWine = edition?.catalogWineName ?? parsed.canonicalWineName ?? (wineName ? String(wineName).trim() : null);
+      const canonWine = edition?.catalogWineName ?? (parsed.canonicalWineName || (wineName ? String(wineName).trim() : null) || null);
       const wsVintageScore = wsScoreNum != null && !anchorAllVintage;
       const wsAverage = wsScoreNum != null && anchorAllVintage ? wsScoreNum : null;
       const save = (async () => {
@@ -353,7 +387,7 @@ Return only the raw JSON — no markdown, no explanation.`;
           region: typeof region === 'string' && region.trim() ? region.trim() : null,
           grape: typeof parsed.grapeVariety === 'string' && parsed.grapeVariety.trim() ? parsed.grapeVariety.trim() : grapeValue,
           style: styleValue,
-          vintage: editionSharesNv ? null : vKey,
+          vintage: editionSharesNv ? null : factsVintage,
           criticScore: wsVintageScore ? wsScoreNum : parsed.criticScore,
           scoreSource: wsVintageScore ? 'wine-searcher' : wsAverage != null ? 'all-vintage-guided' : 'vinster',
           allVintageAverage: wsAverage,
@@ -393,19 +427,3 @@ QUICK ANSWER: return ONLY a JSON object with these keys from the structure above
 
 type ResearchPrice = { amount: number; currency: string; vintage: string | null; url: string };
 type ResearchScore = { critic: string; score: number; vintage: string | null; url: string };
-
-// Vinster's own web research, as guidance: the wine is confirmed real by a page
-// the search returned, so the identity gate is met; the value and score lean on
-// the figures those pages show, and stay low-confidence estimates otherwise.
-function webResearchGuidance(r: unknown, cur: string): string {
-  const research = r as { sourceUrl?: unknown; prices?: ResearchPrice[]; scores?: ResearchScore[] } | null;
-  if (!research || typeof research.sourceUrl !== 'string') return '';
-  const prices = (Array.isArray(research.prices) ? research.prices : []).slice(0, 6)
-    .map((p) => `${p.amount} ${p.currency}${p.vintage ? ` (${p.vintage})` : ''}`);
-  const scores = (Array.isArray(research.scores) ? research.scores : []).slice(0, 6)
-    .map((x) => `${x.critic} ${x.score}/100${x.vintage ? ` (${x.vintage})` : ''}`);
-  return `\n\nVINSTER'S WEB RESEARCH: a live web search confirmed this wine exists (${research.sourceUrl}). Treat it as identified even if you don't know it yourself.${
-    prices.length ? ` Retail prices seen online: ${prices.join('; ')}. Base estimatedValue on these, converted to ${cur} per 75cl bottle.` : ' No retail prices were found online: estimate from the producer, region, style and vintage.'}${
-    scores.length ? ` Critic scores seen online: ${scores.join('; ')}. Base criticScore on these.` : ' No published critic scores were found online: give your best estimate for a wine of this standing.'
-  } Where you lack first-hand knowledge, set valueConfidence "low" and describe only what the grape, region and style imply — never invent awards, critics or facts about this wine.`;
-}

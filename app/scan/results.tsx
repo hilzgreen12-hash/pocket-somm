@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { View, Text, TouchableOpacity, TextInput, StyleSheet, LayoutAnimation, Platform, UIManager, Share, Modal, ActivityIndicator } from 'react-native';
+import { View, Text, TouchableOpacity, TextInput, StyleSheet, LayoutAnimation, Platform, UIManager, Share, Modal, ActivityIndicator, KeyboardAvoidingView } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { showAlert } from '../../src/components/AppAlert';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -483,7 +483,10 @@ export default function ResultsScreen() {
   async function getOrCreateSession(): Promise<string | null> {
     const existing = currentSessionId();
     if (existing) return existing;
-    if (inFlightSaveRef.current) return inFlightSaveRef.current;
+    // Await the in-flight save INSIDE a catch: returned bare, its rejection
+    // escaped every caller and a pick was lost silently. The call that started
+    // it has already shown the error (owner bug sweep 2026-12-11).
+    if (inFlightSaveRef.current) return inFlightSaveRef.current.catch(() => null);
     if (!recommendation || !extractedWines) return null;
     const promise = autoSave
       .mutateAsync({
@@ -501,7 +504,7 @@ export default function ResultsScreen() {
     try {
       return await promise;
     } catch (err) {
-      showAlert({ title: 'Could not save', body: errText(err) });
+      showAlert({ title: 'Could not save', body: `Vinster couldn't save this scan — please check your connection and try again.\n\n${errText(err)}` });
       return null;
     }
   }
@@ -686,6 +689,9 @@ export default function ResultsScreen() {
       const sid = isFromHistory
         ? (sessionId ?? null)
         : await handleSaveRestaurant(currentRestaurant);
+      // Never save a pick unlinked (scanSessionId null) because the visit's row
+      // couldn't be created — say so instead (owner bug sweep 2026-12-11).
+      if (!sid && !isFromHistory) throw new Error("Vinster couldn't save this visit, so the wine wasn't recorded. Please try again.");
       const input = {
         // Carry a Vinster's Review already generated on this screen onto the
         // pick, so its review card reuses it instead of regenerating.
@@ -771,7 +777,10 @@ export default function ResultsScreen() {
     setRestaurantName(name);
     if (cityVal) setCityOverride(cityVal);
     setRestaurantPromptOpen(false);
-    await handleSaveRestaurant(name);
+    const saved = await handleSaveRestaurant(name);
+    // Save failed (already alerted): keep pendingWine and don't save the pick
+    // unlinked — the diner can tap the wine again (owner bug sweep 2026-12-11).
+    if (!saved) return;
     const target = pendingWine;
     setPendingWine(null);
     if (target) await handleQuickSelect(target.wine, target.i, { restaurant: name, city: cityVal || undefined });
@@ -854,6 +863,10 @@ export default function ResultsScreen() {
     }
     showAlert({ title: e?.criticScore != null ? 'Wine-Searcher' : 'Score', body: wsInfoBody(e, e?.criticScore != null ? null : vinsterCriticScore(wine)) });
   }
+
+  // Must sit above the early returns below: declared after them, "Generate An
+  // Alternative List" changed the hook count and crashed (owner bug sweep 2026-12-11).
+  const [shareUserNote, setShareUserNote] = useState<string | null>(null);
 
   if (!recommendation) return null;
 
@@ -942,8 +955,8 @@ export default function ResultsScreen() {
     void ensureReview(i);
   }
 
-  // The sharer's optional note on the share card.
-  const [shareUserNote, setShareUserNote] = useState<string | null>(null);
+  // The sharer's optional note on the share card. (State is declared above
+  // the early returns — owner bug sweep 2026-12-11.)
   async function handleShare() {
     if (!recommendation || sharing) return;
     const userNote = await askShareNote({ title: 'Wine List Note', name: stampRestaurant || 'Your wine list', detail: [stampDate, stampCity].filter(Boolean).join(' · ') || null });
@@ -1421,7 +1434,9 @@ export default function ResultsScreen() {
       {/* "Add a restaurant first" — the List-Bottle button needs a restaurant
           name to save against, so collect it (and location) inline here. */}
       <Modal visible={restaurantPromptOpen} transparent animationType="fade" onRequestClose={() => setRestaurantPromptOpen(false)}>
-        <View style={styles.promptOverlay}>
+        {/* Keyboard-avoiding overlay (app pattern): the autoFocus keyboard hid
+            Continue on iPhone (owner bug sweep 2026-12-11). */}
+        <KeyboardAvoidingView behavior="padding" style={styles.promptOverlay}>
           <View style={styles.promptSheet}>
             <TouchableOpacity style={styles.promptCloseX} onPress={() => setRestaurantPromptOpen(false)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
               <Text style={styles.promptCloseXText}>✕</Text>
@@ -1436,7 +1451,7 @@ export default function ResultsScreen() {
               <Text style={styles.promptContinueText}>Continue</Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Restaurant review form — opened from the restaurant line. Pre-filled

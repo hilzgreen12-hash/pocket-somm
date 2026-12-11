@@ -52,7 +52,7 @@ import { fonts } from '../../src/constants/fonts';
 import type { ChosenWine, CellarWine } from '../../src/types/wine';
 import { findCellarHoldings } from '../../src/services/archiveNight';
 import { useCommunityMember } from '../../src/hooks/useCommunityMember';
-import { isMember } from '../../src/api/community';
+import { isMember, unshareReview } from '../../src/api/community';
 import { cellarShare, chosenShare, confirmAndUnshare, confirmShare, resyncShare, withMembership } from '../../src/services/communityShare';
 import { launchCamera, launchImageLibrary } from '../../src/utils/imagePicker';
 
@@ -299,6 +299,24 @@ export default function ChosenWinesScreen() {
     }
     try {
       await Promise.all(jobs);
+      // The entries are gone, so take down any Community share of them. A
+      // deleted chosen row's share goes with it (DB trigger, mig 148), but a
+      // cleared restaurant pick and a removed cellar entry keep their rows, so
+      // their shares stayed live. Explicit unshare, not resyncShare — resync is
+      // switched off while GATHER_LOCKED. Best-effort (owner bug sweep 2026-12-11).
+      const shareIds = new Set<string>();
+      for (const ref of refs) {
+        const share = ref.kind === 'chosen'
+          ? community.shares.get(`chosen_wines:${ref.row.id}`)
+          : community.shares.get(`cellar_wines:${ref.wine.id}`);
+        if (!share) continue;
+        if (ref.kind === 'cellar' && share.entryId !== ref.entryId) continue;
+        shareIds.add(share.id);
+      }
+      if (shareIds.size) {
+        void Promise.all([...shareIds].map((id) => unshareReview(id).catch(() => { /* best-effort */ })))
+          .then(community.refreshShares);
+      }
     } finally {
       await invalidateReviews();
     }
@@ -381,11 +399,18 @@ export default function ChosenWinesScreen() {
       try {
         let img = photo ? await getCachedLabelUri(photo) : null;
         if (!img) img = await fetchAutoLabelUri(card.producer, card.wineName);
-        if (img) useLabelStore.getState().setImageUri(img);
+        // Only if this card's wine is still the one in the store — the user
+        // may have moved on to another wine while the photo loaded.
+        const confirmed = useLabelStore.getState().wineDetailsConfirmed as { producer?: string | null; wineName?: string | null } | null;
+        const sameWine = !!confirmed && (confirmed.producer ?? '') === (card.producer ?? '') && (confirmed.wineName || null) === (card.wineName || null);
+        if (img && sameWine) useLabelStore.getState().setImageUri(img);
       } catch { /* photoless */ }
     })();
-    const head = card.chosenRows.find(chosenHasReview);
-    const backTo = encodeURIComponent(head ? `/wines/chosen?openReview=${head.id}` : '/wines/chosen');
+    // Plain list route: `?openReview=` made the list treat the return as a
+    // one-wine visit, so closing the card left the list and lost its own
+    // backTo. Carry that backTo on instead (owner bug sweep 2026-12-11).
+    const back = params.backTo ? `/wines/chosen?backTo=${encodeURIComponent(decodeURIComponent(params.backTo))}` : '/wines/chosen';
+    const backTo = encodeURIComponent(back);
     setTimeout(() => router.push(`/label/results?context=intel&confirmed=1&gen=1&noRecent=1&backTo=${backTo}` as any), 300);
   }
 

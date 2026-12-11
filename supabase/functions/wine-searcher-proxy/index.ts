@@ -337,8 +337,11 @@ Deno.serve(async (req) => {
     const asWrittenKey = `${cacheName(wineName)}_${vintageParam}`;
     const legacyKey = `${wineName}_${vintageParam}`;
 
-    // USD→user-currency rate, applied to the (USD) prices on the way out.
+    // USD→user-currency rate, applied to the (USD) prices on the way out. With
+    // no rate the prices go out unconverted and labelled 'USD' — never USD
+    // figures labelled as the user's currency (owner bug sweep 2026-12-11).
     const fxRate = usdRate ?? 1;
+    const outCur = usdRate != null ? cur : 'USD';
 
     // 1) Cache hit within TTL → serve immediately.
     const keys = [...new Set([wineKey, asWrittenKey, legacyKey])];
@@ -352,7 +355,16 @@ Deno.serve(async (req) => {
     const own = rows?.find((r) => r.wine_key === wineKey) ?? null;
     const freshestPriced = [...(rows ?? [])].filter(isPriced)
       .sort((a, b) => String(b.fetched_at).localeCompare(String(a.fetched_at)))[0] ?? null;
-    const cached = (own && isPriced(own) ? own : freshestPriced ?? own) ?? rows?.[0] ?? null;
+    // A fresh remembered miss under the main key beats a priced row that has
+    // gone stale under another spelling — else the stale row falls through to
+    // a paid lookup every time, ignoring the week's miss memory (bug sweep
+    // 2026-12-11).
+    const ageOf = (r: { fetched_at: string }) => (Date.now() - new Date(r.fetched_at).getTime()) / 86_400_000;
+    const ownFreshMiss = !!own && !isPriced(own) && ageOf(own) < MISS_TTL_DAYS;
+    const pricedFresh = !!freshestPriced && ageOf(freshestPriced) < CACHE_TTL_DAYS;
+    const cached = (own && isPriced(own) ? own
+      : ownFreshMiss && !pricedFresh ? own
+      : freshestPriced ?? own) ?? rows?.[0] ?? null;
 
     if (cached) {
       const ageDays = (Date.now() - new Date(cached.fetched_at).getTime()) / 86_400_000;
@@ -376,7 +388,7 @@ Deno.serve(async (req) => {
             // A score from the all-vintage fallback isn't this vintage's score.
             criticScore: allVintage ? null : cached.critic_score,
             allVintageScore: allVintage ? cached.critic_score : null,
-            currency: cur,
+            currency: outCur,
             // Carry the anchor identity through cache hits too.
             wsWineId: cached.ws_wine_id ?? null,
             wsWineName: cached.ws_wine_name ?? null,
@@ -409,6 +421,22 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ ...UNAVAILABLE, down: true }), { headers: { 'Content-Type': 'application/json' } });
     }
 
+    // One request can make up to 4 Wine-Searcher calls (two spellings × exact +
+    // all-vintage), so each call beyond the first (already charged just above)
+    // is charged to the user's limit and the app budget before it's made — one
+    // account can't drain the 500/day plan at a quarter of the counted rate
+    // (owner bug sweep 2026-12-11). Over the limit it throws, which the caller
+    // treats as "down" (no false miss is cached).
+    let prepaid = true;
+    const paidLookup = async (name: string, vintageValue: string | null) => {
+      if (prepaid) {
+        prepaid = false;
+      } else if (await checkRateLimit(auth.userId, 'wine-searcher-proxy', hourly, daily) || !(await appBudgetLeft())) {
+        throw new Error('usage limit reached');
+      }
+      return lookupWineSearcher(name, vintageValue, cur, auth.userId);
+    };
+
     // Exact vintage, then (on a miss or a vintage with no price) the all-vintage
     // average, for one spelling of the wine.
     const lookUp = async (name: string) => {
@@ -420,7 +448,7 @@ Deno.serve(async (req) => {
       // A transient throw on the exact vintage must NOT stop us broadening to
       // the all-vintage average — catch it and fall through to that query.
       try {
-        result = await lookupWineSearcher(name, String(vintageParam), cur, auth.userId);
+        result = await paidLookup(name, String(vintageParam));
       } catch (e) {
         console.error('[wine-searcher-proxy] exact-vintage lookup failed transiently:', e instanceof Error ? e.message : 'error');
         down = true;
@@ -431,7 +459,7 @@ Deno.serve(async (req) => {
       let allVintageScore: number | null = null;
       if (hasRealVintage && !exactOnly && (!result || result.averageMarketPrice == null)) {
         try {
-          const allV = await lookupWineSearcher(name, null, cur, auth.userId);
+          const allV = await paidLookup(name, null);
           if (allV && (allV.averageMarketPrice != null || !result)) {
             allVintageScore = allV.criticScore;
             result = result
@@ -539,7 +567,7 @@ Deno.serve(async (req) => {
       maxPrice: convert(result.maxPrice, fxRate),
       criticScore: result.criticScore,
       allVintageScore,
-      currency: cur,
+      currency: outCur,
       region: result.region,
       grape: result.grape,
       wsWineId: result.wsWineId,

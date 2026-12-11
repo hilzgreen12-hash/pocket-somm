@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { TouchableOpacity, View, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { showAlert } from './AppAlert';
@@ -182,6 +182,16 @@ export function MicButton({ value, onChangeText, onClear, style, domain = 'wine'
   }
   useSpeechRecognitionEvent('end', endWithoutFinal);
   useSpeechRecognitionEvent('error', endWithoutFinal);
+  // Unmounted mid-dictation (sheet closed, screen left): stop the recogniser,
+  // or the mic stays open and the next MicButton can't start (owner bug sweep
+  // 2026-12-11). Abort, not stop — no final result for a gone field; the
+  // session bump drops any pending server correction.
+  useEffect(() => () => {
+    if (!listeningRef.current) return;
+    listeningRef.current = false;
+    sessionRef.current += 1;
+    try { ExpoSpeechRecognitionModule.abort(); } catch { /* already stopped */ }
+  }, []);
 
   async function toggle() {
     if (listeningRef.current) {

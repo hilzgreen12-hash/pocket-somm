@@ -55,6 +55,7 @@ export default function RackGridScreen() {
   const params = useLocalSearchParams<{
     rackId: string; highlight?: string; lineup?: string; placed?: string;
     placeWine?: string; placeLimit?: string; fromRack?: string; addMoreWine?: string;
+    fromRow?: string; fromCol?: string;
   }>();
   const { rackId } = params;
   const navigation = useNavigation();
@@ -129,7 +130,7 @@ export default function RackGridScreen() {
   const filters = useRackFilters(rackId, winesInRack, params.highlight ?? null);
   const placement = useRackPlacement({
     rack, rackId, slotMap, wines, racks, locations, notify: setSavedMsg,
-    params: { placeWine: params.placeWine, placeLimit: params.placeLimit, fromRack: params.fromRack, addMoreWine: params.addMoreWine },
+    params: { placeWine: params.placeWine, placeLimit: params.placeLimit, fromRack: params.fromRack, addMoreWine: params.addMoreWine, fromRow: params.fromRow, fromCol: params.fromCol },
   });
   const zoom = useRackZoom();
 
@@ -357,6 +358,9 @@ export default function RackGridScreen() {
     if (movingWine && !(await warnIfSizeMismatch(movingWine, rack, [toRow]))) return;
     if (targetWine && !(await warnIfSizeMismatch(targetWine, sourceRack, [m.row]))) return;
     setPendingMove(null);
+    // Stop any in-flight refetch from an earlier move, or it lands after this
+    // optimistic write and snaps the bottle back (owner bug sweep 2026-12-11).
+    await Promise.all([...new Set([rackId, m.sourceRackId])].map((id) => qc.cancelQueries({ queryKey: ['rack-slots', id] })));
 
     // Shown at once: same-rack moves in this rack's cache (the header count
     // reads it too); a cross-rack move also lands here straight away and leaves
@@ -423,12 +427,14 @@ export default function RackGridScreen() {
 
   // Another rack: nothing is freed here yet. The target opens in select-slots
   // mode, and the bottles move only when the user confirms the slots there.
-  async function moveToAnotherRack(wineId: string, target: { id: string; name: string }, n: number) {
+  async function moveToAnotherRack(wineId: string, target: { id: string; name: string }, n: number, from?: SlotPos) {
     const wine = wines.find((w) => w.id === wineId);
     try {
       const room = await rackRoomFor(target.id, wine?.bottle_size_ml ?? 750);
       const fits = await confirmRackRoom(room, n, `stay in ${rack?.name ?? `this ${noun}`}`);
-      if (fits > 0) router.push(`/cellar/rack/${target.id}?placeWine=${wineId}&placeLimit=${fits}&fromRack=${rackId}`);
+      // fromRow/fromCol: the tapped slot, to move first (owner bug sweep 2026-12-11).
+      const fromSlot = from ? `&fromRow=${from.row}&fromCol=${from.col}` : '';
+      if (fits > 0) router.push(`/cellar/rack/${target.id}?placeWine=${wineId}&placeLimit=${fits}&fromRack=${rackId}${fromSlot}`);
     } catch (err) {
       showAlert({ title: 'Could not move', body: errorBody(err) });
     }
@@ -436,9 +442,9 @@ export default function RackGridScreen() {
 
   // Your Full Cellar List: the bottles leave their slots but stay in the
   // cellar. Taking every one of the wine's bottles out asks first.
-  function unplace(wineId: string, wineName: string, n: number) {
+  function unplace(wineId: string, wineName: string, n: number, from?: SlotPos) {
     const run = () => runMove(async () => {
-      const freed = await removeSlotsForWine(wineId, n, rackId);
+      const freed = await removeSlotsForWine(wineId, n, rackId, from);
       setSavedMsg(freed === 1 ? `${wineName} moved to your Full Cellar List` : `${freed} bottles of ${wineName} moved to your Full Cellar List`);
     });
     if (n < bottlesHere(wineId)) { void run(); return; }
@@ -458,17 +464,19 @@ export default function RackGridScreen() {
     setDestPicker(null);
     const { wineId, wineName } = d;
     if (d.mode === 'move') {
+      // The tapped slot leaves first, like archive/delete (owner bug sweep 2026-12-11).
+      const from: SlotPos = { row: d.row, col: d.col };
       if (dest.kind === 'thisRack') setPendingMove({ sourceRackId: rackId, row: d.row, col: d.col, wineId, wineName });
-      else if (dest.kind === 'rack') chooseHowManyToMove(wineId, wineName, (n) => void moveToAnotherRack(wineId, dest, n));
+      else if (dest.kind === 'rack') chooseHowManyToMove(wineId, wineName, (n) => void moveToAnotherRack(wineId, dest, n, from));
       else if (dest.kind === 'bin') chooseHowManyToMove(wineId, wineName, (n) => void runMove(async () => {
-        await moveRackBottlesToBin(wineId, rackId, n, dest.id);
+        await moveRackBottlesToBin(wineId, rackId, n, dest.id, from);
         router.push(`/cellar/bin/${dest.id}?highlight=${wineId}`);
       }));
       else if (dest.kind === 'location') chooseHowManyToMove(wineId, wineName, (n) => void runMove(async () => {
-        const moved = await moveRackBottlesToLocation(wineId, rackId, n, dest.id);
+        const moved = await moveRackBottlesToLocation(wineId, rackId, n, dest.id, from);
         setSavedMsg(`${moved === 1 ? 'Bottle' : bottles(moved)} moved to ${dest.name}`);
       }));
-      else chooseHowManyToMove(wineId, wineName, (n) => unplace(wineId, wineName, n));
+      else chooseHowManyToMove(wineId, wineName, (n) => unplace(wineId, wineName, n, from));
       return;
     }
     if (dest.kind === 'thisRack') { placement.startAddMore(wineId, wineName); return; }
@@ -593,6 +601,8 @@ export default function RackGridScreen() {
   // Take the bottles off the grid at once (tapped slot first); the refetch puts
   // back any that didn't go.
   function dropFromGrid(wineId: string, count: number, slot?: SlotPos) {
+    // Cancels synchronously, so an in-flight refetch can't overwrite this.
+    void qc.cancelQueries({ queryKey: ['rack-slots', rackId] });
     qc.setQueryData<RackSlot[]>(['rack-slots', rackId], (old = []) => {
       let left = count;
       const tapped = slot ? old.find((s) => s.cellar_wine_id === wineId && s.row_index === slot.row && s.col_index === slot.col) : undefined;

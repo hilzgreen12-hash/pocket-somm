@@ -117,6 +117,10 @@ export default function ScanLineupScreen() {
   // Wines added to an existing listing, and every wine the lineup touched.
   const mergedRef = useRef<string[]>([]);
   const lineupIdsRef = useRef<string[]>([]);
+  // Row → wine id once its cellar add/merge succeeded, so a retry after a
+  // failed placement write doesn't add the bottles (or the wine) again (owner
+  // bug sweep 2026-12-11).
+  const addedRowsRef = useRef(new Map<number, string>());
   // Quick batch confirm: each row is ticked once reviewed/edited; "Add Bottles"
   // unlocks when all are ticked.
   const [confirmed, setConfirmed] = useState<Set<number>>(new Set());
@@ -236,6 +240,7 @@ export default function ScanLineupScreen() {
       planRef.current = [];
       mergedRef.current = [];
       lineupIdsRef.current = [];
+      addedRowsRef.current = new Map();
       // Store the normalised image: the boxes were detected on it, so the label
       // crops line up.
       setLineup(batched, workUri);
@@ -432,11 +437,14 @@ export default function ScanLineupScreen() {
           : left > 0 ? { awaiting_placement: true, awaiting_placement_unit_id: originRackId } : {};
         // Exact matches only: a near match (a misread label) is added as its
         // own listing rather than merged into a different wine.
-        const match = await findCellarMatch(b, userId);
         let wineId: string;
+        const alreadyAdded = addedRowsRef.current.get(i);
+        const match = alreadyAdded ? null : await findCellarMatch(b, userId);
         // A wine already in the cellar (in any rack or unplaced) takes these
         // bottles into its listing — no question; the rack says so at the end.
-        if (match) {
+        if (alreadyAdded) {
+          wineId = alreadyAdded; // added on an earlier try; only the placement is retried
+        } else if (match) {
           // A fresh read, so two rows merging into one wine both count.
           const live = await getCellarWineById(match.id);
           if (!live || live.archived_at) throw new Error(`${match.wine_name} is no longer in your cellar.`);
@@ -446,9 +454,11 @@ export default function ScanLineupScreen() {
           if (!mergedRef.current.includes(label)) mergedRef.current.push(label);
         } else {
           const added = await addWine.mutateAsync(newCellarRow(b, userId, count, awaiting));
+          addedRowsRef.current.set(i, added.id); // before the thumbnail, which can fail too
           await attachThumbnail(userId, added.id, b, imgDims);
           wineId = added.id;
         }
+        addedRowsRef.current.set(i, wineId);
         if (originKind === 'location') await addLocationPlacement(wineId, originRackId, null, count);
         if (!lineupIdsRef.current.includes(wineId)) lineupIdsRef.current.push(wineId);
         if (gridded && left > 0) {

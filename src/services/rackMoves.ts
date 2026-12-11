@@ -1,6 +1,7 @@
 import { supabase } from '../api/supabase';
 import { getRackSlots, assignSlots, moveRackSlot, removeSlotsForWine, RackMoveRefused, type SlotPos } from '../api/racks';
 import { fetchPlacementsForWine, fetchExternalLocationIds, decrementPlacement, placedCount, addLocationPlacement, addBinPlacement } from '../api/placements';
+import { noteAwaitingForBin } from './binMoves';
 import { getBinCells } from '../api/bins';
 import { updateCellarWine } from '../api/cellar';
 import { detectPlacementMismatch, placementWarningBody, expectedSlotSizeMl, bottleSizeLabel } from '../components/BottleSizePicker';
@@ -105,11 +106,14 @@ export function warnIfSizeMismatch(
 // per transaction (move_rack_slot): a bottle is only ever in its old slot or its
 // new one, never neither. Stops at the first refusal and reports it.
 export async function moveBottlesBetweenRacks(
-  wineId: string, fromRackId: string, toRackId: string, targets: SlotPos[],
+  wineId: string, fromRackId: string, toRackId: string, targets: SlotPos[], preferred?: SlotPos,
 ): Promise<{ moved: number; refused: Error | null }> {
+  // The tapped source slot (if given) moves first (owner bug sweep 2026-12-11).
+  const isPreferred = (s: { row_index: number; col_index: number }) =>
+    !!preferred && s.row_index === preferred.row && s.col_index === preferred.col;
   const sources = (await getRackSlots(fromRackId))
     .filter((s) => s.cellar_wine_id === wineId)
-    .sort((a, b) => (b.row_index - a.row_index) || (b.col_index - a.col_index));
+    .sort((a, b) => (Number(isPreferred(b)) - Number(isPreferred(a))) || (b.row_index - a.row_index) || (b.col_index - a.col_index));
   let moved = 0;
   for (let i = 0; i < targets.length && i < sources.length; i++) {
     const src = sources[i];
@@ -162,8 +166,8 @@ export async function moveIntoRackFromStorage(wine: CellarWine, count: number, r
 // Move `n` of THIS rack's bottles of a wine into an alt cellar. Frees only this
 // rack's slots (the wine may sit in other units too), then files exactly the
 // freed bottles there. Returns how many moved.
-export async function moveRackBottlesToLocation(wineId: string, rackId: string, n: number, locationId: string): Promise<number> {
-  const freed = await removeSlotsForWine(wineId, n, rackId);
+export async function moveRackBottlesToLocation(wineId: string, rackId: string, n: number, locationId: string, preferred?: SlotPos): Promise<number> {
+  const freed = await removeSlotsForWine(wineId, n, rackId, preferred);
   if (freed > 0) await addLocationPlacement(wineId, locationId, null, freed);
   return freed;
 }
@@ -172,12 +176,13 @@ export async function moveRackBottlesToLocation(wineId: string, rackId: string, 
 // existing cell there, else the first diamond (then any cell) with room. A bin
 // with no cells can't hold a placement, so the bottles wait to be placed on the
 // bin's own screen. Returns how many moved.
-export async function moveRackBottlesToBin(wineId: string, rackId: string, n: number, binId: string): Promise<number> {
+export async function moveRackBottlesToBin(wineId: string, rackId: string, n: number, binId: string, preferred?: SlotPos): Promise<number> {
   const cells = await getBinCells(binId);
-  const freed = await removeSlotsForWine(wineId, n, rackId);
+  const freed = await removeSlotsForWine(wineId, n, rackId, preferred);
   if (freed <= 0) return 0;
   if (cells.length === 0) {
     await updateCellarWine(wineId, { awaiting_placement: true, awaiting_placement_unit_id: binId });
+    noteAwaitingForBin(wineId, binId, freed); // only these get filed later
     return freed;
   }
   const room = (c: (typeof cells)[number]) => (c.capacity ?? 0) - (c.bottleCount ?? 0);

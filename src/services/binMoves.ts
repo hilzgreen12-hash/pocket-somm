@@ -77,15 +77,31 @@ export async function moveBetweenBinCells(wineId: string, fromCellId: string, to
   return freed;
 }
 
+// How many bottles were sent to a bin to await a cell, per wine (owner bug
+// sweep 2026-12-11): the wine may have other loose bottles in Your Full Cellar
+// List that were never sent there, and filing must not sweep those in too.
+// Kept in memory (there's no count column); with no note — e.g. after a
+// restart — every loose bottle counts, as before.
+const awaitingForBin = new Map<string, { binId: string; n: number }>();
+export function noteAwaitingForBin(wineId: string, binId: string, n: number): void {
+  const prev = awaitingForBin.get(wineId);
+  awaitingForBin.set(wineId, { binId, n: (prev?.binId === binId ? prev.n : 0) + Math.max(0, n) });
+}
+export function awaitingCountForBin(wineId: string, binId: string): number | undefined {
+  const a = awaitingForBin.get(wineId);
+  return a && a.binId === binId ? a.n : undefined;
+}
+
 // File a wine's loose bottles (moved to this bin, waiting for a cell) into a
-// cell, and clear its waiting flag. Returns how many were filed — 0 when they
-// have all been placed somewhere already.
-export async function fileLooseBottlesInCell(wineId: string, cellId: string): Promise<number> {
+// cell — at most `max` (the number sent here) — and clear its waiting flag.
+// Returns how many were filed — 0 when they have all been placed somewhere already.
+export async function fileLooseBottlesInCell(wineId: string, cellId: string, max?: number): Promise<number> {
   const wine = await getCellarWineById(wineId);
   if (!wine || wine.archived_at) return 0;
-  const loose = wine.quantity - placedCount(await fetchPlacementsForWine(wineId));
+  const loose = Math.min(wine.quantity - placedCount(await fetchPlacementsForWine(wineId)), max ?? Infinity);
   if (loose > 0) await addBinPlacement(wineId, cellId, loose);
   await updateCellarWine(wineId, { awaiting_placement: false, awaiting_placement_unit_id: null });
+  awaitingForBin.delete(wineId);
   return Math.max(0, loose);
 }
 

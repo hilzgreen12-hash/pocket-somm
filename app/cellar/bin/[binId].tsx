@@ -13,7 +13,7 @@ import { VIEW_ONLY_MESSAGE } from '../../../src/api/cellarContext';
 import { getBins, getBinCells, deleteBin, emptyBinCell, emptyBin, renameBin } from '../../../src/api/bins';
 import { fetchPlacementsForWines, placedCount } from '../../../src/api/placements';
 import { binCellLabels, binDiamondCount } from '../../../src/utils/binGeometry';
-import { binCellNoun, confirmCellCapacity, fileLooseBottlesInCell, moveBetweenBinCells } from '../../../src/services/binMoves';
+import { awaitingCountForBin, binCellNoun, confirmCellCapacity, fileLooseBottlesInCell, moveBetweenBinCells } from '../../../src/services/binMoves';
 import { BinLattice } from '../../../src/components/bin/BinLattice';
 import { BinFilterModal } from '../../../src/components/bin/BinFilterModal';
 import { useBinWineMenu } from '../../../src/components/bin/useBinWineMenu';
@@ -93,8 +93,13 @@ export default function BinDetailScreen() {
     queryFn: () => fetchPlacementsForWines(awaitingWines.map((w) => w.id)),
     enabled: awaitingWines.length > 0,
   });
+  // Capped at the number actually sent here, when known (owner bug sweep
+  // 2026-12-11): other loose bottles of the wine weren't moved to this bin.
   const looseOf = (wineId: string, quantity: number) =>
-    Math.max(0, quantity - placedCount(awaitingPlacements.filter((p) => p.cellar_wine_id === wineId)));
+    Math.min(
+      Math.max(0, quantity - placedCount(awaitingPlacements.filter((p) => p.cellar_wine_id === wineId))),
+      awaitingCountForBin(wineId, binId!) ?? Infinity,
+    );
   const awaitingBottles = awaitingWines.reduce((s, w) => s + looseOf(w.id, w.quantity ?? 0), 0);
 
   const wineMenu = useBinWineMenu({
@@ -163,7 +168,7 @@ export default function BinDetailScreen() {
       if (!(await confirmCellCapacity(cell, (cell.bottleCount ?? 0) + m.qty, 'Place'))) return;
       if (m.fromCellId) {
         await moveBetweenBinCells(m.id, m.fromCellId, cell.id, m.qty);
-      } else if ((await fileLooseBottlesInCell(m.id, cell.id)) === 0) {
+      } else if ((await fileLooseBottlesInCell(m.id, cell.id, m.qty)) === 0) {
         showAlert({ title: 'Already placed', body: 'All bottles of this wine are already filed in your storage.' });
       }
       setMoving(null);

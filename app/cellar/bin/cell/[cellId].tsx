@@ -283,12 +283,16 @@ export default function BinCellScreen() {
 
     setSaving(true);
     try {
+      // Added bottles go on top of the count as it is now, not the cached row's
+      // (another screen may have changed it) (owner bug sweep 2026-12-11).
+      const current = delta > 0 ? await getCellarWineById(draft.id) : null;
+      if (delta > 0 && (!current || current.archived_at)) throw new Error('This wine is no longer in your cellar. Pull to refresh and try again.');
       await updateCellarWine(draft.id, {
         producer: draft.producer.trim() || null,
         wine_name: name,
         region: draft.region.trim() || null,
         vintage: draft.vintage.trim() || null,
-        ...(delta > 0 ? { quantity: row.quantity + delta } : {}),
+        ...(current ? { quantity: current.quantity + delta } : {}),
       });
       if (delta > 0) await addBinPlacement(draft.id, cellId, delta);
       else if (delta < 0) {

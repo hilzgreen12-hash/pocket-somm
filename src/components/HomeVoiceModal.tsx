@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { View, Text } from 'react-native';
 import { router } from 'expo-router';
 import { useCellar } from '../hooks/useCellar';
@@ -59,7 +59,11 @@ function marketPrice(m: MarketPoint | null): string | null {
 // Command's "Let Vinster help you choose what to open"), so the questions are
 // skipped and it goes straight to choosing.
 export function HomeVoiceModal({ visible, onClose, startWith, prompt }: { visible: boolean; onClose: () => void; startWith?: 'cellar'; prompt?: string }) {
-  const { wines } = useCellar();
+  const { wines, isLoading: cellarLoading, isError: cellarError } = useCellar();
+  // Latest cellar state for flows already running (their closure is stale):
+  // loading/offline must not read as "Your cellar is empty" (owner bug sweep 2026-12-11).
+  const cellarRef = useRef({ wines, loading: cellarLoading, error: cellarError });
+  cellarRef.current = { wines, loading: cellarLoading, error: cellarError };
   // "Ask about my reviews": snap misheard names to wines the user has reviewed
   // or cellared, by sound ("chateau rear sack" → Château Rieussec).
   const { chosenWines } = useChosenWines();
@@ -105,8 +109,16 @@ export function HomeVoiceModal({ visible, onClose, startWith, prompt }: { visibl
   // ---- Choose from my cellar ---------------------------------------------
   const runCellar = (given?: string) => start(async () => {
     chat.hear(given ?? 'Choose from my cellar');
+    if (cellarRef.current.loading) {
+      await chat.working('Loading your cellar…', async () => {
+        for (let i = 0; i < 50 && cellarRef.current.loading; i++) await new Promise((r) => setTimeout(r, 200));
+      });
+    }
+    const { wines, loading, error } = cellarRef.current;
     if (!wines.length) {
-      chat.say('Your cellar is empty — add some wines first and I can choose from them.');
+      chat.say(loading || error
+        ? "Couldn't load your cellar — check your connection"
+        : 'Your cellar is empty — add some wines first and I can choose from them.');
       chat.push(<DoneButton onPress={onClose} />);
       return;
     }
@@ -230,8 +242,11 @@ export function HomeVoiceModal({ visible, onClose, startWith, prompt }: { visibl
     if (n === null) {
       let said = await chat.ask('Which wine would you like the intel on? Tell me the producer, the wine and the vintage', 'ie. Château Latour 2005', 'wine');
       for (;;) {
-        const identity = await resolveWine(said);
+        // Token BEFORE the lookup (as the GoldLink path does), with the spinner
+        // showing: closing the sheet mid-lookup must not still navigate
+        // (owner bug sweep 2026-12-11).
         const t = chat.token();
+        const identity = await chat.working('Looking up that wine…', () => resolveWine(said));
         if (identity) {
           const label = [identity.producer, identity.wineName, identity.region, identity.vintage].filter(Boolean).join(' · ');
           await chat.working(`Building Wine Intel on ${label}…`, () => openIntel(identity, t),

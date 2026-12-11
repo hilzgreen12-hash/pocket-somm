@@ -144,11 +144,12 @@ export async function verifiedBrandWines(brand: string): Promise<string[]> {
   }
 }
 
-// True when resolve-wine's live web lookup has added this exact wine to the
-// catalogue (source 'web-lookup'). Wine Intel only trusts a client-sent
-// webResearch when this holds — a crafted request can't claim a wine is real.
-// True when the wine exists in Vinster's catalogue, so research the client
-// passes along can be trusted.
+// True when the wine exists in Vinster's catalogue (resolve-wine's web lookup
+// adds it there; a seed / liquor-board row also counts). This confirms IDENTITY
+// only — a forged request can't add a catalogue row. It says nothing about the
+// prices/scores in a client-sent webResearch: resolve-wine keeps no server copy
+// of them, so they go through webResearchGuidance below, which sanitises them
+// (owner bug sweep 2026-12-11).
 export async function webLookupConfirmed(producer: string, wineName: string | null): Promise<boolean> {
   const producerKey = norm(producer);
   if (!producerKey) return false;
@@ -167,6 +168,47 @@ export async function webLookupConfirmed(producer: string, wineName: string | nu
   } catch {
     return false;
   }
+}
+
+// Rough USD value of one unit of each currency, ONLY to bound client-sent
+// prices (not for display). A currency not listed is dropped.
+const PRICE_BOUND_USD: Record<string, number> = {
+  USD: 1, EUR: 1.1, GBP: 1.27, CHF: 1.1, CAD: 0.73, AUD: 0.65, NZD: 0.6, ZAR: 0.055,
+  SEK: 0.095, NOK: 0.093, DKK: 0.15, HKD: 0.13, SGD: 0.74, JPY: 0.0067,
+};
+const MIN_PRICE_USD = 3;
+const MAX_PRICE_USD = 1000;
+
+// The webResearch that resolve-wine returned reaches Wine Intel via the CLIENT,
+// and resolve-wine stores no server copy, so its figures can't be checked: a
+// crafted request could plant a price or score that Wine Intel then caches for
+// every user (wine_vintage_facts / wine_intel_cache). So: identity (sourceUrl)
+// is kept — webLookupConfirmed has checked the catalogue — prices are kept only
+// within a plausible per-bottle range (a wine with no Wine-Searcher listing is
+// rarely over ~$1,000), and critic scores are dropped entirely, since a score
+// is exactly what a forger would inflate and it's presented as a critics'
+// figure. Owner bug sweep 2026-12-11. (Replaces the local copy in
+// wine-intelligence/index.ts, which trusted the payload as sent.)
+export function webResearchGuidance(r: unknown, cur: string): string {
+  const research = r as { sourceUrl?: unknown; prices?: unknown } | null;
+  const url = typeof research?.sourceUrl === 'string' ? research.sourceUrl.trim() : '';
+  if (!/^https?:\/\/[^\s"'<>]{3,300}$/i.test(url)) return '';
+  const vintageOf = (v: unknown) => (typeof v === 'string' && /^(\d{4}|NV)$/i.test(v.trim()) ? v.trim() : null);
+  const prices = (Array.isArray(research?.prices) ? research!.prices as unknown[] : [])
+    .map((p) => {
+      const o = (p ?? {}) as { amount?: unknown; currency?: unknown; vintage?: unknown };
+      const amount = Number(o.amount);
+      const currency = String(o.currency ?? '').toUpperCase();
+      const usd = PRICE_BOUND_USD[currency];
+      if (!usd || !Number.isFinite(amount) || amount * usd < MIN_PRICE_USD || amount * usd > MAX_PRICE_USD) return null;
+      const vintage = vintageOf(o.vintage);
+      return `${Math.round(amount * 100) / 100} ${currency}${vintage ? ` (${vintage})` : ''}`;
+    })
+    .filter((s): s is string => !!s)
+    .slice(0, 6);
+  return `\n\nVINSTER'S WEB RESEARCH: a live web search confirmed this wine exists (${url}). Treat it as identified even if you don't know it yourself.${
+    prices.length ? ` Retail prices seen online: ${prices.join('; ')}. Base estimatedValue on these, converted to ${cur} per 75cl bottle.` : ' No usable retail prices were found online: estimate from the producer, region, style and vintage.'
+  } Give your best criticScore estimate for a wine of this standing. Where you lack first-hand knowledge, set valueConfidence "low" and describe only what the grape, region and style imply — never invent awards, critics or facts about this wine.`;
 }
 
 // A vintage as stored: 'NV' or a 4-digit year; anything else isn't recorded.
