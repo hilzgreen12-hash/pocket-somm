@@ -79,6 +79,47 @@ const SELOSSE_LIEUX_DITS: [RegExp, string][] = [
 ];
 
 const RULES: Rule[] = [
+  // Georges Remy (Bouzy) Les Quatre Terroirs / Les Vaudayants "No.22": base = 2000 + N
+  // (No.21 → 2021, No.22 → 2022; SIP Champagnes product pages).
+  {
+    producer: /georges remy/,
+    match: (w) => {
+      const m = w.match(/\bn[o°]\.?\s?(\d{2})\b/);
+      const y = m ? okYear(2000 + Number(m[1])) : null;
+      return y ? base(`No.${m![1]}`, y, '') : null;
+    },
+  },
+  // Pertois-Lebrun (Cramant) lieux-dits "No. 16": the 2016 harvest — a single-harvest
+  // release (No.16 → 2016, No.12 → 2012; SIP Champagnes).
+  {
+    producer: /pertois[- ]lebrun/,
+    match: (w) => {
+      const m = w.match(/\bn[o°]\.?\s?(\d{2})\b/);
+      const y = m ? okYear(2000 + Number(m[1])) : null;
+      if (!y) return null;
+      const info = base(`No.${m![1]}`, y, '');
+      info.note = `No.${m![1]}: wine from the ${y} harvest (Pertois-Lebrun number their lieu-dit releases by harvest).`;
+      info.promptLine = `\n- Edition: No.${m![1]} — Pertois-Lebrun's release from the ${y} harvest. Treat ${y} as its vintage for character, drinking window and scores, and mention it in the tasting notes.`;
+      return info;
+    },
+  },
+  // Goutorbe-Bouillot Rétrospective "80-16": a perpetual reserve begun in 19/20AA whose
+  // youngest wine is 20YY ("the youngest vintage being the last two numbers"; SIP).
+  {
+    producer: /goutorbe[- ]bouillot/,
+    match: (w) => {
+      const m = w.match(/\b(\d{2})\s?-\s?(\d{2})\b/);
+      if (!m || !/retrospective/.test(w)) return null;
+      const start = Number(m[1]) >= 50 ? 1900 + Number(m[1]) : 2000 + Number(m[1]);
+      const young = okYear(2000 + Number(m[2]));
+      if (!young) return null;
+      return {
+        kind: 'solera', edition: `${m[1]}-${m[2]}`, baseVintage: null, blendVintages: null, catalogWineName: null,
+        note: `Rétrospective ${m[1]}-${m[2]}: a perpetual reserve begun in ${start}, its youngest wine from ${young}.`,
+        promptLine: `\n- Edition: Rétrospective ${m[1]}-${m[2]} — a perpetual reserve begun in ${start} whose youngest wine is from ${young}. There is no single base year; describe it as a perpetual reserve spanning ${start}–${young}.`,
+      };
+    },
+  },
   // Lanson Le Black Création NNN: blends counted since the house's founding in
   // 1760, so base = 1760 + N (257 → 2017, 258 → 2018).
   {
