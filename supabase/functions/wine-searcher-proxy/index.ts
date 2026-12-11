@@ -248,9 +248,19 @@ async function canonicalQuery(query: string): Promise<string | null> {
     // Bourgogne Pinot Noir" shares only "Mark" with "Mark West Pinot Noir" and
     // was being looked up (and scored) as Mark West.
     const surname = producerDistinct.at(-1);
+    // A shared surname isn't enough when BOTH sides carry a distinctive word the
+    // other lacks: "Pierre Paillard Les Parcelles … Extra Brut" shares "Paillard"
+    // with "Bruno Paillard Extra Brut", but "Bruno" is missing from the query and
+    // "Pierre"/"Parcelles" from the catalogue wine — a different producer's
+    // different cuvée, priced at $291 instead of $63 (owner report 2026-12-11).
+    // "François et Emilie Mitjavile" → "François Mitjavile" still matches: every
+    // word of the catalogue producer is in the query.
+    const producerMissing = producerDistinct.some((pw) => !restDistinct.some((x) => closeWord(x, pw)));
+    const queryExtra = restDistinct.some((x) => !producerDistinct.some((pw) => closeWord(x, pw)));
+    const conflict = producerMissing && queryExtra;
     const sameProducer = rest.length === 0
       || rest.join(' ') === w.join(' ')
-      || (!!surname && restDistinct.some((x) => closeWord(x, surname)));
+      || (!!surname && !conflict && restDistinct.some((x) => closeWord(x, surname)));
     if (sameProducer) found.add(canon);
   }
   // Two different catalogue wines fit: too unsure to rename.

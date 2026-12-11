@@ -1657,8 +1657,11 @@ export default function LabelResultsScreen() {
     }
     if (intel.valueSource === 'wine-searcher') {
       body = intel.estimatedValueLow != null && intel.estimatedValueHigh != null && intel.estimatedValueLow !== intel.estimatedValueHigh
-        ? `Wine-Searcher values range from ${formatCurrency(intel.estimatedValueLow, userCurrency, { decimals: 0 })}–${formatCurrency(intel.estimatedValueHigh, userCurrency, { decimals: 0 })}${intel.priceScope === 'all-vintage' ? ', across all vintages (no price for this exact vintage).' : '.'}`
-        : `Wine-Searcher's live market value${intel.priceScope === 'all-vintage' ? ', averaged across all vintages (no price for this exact vintage).' : ' for this wine.'}`;
+        ? `Wine-Searcher's average of merchant listings worldwide, ranging from ${formatCurrency(intel.estimatedValueLow, userCurrency, { decimals: 0 })}–${formatCurrency(intel.estimatedValueHigh, userCurrency, { decimals: 0 })}${intel.priceScope === 'all-vintage' ? ', across all vintages (no price for this exact vintage).' : '.'}`
+        : `Wine-Searcher's average of merchant listings worldwide${intel.priceScope === 'all-vintage' ? ', across all vintages (no price for this exact vintage).' : ' for this wine.'}`;
+      // A market guide, not a stock check (owner, 2026-12-11): a wine can have a
+      // Wine-Searcher average yet no UK merchant selling it today.
+      body += "\n\nIt's a market guide, not a stock check — the wine may not be on sale near you right now. Where to Buy shows who has it in stock.";
     } else if (intel.valueSource === 'vinster' && intel.estimatedValue != null) {
       body = intel.valueConfidence === 'low'
         ? "This is Vinster's own estimate and there's no reliable market data for this bottle — treat it as a broad guide only. Rare, allocated or cult wines can sell for many times a typical regional price, so the real figure may be much higher."
@@ -2208,7 +2211,7 @@ export default function LabelResultsScreen() {
                 <Text style={wc.Small} numberOfLines={1}>
                   {[
                     intel.estimatedValueLow != null && intel.estimatedValueHigh != null ? `Range ${fmt(intel.estimatedValueLow)}–${fmt(intel.estimatedValueHigh)}` : null,
-                    intel.valueSource === 'wine-searcher' ? 'Wine-Searcher' : 'Vinster estimate',
+                    intel.valueSource === 'wine-searcher' ? 'Wine-Searcher avg.' : 'Vinster estimate',
                     fmtIntelDay(new Date().toISOString()),
                   ].filter(Boolean).join(' · ')}
                 </Text>
