@@ -2,6 +2,7 @@ import Anthropic from 'npm:@anthropic-ai/sdk';
 import { resolveCatalogKey, vintageKey, readVintageFacts, recordIdentifiedWine, verifiedProducerWines, verifiedBrandWines, webLookupConfirmed } from '../_shared/vintageFacts.ts';
 import { intelCacheKey, readIntelCache, saveIntelCache } from '../_shared/intelCache.ts';
 import { detectEdition } from '../_shared/nvEdition.ts';
+import { trustedRename } from '../_shared/renameGuard.ts';
 import { requireSignedIn } from '../_shared/auth.ts';
 import { checkRateLimit } from '../_shared/rateLimit.ts';
 
@@ -129,6 +130,17 @@ Return only the raw JSON — no markdown, no explanation.`;
     if (cacheKey) {
       const saved = await readIntelCache(cacheKey);
       if (saved) {
+        // A card saved before the rename guard may carry an invented name
+        // ("Les Mottelettes Ambonnay …") — check it the same way on reuse.
+        if (wineName && typeof saved.canonicalWineName === 'string' && saved.canonicalWineName.trim()
+          && !trustedRename({
+            labelWine: String(wineName), canonicalWine: saved.canonicalWineName, producer: String(producer),
+            canonicalProducer: typeof saved.canonicalProducer === 'string' ? saved.canonicalProducer : null,
+            context: [typeof region === 'string' ? region : null, grapeValue, styleValue],
+            verifiedWines: await verifiedProducerWines(String(producer)),
+          })) {
+          saved.canonicalWineName = String(wineName).trim();
+        }
         return new Response(JSON.stringify(saved), { headers: { 'Content-Type': 'application/json' } });
       }
     }
@@ -245,6 +257,21 @@ Return only the raw JSON — no markdown, no explanation.`;
       }), { headers: { 'Content-Type': 'application/json' } });
     }
     parsed.identified = true;
+    // RENAME GUARD (owner, 2026-12-11): the model's "correct" name may fix a
+    // garbled read, but must not make the label more specific than what's
+    // printed or swap in another cuvée — see _shared/renameGuard.ts. A rejected
+    // rename keeps the label's own name (never null: bulk Update would fall
+    // back to the producer's name).
+    if (wineName && typeof parsed.canonicalWineName === 'string' && parsed.canonicalWineName.trim()
+      && !trustedRename({
+        labelWine: String(wineName), canonicalWine: parsed.canonicalWineName, producer: String(producer),
+        canonicalProducer: typeof parsed.canonicalProducer === 'string' ? parsed.canonicalProducer : null,
+        context: [typeof region === 'string' ? region : null, grapeValue, styleValue],
+        verifiedWines: knownWines,
+      })) {
+      console.warn('wine-intelligence: rename rejected', JSON.stringify({ producer, wineName, canonical: parsed.canonicalWineName }));
+      parsed.canonicalWineName = String(wineName).trim();
+    }
     if (edition) {
       parsed.edition = edition.edition;
       parsed.baseVintage = edition.baseVintage;
