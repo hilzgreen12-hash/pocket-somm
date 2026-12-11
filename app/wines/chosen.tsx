@@ -12,7 +12,7 @@ import { findExistingReview } from '../../src/utils/reviewDedup';
 import { patchChosenWine, bulkDeleteChosenWines, clearChosenReview, deleteChosenWine } from '../../src/api/chosenWines';
 import { deleteLibraryFilter, type LibraryFilter } from '../../src/api/libraryFilters';
 import { getCachedLabelUri } from '../../src/api/labelImageCache';
-import { prepareImageBase64, scanLabel } from '../../src/api/label';
+import { prepareImageBase64, scanLabel, fetchAutoLabelUri } from '../../src/api/label';
 import { useChosenWines, useWineReviewCards } from '../../src/hooks/useChosenWines';
 import { useCellar, useArchive } from '../../src/hooks/useCellar';
 import { useAuth } from '../../src/hooks/useAuth';
@@ -353,6 +353,40 @@ export default function ChosenWinesScreen() {
   function closeDetail() {
     setDetailKey(null);
     if (arrivedForOneWine) returnToCaller();
+  }
+
+  // Review card → tap the wine name → "View Wine Intel" (owner, 2026-12-11): the
+  // cellar wine card when a bottle of this wine is in the cellar, else a Wine
+  // Intel card built for it (same flow as the restaurant visit's View Wine Intel).
+  function viewIntelFor(card: NonNullable<typeof detailCard>) {
+    const live = ownLive.find((w) => reviewIdentityKey(w) === card.identityKey);
+    setDetailKey(null);
+    if (live) {
+      setTimeout(() => router.push(`/cellar/${live.id}` as any), 300);
+      return;
+    }
+    const ls = useLabelStore.getState();
+    ls.reset();
+    ls.setWineDetailsConfirmed({
+      producer: card.producer ?? '',
+      region: card.region ?? '',
+      wineName: card.wineName || null,
+      vintage: card.vintage != null && String(card.vintage).trim() ? String(card.vintage) : 'NV',
+      ...(card.grape ? { grape: card.grape } : {}),
+    } as any);
+    ls.setIntelligence(null);
+    ls.setImageUri(null);
+    const photo = labelPathFor({ kind: 'review', card });
+    void (async () => {
+      try {
+        let img = photo ? await getCachedLabelUri(photo) : null;
+        if (!img) img = await fetchAutoLabelUri(card.producer, card.wineName);
+        if (img) useLabelStore.getState().setImageUri(img);
+      } catch { /* photoless */ }
+    })();
+    const head = card.chosenRows.find(chosenHasReview);
+    const backTo = encodeURIComponent(head ? `/wines/chosen?openReview=${head.id}` : '/wines/chosen');
+    setTimeout(() => router.push(`/label/results?context=intel&confirmed=1&gen=1&noRecent=1&backTo=${backTo}` as any), 300);
   }
 
   // The open card's last entry was deleted (or the wine otherwise left the
@@ -1091,6 +1125,7 @@ export default function ChosenWinesScreen() {
         onShare={() => { if (detailCard) void handleShareReview(detailCard); }}
         onAddPhoto={() => { if (detailCard) presentAddPhoto({ kind: 'review', card: detailCard }); }}
         onChangePhoto={() => { if (detailCard) presentAddPhoto({ kind: 'review', card: detailCard }, true); }}
+        onViewIntel={() => { if (detailCard) viewIntelFor(detailCard); }}
         onAddReview={() => {
           const card = detailCard; if (!card) return;
           returnToDetailRef.current = card.key;

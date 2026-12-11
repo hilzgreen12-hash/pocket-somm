@@ -34,7 +34,7 @@ function fmtDate(date: string | null): string {
 
 export function ReviewDetailModal({
   review, visible, onClose, onAddReview, onEditEntry, onDeleteEntry, thumbPath, onAddPhoto, onChangePhoto,
-  cellarBottles = 0, archiveBottles = 0, onShare, onNoteGenerated, onSavePersonalNote, communityStatus, onCommunity,
+  cellarBottles = 0, archiveBottles = 0, onShare, onNoteGenerated, onSavePersonalNote, communityStatus, onCommunity, onViewIntel,
 }: {
   review: UnifiedReview | null;
   visible: boolean;
@@ -46,6 +46,9 @@ export function ReviewDetailModal({
   onAddPhoto?: () => void;
   // Long-press the thumbnail: the Label pop-up (change / find online / remove).
   onChangePhoto?: () => void;
+  // Tap the wine name → "View Wine Intel": the caller opens the cellar wine card
+  // when the wine is in the cellar, else a Wine Intel card (owner, 2026-12-11).
+  onViewIntel?: () => void;
   cellarBottles?: number;
   archiveBottles?: number;
   onShare?: () => void;
@@ -133,6 +136,18 @@ export function ReviewDetailModal({
     }
   }
 
+  function openTitleMenu() {
+    const editImage = thumbPath ? onChangePhoto : onAddPhoto;
+    showAlert({
+      title: review!.title,
+      buttons: [
+        ...(onViewIntel ? [{ text: 'View Wine Intel', style: 'gold' as const, onPress: onViewIntel }] : []),
+        ...(editImage ? [{ text: 'Edit Image', onPress: editImage }] : []),
+        { text: 'Cancel', style: 'cancel' as const },
+      ],
+    });
+  }
+
   function confirmDeleteEntry(entry: UnifiedEntry) {
     const when = fmtDate(entry.dateIso);
     showAlert({
@@ -184,17 +199,19 @@ export function ReviewDetailModal({
             ) : (
               <AddPhotoThumb style={styles.headerThumb} radius={5} onPress={() => onAddPhoto?.()} />
             )}
-            <WineIdentityHeader
-              producer={review.producer}
-              wineName={review.wineName}
-              vintage={review.vintage}
-              region={review.region}
-              grape={review.grape}
-              align="left"
-              size="lg"
-              numberOfLinesName={3}
-              containerStyle={styles.headerIdentity}
-            />
+            {/* Tap the wine name → View Wine Intel / Edit Image (owner, 2026-12-11). */}
+            <TouchableOpacity style={styles.headerIdentity} onPress={openTitleMenu} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel="Wine options">
+              <WineIdentityHeader
+                producer={review.producer}
+                wineName={review.wineName}
+                vintage={review.vintage}
+                region={review.region}
+                grape={review.grape}
+                align="left"
+                size="lg"
+                numberOfLinesName={3}
+              />
+            </TouchableOpacity>
           </View>
 
           <View style={styles.rule} />
