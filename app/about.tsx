@@ -18,29 +18,29 @@ interface Section {
 const SECTIONS: Section[] = [
   {
     title: 'How Home Works',
-    body: 'Home is your main tab. Point the camera at a single wine label (or upload a photo) for instant Wine Intel: critic scores, tasting notes, drinking windows, and what the bottle is worth today — then save it straight to your reviews or your cellar. Scan a restaurant wine list and Vinster reads it with AI-powered optical character recognition, scores every wine against your preferences — wine type, style, budget, and food pairing — and surfaces your best match. No label to hand? Manually Search a Wine to find the bottle in Vinster\'s catalogue, or type the details in yourself.\n\nBeneath, Home keeps a carousel of your Recent Scans, a Drink Soon shelf of cellar bottles hitting their peak, and — coming soon — Community Musings from across the Vinster community.',
+    body: 'Home is your main tab. Point the camera at a single wine label (or upload a photo) for instant Wine Intel: critic scores, tasting notes, drinking windows, and what the bottle is worth today — then save it straight to your reviews or your cellar. Scan a restaurant wine list and Vinster reads it with AI-powered optical character recognition, scores every wine against your preferences — wine type, style, budget, and food pairing — and surfaces your best match. No label to hand? Manually Search a Wine to find the bottle in Vinster\'s catalogue, or type the details in yourself.\n\nMarket prices and critic scores come from Wine-Searcher wherever it lists the wine; where it doesn\'t, Vinster gives its own estimate and tells you so. Numbered Champagne releases — such as Les Parcelles XIX or Krug\'s 171ème Édition — are read for their base year, and Vinster tailors the intel to that edition.\n\nBeneath, Home keeps your Label Scan Library and Cellar Insights — Last Call bottles to drink soon, wines running low, your most collected, and more.',
     subsections: [
       {
         title: 'How Recommendations Are Scored',
-        body: 'When Vinster scores a wine list, wines are ranked in this order:\n\n1. Average critic score, sourced via deep AI from respected global wine critics, calculated and delivered — wines below 85 are filtered out\n2. Vintage quality for the specific appellation\n3. Value for money vs. market price\n4. Application of your saved preferences — the more you input, the more tailored the results',
+        body: 'When Vinster scores a wine list, wines are ranked in this order:\n\n1. Average critic score — from Wine-Searcher where available, otherwise Vinster\'s own assessment of respected global critics — wines below 85 are filtered out\n2. Vintage quality for the specific appellation\n3. Value for money vs. market price\n4. Application of your saved preferences — the more you input, the more tailored the results',
       },
     ],
   },
   {
     title: 'How Review Works',
-    body: 'The Review tab is your record of everything you\'ve tasted. Every wine you pick from a restaurant\'s list and every restaurant you dine at is saved here automatically — as Your Wine Reviews and Your Restaurant Reviews — for you to rate and revisit any time. You can also add a wine or restaurant review by hand with + Add.',
+    body: 'The Review tab is your record of everything you\'ve tasted. Every wine you pick from a restaurant\'s list and every restaurant you dine at is saved here automatically — as Your Wine Reviews and Your Restaurant Reviews — for you to rate and revisit any time, alongside the Lineups of memorable nights. Add a wine or restaurant review by hand with + Add, review the same wine as often as you like, and edit or delete any entry.\n\nOpen a wine review and tap the wine\'s name to View Wine Intel — or its cellar card, if the bottle is in your cellar — or to change its image.',
   },
   {
     title: 'How Pair Works',
-    body: 'Two ways to pair. Start with a wine and Vinster generates original, chef-inspired dishes crafted to its flavour profile — each with a full recipe; or start with a recipe and Vinster finds the wine to match, from your cellar or beyond. Either flow works around the dietary needs and preferences you set on the You tab (or adjust per search), and you can keep the recipes and pairing notes you love in Your Cookbook.',
+    body: 'Two ways to pair. Start with a wine and Vinster generates original, chef-inspired dishes crafted to its flavour profile — each with a full recipe; or start with a recipe and Vinster finds the wine to match, from your cellar or beyond. Either flow works around the dietary needs and preferences you set on the You tab (or adjust per search), and you can keep the recipes and pairing notes you love in Your Cookbook. Prefer to just say it? Use Voice Command on the Pair and Cellar tabs.',
   },
   {
     title: 'How Cellar Works',
-    body: 'Scan a label or enter a wine by hand to add it to your cellar, and Vinster fills in the details on the spot — critic scores, drinking windows, grape variety, tasting notes, and what each bottle is worth today.\n\nBeyond tracking what you own, the Cellar gives you:\n\n• Your Wines At Home — virtual racks and fridges that mirror your real storage, so you always know where a bottle lives\n• Your Cellar Statistics — total bottles, what you paid versus what your cellar is worth today, and breakdowns by region and style\n• A per-bottle purchase price alongside Vinster\'s estimated current value\n• Personal notes and your own tasting reviews per bottle — dictated hands-free if you like\n• Your Cellar Archive for bottles you\'ve drunk, gifted, or otherwise removed — with the date and a note on each\n• Drinking-window guidance so you always open a bottle at the right time',
+    body: 'Scan a label or enter a wine by hand to add it to your cellar, and Vinster fills in the details on the spot — critic scores, drinking windows, grape variety, tasting notes, and what each bottle is worth today.\n\nBeyond tracking what you own, the Cellar gives you:\n\n• Your Wines At Home — virtual racks, fridges, wine bins and alternative cellars that mirror your real storage, so you always know where a bottle lives\n• Add a Lineup — photograph several bottles at once and add them in one go\n• Your Cellar Statistics — total bottles, what you paid versus what your cellar is worth today, and breakdowns by region and style\n• A per-bottle purchase price alongside the current market value, with Where to Buy links when you want more\n• Personal notes and your own tasting reviews per bottle — dictated hands-free if you like\n• Your Cellar Archive for bottles you\'ve drunk, gifted, or otherwise removed — with the date and a note on each\n• Drinking-window guidance so you always open a bottle at the right time\n• A shared household cellar — invite the people you live with to see and manage the same cellar',
     subsections: [
       {
         title: 'How Your Wines At Home Works',
-        body: 'Set up racks and fridges under Your Wines At Home to mirror your real storage. Map each bottle to a slot so you can see at a glance where it lives, tap a bottle to view its notes, and move or remove it as you work your way through the cellar.',
+        body: 'Set up racks, fridges, wine bins and alternative cellars under Your Wines At Home to mirror your real storage. One wine stays one line in your cellar list however its bottles are spread. Map each bottle to a rack or fridge slot so you can see at a glance where it lives, keep loose bottles in a bin, tap a bottle to view its notes, and move bottles between any of them as you work your way through the cellar. Wines held in external storage can be moved home whenever they arrive.',
       },
     ],
   },
@@ -55,8 +55,12 @@ const SECTIONS: Section[] = [
     ],
   },
   {
+    title: 'How Gather Works',
+    body: 'Gather is the home of the Vinster community. Share a wine or restaurant review — or all your wine reviews at once — choose a username, and see the latest reviews from other members. Community features are rolling out now.',
+  },
+  {
     title: 'Vinster\'s Review of You',
-    body: 'As you scan, cellar, rate, and cook, Vinster sketches your alter-ego — a witty character profile drawn from your tastes that grows and shifts as your palate broadens. You\'ll find it on the Review tab under "Vinster\'s Review of You": read it, share it with friends or the Vinster community, and browse every sketch Vinster has ever drawn for you.',
+    body: 'As you scan, cellar, rate, and cook, Vinster sketches your alter-ego — a witty character profile drawn from your tastes that grows and shifts as your palate broadens. You\'ll find it on the Review tab under "Vinster\'s Review of You": read it, share it with friends or the Vinster community, and browse every sketch Vinster has ever drawn for you. Vinster also learns your taste as you go — Vinster\'s Observations on the You tab — and uses it to steer its picks.',
   },
   {
     title: 'Your Preferences',
@@ -64,11 +68,11 @@ const SECTIONS: Section[] = [
   },
   {
     title: 'Privacy & Data',
-    body: 'Your cellar, preferences, and scan history are stored securely in your personal account and never shared. Wine list images are processed by our AI and discarded immediately — they are not stored.',
+    body: 'Your cellar, preferences, reviews and scan history — including the label photos you take — are stored securely in your personal account and never shared, unless you choose to share a review to the community or invite someone into a shared household cellar. Wine list images are processed by our AI and are not stored.',
   },
   {
     title: 'Powered By',
-    body: 'Vinster uses Claude (Anthropic) for AI recommendations and recipe generation, and Supabase for secure data storage and authentication.',
+    body: 'Vinster uses Claude (Anthropic) for AI recommendations and recipe generation, Wine-Searcher for market prices and critic scores, and Supabase for secure data storage and authentication.',
   },
 ];
 
