@@ -1,6 +1,5 @@
 import { AppState } from 'react-native';
 import { Directory, File, Paths } from 'expo-file-system';
-import * as Application from 'expo-application';
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
 import { persistQueryClientRestore, persistQueryClientSave, type PersistQueryClientOptions, type Persister } from '@tanstack/react-query-persist-client';
 import type { Query, QueryClient } from '@tanstack/react-query';
@@ -21,6 +20,9 @@ import { getCellarContext } from './cellarContext';
 // useAuth).
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
+// Version of the saved-list format. Bump it in a build that changes the shape
+// of any persisted query's data; otherwise updates keep users' saved lists.
+const CACHE_SCHEMA = 1;
 // Saves are batched: at most one every SAVE_EVERY_MS, however busy the cache.
 const SAVE_EVERY_MS = 2000;
 const RESTORE_TIMEOUT_MS = 3000;
@@ -145,8 +147,10 @@ const persister: Persister = {
 const persistOptions: Omit<PersistQueryClientOptions, 'queryClient'> = {
   persister,
   maxAge: WEEK,
-  // A new build may change what a query returns — start fresh after updates.
-  buster: `${Application.nativeApplicationVersion ?? ''}-${Application.nativeBuildVersion ?? ''}`,
+  // Saved lists survive app updates (owner, 2026-12-11): they're shown at once
+  // and refetched in the background anyway. Bump CACHE_SCHEMA only in a build
+  // that changes the SHAPE of a saved query's data, so old copies are dropped.
+  buster: `schema-${CACHE_SCHEMA}`,
   dehydrateOptions: { shouldDehydrateQuery: shouldPersist, shouldDehydrateMutation: () => false },
 };
 
