@@ -1,9 +1,18 @@
+import { Dimensions } from 'react-native';
+
 // Warm terracotta, a notch deeper than the previous #945e5c so the
 // crisp white text and vivid gold pop more.
 const BACKGROUND = '#7F4F4C';
 
 // Home page carousel tiles: smaller, with a plain white outline (no inset frame).
-export const HOME_TILE = { w: 190, h: 134 };
+// Sized like the Search & Discover pair (owner, 2026-12-11): two tiles fit
+// exactly between the page margins (spacing.xl = 32 each side, spacing.md = 16
+// gap), so a carousel's tiles line up under that pair and none is cut in half
+// at the screen edge. Never larger than the original 190 × 134.
+const TILE_MAX = { w: 190, h: 134 };
+const fitW = Math.floor((Dimensions.get('window').width - 32 * 2 - 16) / 2);
+const tileW = fitW >= 120 ? Math.min(TILE_MAX.w, fitW) : TILE_MAX.w;
+export const HOME_TILE = { w: tileW, h: Math.round(tileW * (TILE_MAX.h / TILE_MAX.w)) };
 
 export const colors = {
   background: BACKGROUND,
