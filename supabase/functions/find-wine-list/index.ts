@@ -49,7 +49,10 @@ const WINE_FIELDS = `For each wine return a JSON object with these fields:
   Infer it from the list's SECTION HEADINGS first, then the grape, then the
   wine name/style. Use "rose" (no accent) for rosé and "sparkling" for
   Champagne, Crémant, Cava, Prosecco etc. null only if impossible to tell.
-- vintage: 4-digit year as integer, or null if non-vintage (number | null)
+- vintage: 4-digit year as integer, or null if non-vintage (number | null).
+  TWO VINTAGES: when the list gives two years for one wine ("2023/24",
+  "2023/2024", "2019/22", "2023-24") the restaurant may serve either — return
+  the YOUNGER (later) year as the vintage (2023/24 → 2024, 2019/22 → 2022).
 - menuPrice: the STANDARD 75cl BOTTLE price as listed (number | null). A bare
   number in the price position is the price ("45,00" → 45). Never use the
   vintage, a bin number, a bottle size (75cl, Magnum) or an ABV as the price.

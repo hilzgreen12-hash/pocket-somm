@@ -28,7 +28,10 @@ const WINE_FIELDS = `For each wine return a JSON object with these fields:
   Use "rose" (no accent) for rosé/pink wines and "sparkling" for Champagne,
   Crémant, Cava, Prosecco, and other sparkling wines. Only use null when the
   colour is genuinely impossible to determine. (string | null)
-- vintage: 4-digit year as integer, or null if non-vintage (number | null)
+- vintage: 4-digit year as integer, or null if non-vintage (number | null).
+  TWO VINTAGES: when the list gives two years for one wine ("2023/24",
+  "2023/2024", "2019/22", "2023-24") the restaurant may serve either — return
+  the YOUNGER (later) year as the vintage (2023/24 → 2024, 2019/22 → 2022).
 - menuPrice: numeric price as listed on the menu, null if not shown (number | null).
   A BARE NUMBER in the price position IS the price, even with no currency
   symbol — most European lists print "70" or "115" or "45,00" with no €/£.

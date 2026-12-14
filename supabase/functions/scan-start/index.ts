@@ -217,13 +217,33 @@ function toNum(v: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+// A vintage as printed. Two years for one wine ("2023/24", "2023/2024",
+// "2019/22", "2023-24") mean the restaurant may serve either — Vinster assesses
+// the YOUNGER (later) one (owner, 2026-12-15). Stripping the slash used to turn
+// "2023/24" into 202324 and drop the vintage altogether.
+function parseVintage(v: unknown): number | null {
+  if (typeof v === 'number') return Number.isFinite(v) && v >= 1900 && v <= 2100 ? Math.round(v) : null;
+  if (typeof v !== 'string') return null;
+  const t = v.trim();
+  const pair = t.match(/\b((?:19|20)\d{2})\s*[\/–—-]\s*(\d{2}|(?:19|20)\d{2})\b/);
+  if (pair) {
+    const a = Number(pair[1]);
+    let b = Number(pair[2]);
+    if (pair[2].length === 2) b = Math.floor(a / 100) * 100 + b + (b < a % 100 ? 100 : 0);
+    const later = Math.max(a, b);
+    return later >= 1900 && later <= 2100 && later - a <= 10 ? later : a;
+  }
+  const one = t.match(/\b((?:19|20)\d{2})\b/);
+  return one ? Number(one[1]) : null;
+}
+
 // One wine row, made safe for the filters: numeric price and vintage, a name.
 function cleanWine(w: any): ExtractedWine | null {
   if (!w || typeof w !== 'object') return null;
   const name = typeof w.name === 'string' ? w.name.trim() : '';
   const producer = typeof w.producer === 'string' ? w.producer.trim() : '';
   if (!name && !producer) return null;
-  const vintage = toNum(w.vintage);
+  const vintage = parseVintage(w.vintage);
   const cur = typeof w.currency === 'string' && /^[A-Za-z]{3}$/.test(w.currency.trim()) ? w.currency.trim().toUpperCase() : '';
   return {
     ...w,
