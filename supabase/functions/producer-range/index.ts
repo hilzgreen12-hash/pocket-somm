@@ -51,6 +51,10 @@ Deno.serve(async (req) => {
     // vs "Domaine Leflaive") doesn't leak in.
     let catalogLines: string[] = [];
     let catalogOk = false;
+    // Names that must never appear in a range (owner, 2026-12-14): catalogue rows
+    // marked not real ("Dom Pérignon Blanc de Blancs") and old-label aliases
+    // ("Oenothèque", now P2) — the lookup returns every status, so filter here.
+    const excludedNames = new Set<string>();
     try {
       const { data: rows, error } = await admin.rpc('catalog_producer_wines', { p: String(producer), lim: 40 });
       if (error) throw error;
@@ -58,7 +62,20 @@ Deno.serve(async (req) => {
       if (Array.isArray(rows) && rows.length) {
         const topSim = Number(rows[0].sim) || 0;
         const cutoff = Math.max(0.4, topSim - 0.15);
-        const kept = rows.filter((r: any) => (Number(r.sim) || 0) >= cutoff);
+        let kept = rows.filter((r: any) => (Number(r.sim) || 0) >= cutoff);
+        const producers = Array.from(new Set(kept.map((r: any) => String(r.producer))));
+        const { data: statusRows } = await admin.from('wines_catalog')
+          .select('producer, wine_name, verification_status, verification_notes')
+          .in('producer', producers);
+        const bad = new Set<string>();
+        for (const r of (statusRows ?? []) as any[]) {
+          const notes = String(r.verification_notes ?? '');
+          if (r.verification_status === 'implausible' || /^(Former|Alternative)/i.test(notes) || /Former \/ alternative label name|Former label name/i.test(notes)) {
+            bad.add(`${r.producer}\u0000${r.wine_name ?? ''}`);
+            if (r.wine_name) excludedNames.add(rangeKey(String(r.wine_name), String(r.producer)));
+          }
+        }
+        kept = kept.filter((r: any) => !bad.has(`${r.producer}\u0000${r.wine_name ?? ''}`));
         catalogLines = Array.from(new Set(
           kept.map((r: any) => `- ${r.producer} — ${r.wine_name}`),
         )).slice(0, 40);
@@ -173,7 +190,11 @@ If you do not genuinely recognise the producer, or cannot confidently identify t
         isThis: w?.isThis === true,
         grouped: w?.grouped === true,
       }))
-      .filter((w: RangeWine) => w.wineName);
+      .filter((w: RangeWine) => w.wineName)
+      // Never a not-real or old-label name, even if the model adds one.
+      .filter((w: RangeWine) => w.isThis || !excludedNames.has(rangeKey(w.wineName, String(producer))));
+    // Entry level first, flagship last — a stable ladder (owner, 2026-12-14).
+    wines = wines.map((w, i) => ({ w, i })).sort((a, b) => a.w.band - b.w.band || a.i - b.i).map(({ w }) => w);
 
     // Cap the list, but top-tier wines are the most intriguing — so when trimming
     // drop the LOWEST-band (entry) wines first, always keeping the scanned wine,
@@ -227,6 +248,13 @@ function lineKey(s: string): string {
 // The cached row carries an internal catalogue snapshot; the app never sees it.
 function publicRange(r: any): { wines: unknown[]; summary: string | null } {
   return { wines: Array.isArray(r?.wines) ? r.wines : [], summary: r?.summary ?? null };
+}
+
+// A wine name reduced for matching: no accents, no producer-ish prefix words.
+function rangeKey(name: string, producer: string): string {
+  const plain = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const prod = new Set(plain(producer).split(' ').filter(Boolean));
+  return plain(name).split(' ').filter((w) => w && !prod.has(w)).join(' ');
 }
 
 // Coerce band to an integer in [1, 5]; default the middle when unparseable.

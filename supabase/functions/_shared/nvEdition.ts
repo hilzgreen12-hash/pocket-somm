@@ -295,6 +295,17 @@ const RULES: Rule[] = [
   {
     producer: /dom perignon/,
     match: (w, _raw, vintage) => {
+      // Oenothèque: the late-release label for vintages up to 1996; P2 replaced
+      // it from 1998 (owner 2026-12-14; Decanter).
+      if (/oenotheque/.test(w)) {
+        const v = vintage && /^\d{4}$/.test(vintage) ? vintage : null;
+        const rose = /\brose\b/.test(w);
+        return {
+          kind: 'plenitude', edition: 'Oenothèque', baseVintage: null, blendVintages: null, catalogWineName: null,
+          note: `Oenothèque${rose ? ' Rosé' : ''}: Dom Pérignon's late-release label for vintages up to 1996 — from the 1998 vintage these releases are called P2${rose ? ' Rosé' : ''}.`,
+          promptLine: `\n- Release: Oenothèque${rose ? ' Rosé' : ''} — ${v ? `the ${v} vintage` : 'a vintage'} held back for a later release after extended lees ageing (the label used for vintages up to 1996; from 1998 the same release is called P2). Treat it as a DIFFERENT release from the standard ${v ?? ''} Dom Pérignon, with its own scores, value and drinking window.`,
+        };
+      }
       const m = w.match(/\bp\s?([23])\b|plenitude\s*(2|3|ii|iii|deux|trois)\b/);
       if (!m) return null;
       const t = m[1] ?? m[2];
