@@ -83,7 +83,9 @@ export async function addLocationPlacement(
   if (existing) {
     const { data: changed, error } = await supabase
       .from('cellar_placements')
-      .update({ quantity: (existing.quantity ?? 0) + quantity })
+      // Bottles added to a wine already here bring it back to the top of the
+      // alt cellar's list (newest first) — the table has no updated_at.
+      .update({ quantity: (existing.quantity ?? 0) + quantity, created_at: new Date().toISOString() })
       .eq('id', existing.id)
       .select('id');
     if (error) throw error;
@@ -348,9 +350,10 @@ export async function fetchLocationPlacementRows(locationId: string): Promise<Lo
       .select(COLS)
       .eq('storage_location_id', locationId)
       .eq('kind', 'location')
-      // Add-order: oldest placement first, so wines land in the order they were
-      // added to this alt cellar (incl. via a filter case) rather than arbitrarily.
-      .order('created_at', { ascending: true })
+      // Most recently added first (owner, 2026-12-14): a wine moved or added
+      // here appears at the TOP of the alt cellar's list. A top-up of a wine
+      // already here counts as an add (see addLocationPlacement).
+      .order('created_at', { ascending: false })
       .order('id', { ascending: true })
       .range(from, to) as any);
   if (rows.length === 0) return [];
