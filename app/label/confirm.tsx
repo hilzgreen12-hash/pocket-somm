@@ -95,6 +95,9 @@ export default function LabelConfirmScreen() {
   // After picking a wine from the predictive search, the vintage still isn't set
   // (the search has no vintage), so flag the field gold until the user fills it.
   const [highlightVintage, setHighlightVintage] = useState(false);
+  // Search pick with no year: ask for the vintage ONLY (owner, 2026-12-14) —
+  // picking a wine is the confirmation, so the full form stays hidden.
+  const [vintageOnly, setVintageOnly] = useState(false);
   const [loading, setLoading] = useState(false);
 
   // Manual entry starts with a blank "+ Add" thumbnail: clear any leftover scan
@@ -245,20 +248,28 @@ export default function LabelConfirmScreen() {
     } catch { /* best-effort — no thumbnail is fine */ }
   }
 
-  async function handleConfirm() {
+  // `over`: the values a search pick just set — state hasn't updated yet when
+  // the pick confirms straight away.
+  async function handleConfirm(over?: { producer: string; wineName: string; region: string; style: string; grape: string; vintage: string }) {
+    const vProducer = over?.producer ?? producer;
+    const vRegion = over?.region ?? region;
+    const vWineName = over?.wineName ?? wineName;
+    const vStyle = over?.style ?? style;
+    const vGrape = over?.grape ?? grape;
+    const vVintage = over?.vintage ?? vintage;
     // Wine Intel works the region out itself, so only the cellar / review flows
     // (which store it) insist on one.
     const regionNeeded = context !== 'intel';
     // Typed in the search bar, no suggestion picked, fields still hidden: open
     // them with the typed text as the Producer rather than complaining about a
     // field the user can't see.
-    if (isManual && !showFields && !producer.trim()) {
+    if (!over && isManual && !showFields && !vintageOnly && !vProducer.trim()) {
       const typed = searchText.trim();
       if (typed) setProducer(typed);
       setManualOpen(true);
       return;
     }
-    if (!producer.trim() || (regionNeeded && !region.trim())) {
+    if (!vProducer.trim() || (regionNeeded && !vRegion.trim())) {
       showAlert({
         title: 'Missing details',
         body: regionNeeded ? 'Producer and region are required.' : 'Please enter the producer.',
@@ -266,19 +277,19 @@ export default function LabelConfirmScreen() {
       return;
     }
     // A 4-digit year or NV — "19" or "2O19" isn't sent on as a vintage.
-    const confirmedVintage = normaliseVintage(vintage);
+    const confirmedVintage = normaliseVintage(vVintage);
     if (!confirmedVintage) {
       showAlert({ title: 'Enter a 4-digit year or NV', body: 'e.g. 2018, or NV for a non-vintage wine.' });
       return;
     }
 
     const confirmed: WineDetailsComplete = {
-      producer: producer.trim(),
-      region: region.trim(),
-      wineName: wineName.trim() || null,
+      producer: vProducer.trim(),
+      region: vRegion.trim(),
+      wineName: vWineName.trim() || null,
       vintage: confirmedVintage,
-      style: style.trim() || null,
-      grape: grape.trim() || wineDetails?.grape || null,
+      style: vStyle.trim() || null,
+      grape: vGrape.trim() || wineDetails?.grape || null,
       // Pass any bottle size the scanner read off the label straight
       // through to /label/results so the Add modal can pre-populate the
       // picker. The user can still adjust it on that screen.
@@ -634,6 +645,25 @@ export default function LabelConfirmScreen() {
             setRegion(r.region ?? '');
             setStyle(r.style ?? '');
             setGrape(r.grape ?? '');
+            // Picking a wine IS the confirmation (owner, 2026-12-14): with a
+            // year it goes straight on; without one, only the vintage is asked.
+            // Rack/fridge slots keep the form (the bottle format is chosen
+            // there), as does a cellar/review add whose pick has no region.
+            const pickedVintage = r.vintage || vintage.trim();
+            const regionMissing = context !== 'intel' && !(r.region ?? '').trim();
+            if (!isPlaceRack && !regionMissing) {
+              if (pickedVintage && normaliseVintage(pickedVintage)) {
+                if (r.vintage) setVintage(r.vintage);
+                Keyboard.dismiss();
+                void handleConfirm({ producer: r.producer, wineName: r.wineName ?? '', region: r.region ?? '', style: r.style ?? '', grape: r.grape ?? '', vintage: pickedVintage });
+                return;
+              }
+              setVintageOnly(true);
+              setHighlightVintage(true);
+              setManualOpen(false);
+              setTimeout(() => vintageInputRef.current?.focus(), 300);
+              return;
+            }
             // A vintage typed into the search ("… 2009") fills the vintage field.
             if (r.vintage) setVintage(r.vintage);
             else if (!vintage.trim()) setHighlightVintage(true);
@@ -647,6 +677,24 @@ export default function LabelConfirmScreen() {
             setManualOpen(true);
           }} />
           <ManualInputToggle open={manualOpen} onToggle={() => setManualOpen((v) => !v)} />
+          {vintageOnly && !manualOpen ? (
+            <>
+              <Text style={styles.label}>{[producer, wineName && wineName !== producer ? wineName : null].filter(Boolean).join(' · ')}</Text>
+              <Text style={styles.label}>Vintage</Text>
+              <TextInput
+                ref={vintageInputRef}
+                style={[styles.input, highlightVintage && styles.inputHighlight]}
+                value={vintage}
+                returnKeyType="done"
+                onChangeText={(t) => { setVintage(t); if (highlightVintage) setHighlightVintage(false); }}
+                onSubmitEditing={() => { void handleConfirm(); }}
+                placeholder="e.g. 2019 or NV"
+                placeholderTextColor={colors.textMuted}
+                keyboardType="default"
+                maxLength={4}
+              />
+            </>
+          ) : null}
         </>
       ) : null}
 
@@ -728,7 +776,7 @@ export default function LabelConfirmScreen() {
 
       <TouchableOpacity
         style={[styles.button, (loading || placing) && styles.buttonDisabled]}
-        onPress={handleConfirm}
+        onPress={() => { void handleConfirm(); }}
         disabled={loading || placing}
       >
         <Text style={styles.buttonText}>
