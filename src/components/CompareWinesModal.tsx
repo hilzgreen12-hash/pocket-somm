@@ -13,8 +13,10 @@ import { colors, spacing } from '../constants/theme';
 import { fonts } from '../constants/fonts';
 
 // Compare Wines or Vintages — pick 2 to 4 wines. Each row is the catalogue
-// search (same as Manual Input) with a camera button to scan a label instead;
-// a picked wine then only needs its vintage.
+// search (same as Manual Input) with a camera button to scan a label instead.
+// The vintage is typed WITH the name ("Château Margaux 2015") — there is no
+// separate vintage box (owner, 2026-12-14). "Compare producers without a
+// specific vintage" drops the vintage altogether.
 
 const MAX_WINES = 4;
 
@@ -27,9 +29,10 @@ const isVintage = (v: string) => /^(19|20)\d{2}$/.test(v.trim()) || /^nv$/i.test
 export function CompareWinesModal({ visible, onClose, onConfirm }: {
   visible: boolean;
   onClose: () => void;
-  onConfirm: (wines: CompareWineInput[]) => void;
+  onConfirm: (wines: CompareWineInput[], producers: boolean) => void;
 }) {
   const [rows, setRows] = useState<Row[]>([emptyRow(), emptyRow()]);
+  const [producers, setProducers] = useState(false);
   const [active, setActive] = useState<number | null>(null);
   const [results, setResults] = useState<WineSearchResult[]>([]);
   const [loading, setLoading] = useState(false);
@@ -37,7 +40,7 @@ export function CompareWinesModal({ visible, onClose, onConfirm }: {
 
   // Fresh form each time it opens.
   useEffect(() => {
-    if (visible) { setRows([emptyRow(), emptyRow()]); setActive(null); setResults([]); }
+    if (visible) { setRows([emptyRow(), emptyRow()]); setActive(null); setResults([]); setProducers(false); }
   }, [visible]);
 
   const update = (i: number, patch: Partial<Row>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
@@ -65,7 +68,8 @@ export function CompareWinesModal({ visible, onClose, onConfirm }: {
   function pick(i: number, r: WineSearchResult) {
     update(i, {
       picked: { producer: r.producer, wineName: r.wineName, region: r.region, grape: r.grape },
-      vintage: r.vintage ?? '',
+      // The year typed with the name, when the result itself carries none.
+      vintage: r.vintage ?? rows[i].query.match(/\b(19|20)\d{2}\b/)?.[0] ?? (/\bnv\b/i.test(rows[i].query) ? 'NV' : ''),
       query: '',
     });
     setActive(null);
@@ -106,12 +110,15 @@ export function CompareWinesModal({ visible, onClose, onConfirm }: {
     }
   }
 
-  const ready = rows.filter((r) => r.picked && isVintage(r.vintage));
-  const canConfirm = ready.length >= 2 && rows.every((r) => !r.picked || isVintage(r.vintage));
+  const ready = rows.filter((r) => r.picked && (producers || isVintage(r.vintage)));
+  const canConfirm = ready.length >= 2 && rows.every((r) => !r.picked || producers || isVintage(r.vintage));
 
   function confirm() {
     if (!canConfirm) return;
-    onConfirm(ready.map((r) => ({ ...r.picked!, vintage: /^nv$/i.test(r.vintage.trim()) ? 'NV' : r.vintage.trim() })));
+    onConfirm(ready.map((r) => ({
+      ...r.picked!,
+      vintage: producers ? '' : /^nv$/i.test(r.vintage.trim()) ? 'NV' : r.vintage.trim(),
+    })), producers);
   }
 
   return (
@@ -143,7 +150,7 @@ export function CompareWinesModal({ visible, onClose, onConfirm }: {
                   <>
                     <View style={styles.pickedBox}>
                       <View style={{ flex: 1 }}>
-                        <Text style={styles.pickedName} numberOfLines={2}>{wineHeaderLine(r.picked.producer, r.picked.wineName, null)}</Text>
+                        <Text style={styles.pickedName} numberOfLines={2}>{wineHeaderLine(r.picked.producer, r.picked.wineName, producers ? null : (isVintage(r.vintage) ? (/^nv$/i.test(r.vintage) ? 'NV' : r.vintage) : null))}</Text>
                         {tidyWineRegion(r.picked.region) || r.picked.grape ? (
                           <Text style={styles.pickedMeta} numberOfLines={1}>{[tidyWineRegion(r.picked.region), r.picked.grape].filter(Boolean).join(' · ')}</Text>
                         ) : null}
@@ -152,19 +159,9 @@ export function CompareWinesModal({ visible, onClose, onConfirm }: {
                         <Text style={styles.clear}>✕</Text>
                       </TouchableOpacity>
                     </View>
-                    <View style={styles.vintageRow}>
-                      <Text style={styles.vintageLabel}>Vintage</Text>
-                      <TextInput
-                        style={[styles.vintageInput, r.vintage.trim() && !isVintage(r.vintage) && { borderColor: colors.gold }]}
-                        value={r.vintage}
-                        onChangeText={(t) => update(i, { vintage: t.replace(/[^0-9a-zA-Z]/g, '').slice(0, 4) })}
-                        placeholder="e.g. 2019 or NV"
-                        placeholderTextColor={colors.textMuted}
-                        autoCapitalize="characters"
-                        autoCorrect={false}
-                        maxLength={4}
-                      />
-                    </View>
+                    {!producers && !isVintage(r.vintage) ? (
+                      <Text style={styles.vintageHint}>No vintage — tap ✕ and search again with the year, e.g. “{r.picked.wineName || r.picked.producer} 2015”, or tick the box below to compare producers.</Text>
+                    ) : null}
                   </>
                 ) : (
                   <>
@@ -175,7 +172,7 @@ export function CompareWinesModal({ visible, onClose, onConfirm }: {
                         value={r.query}
                         onChangeText={(t) => { update(i, { query: t }); setActive(i); }}
                         onFocus={() => setActive(i)}
-                        placeholder="Search a wine"
+                        placeholder="Search a wine and vintage"
                         placeholderTextColor={colors.textMuted}
                         autoCapitalize="words"
                         autoCorrect={false}
@@ -220,10 +217,15 @@ export function CompareWinesModal({ visible, onClose, onConfirm }: {
               </TouchableOpacity>
             ) : null}
 
+            <TouchableOpacity style={styles.tickRow} onPress={() => setProducers((v) => !v)} activeOpacity={0.7} accessibilityRole="checkbox" accessibilityState={{ checked: producers }}>
+              <Feather name={producers ? 'check-square' : 'square'} size={20} color={colors.gold} />
+              <Text style={styles.tickText}>Compare producers without a specific vintage</Text>
+            </TouchableOpacity>
+
             <TouchableOpacity style={[styles.confirm, !canConfirm && { opacity: 0.45 }]} onPress={confirm} disabled={!canConfirm} activeOpacity={0.8}>
               <Text style={styles.confirmText}>Confirm Selection</Text>
             </TouchableOpacity>
-            {!canConfirm ? <Text style={styles.hint}>Choose at least two wines, each with a vintage.</Text> : null}
+            {!canConfirm ? <Text style={styles.hint}>{producers ? 'Choose at least two wines.' : 'Choose at least two wines, each with a vintage.'}</Text> : null}
           </ScrollView>
         </View>
       </KeyboardAvoidingView>
@@ -258,6 +260,9 @@ const styles = StyleSheet.create({
   pickedName: { fontFamily: fonts.headingSemibold, fontSize: 16, color: colors.text },
   pickedMeta: { fontFamily: fonts.bodySemibold, fontSize: 12, color: colors.gold, marginTop: 2 },
   clear: { fontSize: 16, color: colors.textMuted },
+  vintageHint: { fontFamily: fonts.bodyRegular, fontSize: 14, color: colors.gold, marginTop: spacing.xs },
+  tickRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.md },
+  tickText: { flex: 1, fontFamily: fonts.bodyRegular, fontSize: 16, color: colors.text },
   vintageRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.xs },
   vintageLabel: { fontFamily: fonts.bodyRegular, fontSize: 14, color: colors.text },
   vintageInput: { width: 130, borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingVertical: 6, paddingHorizontal: spacing.sm, fontSize: 16, fontFamily: fonts.bodyRegular, color: colors.text, backgroundColor: colors.surface, textAlign: 'center' },

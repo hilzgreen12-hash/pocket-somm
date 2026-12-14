@@ -27,16 +27,56 @@ function json(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), { status, headers: { 'Content-Type': 'application/json' } });
 }
 
-function describe(w: InWine, i: number, currency: string): string {
+function describe(w: InWine, i: number, currency: string, producers = false): string {
   const name = [w.producer, w.wineName].filter(Boolean).join(' ');
   const bits = [
-    `Wine ${i + 1}: ${name} ${w.vintage || 'NV'}`,
+    producers ? `Wine ${i + 1}: ${name} (no specific vintage)` : `Wine ${i + 1}: ${name} ${w.vintage || 'NV'}`,
     w.region ? `region: ${w.region}` : null,
     w.grape ? `grape: ${w.grape}` : null,
     w.wsScore != null ? `Wine-Searcher aggregate critic score: ${w.wsScore}/100` : 'Wine-Searcher critic score: not found',
-    w.wsPrice != null ? `Wine-Searcher average market price: ${Math.round(w.wsPrice)} ${currency}` : 'Wine-Searcher market price: not found',
+    w.wsPrice != null ? `Wine-Searcher average market price${producers ? ' across vintages' : ''}: ${Math.round(w.wsPrice)} ${currency}` : 'Wine-Searcher market price: not found',
   ].filter(Boolean);
   return bits.join(' · ');
+}
+
+// Producers mode (owner, 2026-12-14): no specific vintage — compare the
+// producers' wines in general: market value, rarity, production levels and how
+// each sits in the market.
+function buildProducerPrompt(wines: InWine[], currency: string): string {
+  const year = new Date().getFullYear();
+  const list = wines.map((w, i) => describe(w, i, currency, true)).join('\n');
+  return `You are Vinster, a world-class sommelier and fine-wine market analyst. The user wants to compare these producers' wines in general — NO specific vintage. The current year is ${year}. Currency: ${currency}.
+
+${list}
+
+RECOGNITION GATE (per wine) — set "identified" true ONLY if you genuinely know this producer AND this specific wine. If not identified, set every other field for that wine to null; never describe it as if you know it and never substitute a similar wine. Leave unidentified wines out of bestValue.
+
+SCORES — where a Wine-Searcher score is given, use it as the criticScore (the wine's typical standing across recent vintages) unless you have a specific, well-founded reason to adjust it by a few points.
+
+FACTS — only state production figures (cases/bottles), vineyard holdings or allocation practices you genuinely know; when unsure, describe scale qualitatively ("a small grower", "a large house") ONLY if you are confident, otherwise say little. Never invent numbers or quotes.
+
+VOICE — write as Vinster in the third person, never "I" or "we". In "marketComparison", call an estimated price "Vinster's estimate".
+
+Return ONLY valid JSON, no markdown:
+{
+  "wines": [ one object per wine, in the order given:
+    {
+      "identified": <true|false>,
+      "criticScore": <integer 0-100: typical critic standing across recent vintages, or null>,
+      "estimatedValue": <number in ${currency}: ONLY when no Wine-Searcher price was given, your best estimate of a typical current bottle price; otherwise null>,
+      "reviews": "2 sentences: the wine's reputation with critics over recent vintages.",
+      "producerNote": "2 sentences: the producer — standing, style and what sets this wine apart.",
+      "productionNote": "1-2 sentences: production level and scale (only what you genuinely know).",
+      "rarityNote": "2 sentences: rarity and availability — allocation, how often it appears on the market, demand and price trend."
+    }
+  ],
+  "bestValue": { "wine": <1-based wine number offering the best value across vintages, or null>, "reason": "1 sentence" },
+  "marketComparison": "3-4 sentences comparing these producers in the market — typical prices, value for money, rarity and production levels, and how each relates to its market position.",
+  "insideLine": "2-4 sentences: Vinster's Inside Line — the nuances between these producers that prices and scores alone don't show.",
+  "verdict": "2 sentences: Vinster's overall verdict on the selection."
+}
+
+Be specific to these producers and wines. Raw JSON only.`;
 }
 
 function buildPrompt(wines: InWine[], mode: 'vintages' | 'wines', currency: string): string {
@@ -93,7 +133,7 @@ Deno.serve(async (req) => {
 
     const body = await req.json().catch(() => ({}));
     const wines: InWine[] = Array.isArray(body.wines) ? body.wines.slice(0, 4) : [];
-    const mode: 'vintages' | 'wines' = body.mode === 'vintages' ? 'vintages' : 'wines';
+    const mode: 'vintages' | 'wines' | 'producers' = body.mode === 'vintages' ? 'vintages' : body.mode === 'producers' ? 'producers' : 'wines';
     const currency = typeof body.currency === 'string' && /^[A-Z]{3}$/.test(body.currency) ? body.currency : 'GBP';
     if (wines.length < 2 || wines.some((w) => !(w?.producer || w?.wineName))) {
       return json({ error: 'bad_input', message: 'Add at least two wines to compare.' }, 400);
@@ -109,7 +149,7 @@ Deno.serve(async (req) => {
         const response = await client.messages.create({
           model: 'claude-sonnet-5-5',
           max_tokens: 8000,
-          messages: [{ role: 'user', content: buildPrompt(wines, mode, currency) }],
+          messages: [{ role: 'user', content: mode === 'producers' ? buildProducerPrompt(wines, currency) : buildPrompt(wines, mode, currency) }],
         });
         const block = response.content.find((b) => b.type === 'text');
         const text = block?.type === 'text' ? block.text : '';
@@ -131,8 +171,8 @@ Deno.serve(async (req) => {
     return json({
       mode,
       wines: out,
-      drinkNow: pick(parsed.drinkNow),
-      layDown: pick(parsed.layDown),
+      drinkNow: mode === 'producers' ? null : pick(parsed.drinkNow),
+      layDown: mode === 'producers' ? null : pick(parsed.layDown),
       bestValue: pick(parsed.bestValue),
       marketComparison: parsed.marketComparison ?? null,
       regionGrapeComparison: mode === 'wines' ? (parsed.regionGrapeComparison ?? null) : null,

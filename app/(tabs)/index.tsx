@@ -518,8 +518,8 @@ export default function ScanLandingScreen() {
       <CompareWinesModal
         visible={compareOpen}
         onClose={() => setCompareOpen(false)}
-        onConfirm={(wines) => {
-          useCompareStore.getState().setWines(wines);
+        onConfirm={(wines, producers) => {
+          useCompareStore.getState().setWines(wines, producers);
           setCompareOpen(false);
           setTimeout(() => router.push('/compare'), 350);
         }}

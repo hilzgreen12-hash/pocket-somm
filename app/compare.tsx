@@ -55,10 +55,12 @@ const stageText = (from: number | null | undefined, to: number | null | undefine
 export default function CompareScreen() {
   useKeepAwake();
   const wines = useCompareStore((s) => s.wines);
+  // "Compare producers without a specific vintage" (owner, 2026-12-14).
+  const producers = useCompareStore((s) => s.producers);
   const { preferences } = usePreferences();
   const { chosenWines } = useChosenWines();
   const currency = (preferences?.defaultCurrency ?? 'GBP').toUpperCase();
-  const mode = compareMode(wines);
+  const mode = producers ? 'producers' : compareMode(wines);
   const [data, setData] = useState<Comparison | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -70,7 +72,7 @@ export default function CompareScreen() {
     let active = true;
     setData(null);
     setError(null);
-    runComparison(wines, currency)
+    runComparison(wines, currency, producers)
       .then((d) => { if (active) setData(d); })
       .catch((e) => {
         if (!active) return;
@@ -85,13 +87,15 @@ export default function CompareScreen() {
   // The user's own most recent review of each wine + vintage, if any.
   const myReviews = useMemo(() => wines.map((w) => {
     const key = wineNameKey(w.producer, w.wineName);
-    const mine = (chosenByWineKey(chosenWines).get(key) ?? []).filter((c) => String(c.vintage ?? 'NV').trim().toUpperCase() === w.vintage.toUpperCase()
+    const mine = (chosenByWineKey(chosenWines).get(key) ?? []).filter((c) => (producers || String(c.vintage ?? 'NV').trim().toUpperCase() === w.vintage.toUpperCase())
       && (!!(c.tasting_note && c.tasting_note.trim()) || c.user_score != null));
     if (!mine.length) return null;
     return [...mine].sort((a, b) => new Date(b.reviewed_at ?? b.chosen_at).getTime() - new Date(a.reviewed_at ?? a.chosen_at).getTime())[0];
   }), [wines, chosenWines]);
 
-  const shortName = (w: CompareWineInput) => mode === 'vintages' ? w.vintage : wineHeaderLine(w.producer, w.wineName, w.vintage);
+  // Producers mode has no vintage to show.
+  const nameOf = (w: CompareWineInput) => wineHeaderLine(w.producer, w.wineName, producers ? null : w.vintage);
+  const shortName = (w: CompareWineInput) => mode === 'vintages' ? w.vintage : nameOf(w);
 
   if (error) {
     return (
@@ -107,7 +111,7 @@ export default function CompareScreen() {
   if (!data) {
     return (
       <SearchProgress
-        title={mode === 'vintages' ? 'Comparing your vintages…' : 'Comparing your wines…'}
+        title={mode === 'vintages' ? 'Comparing your vintages…' : mode === 'producers' ? 'Comparing your producers…' : 'Comparing your wines…'}
         subtitle="Vinster needs up to a minute for your comparison"
         body="Vinster is weighing critic scores, market prices, drinking windows and the character of each vintage side by side."
         durationMs={60000}
@@ -151,11 +155,11 @@ export default function CompareScreen() {
     const body = m?.price != null
       ? [
           `Average market price: ${fmt(m.price)}`,
-          m.min != null && m.max != null ? `Range: ${fmt(m.min)} – ${fmt(m.max)}` : 'Wine-Searcher gave no price range for this vintage.',
-          'Source: Wine-Searcher listings for this exact vintage.',
+          m.min != null && m.max != null ? `Range: ${fmt(m.min)} – ${fmt(m.max)}` : (producers ? 'Wine-Searcher gave no price range for this wine.' : 'Wine-Searcher gave no price range for this vintage.'),
+          producers ? 'Source: Wine-Searcher listings across all vintages.' : 'Source: Wine-Searcher listings for this exact vintage.',
         ].join('\n')
-      : "Wine-Searcher had no listing for this vintage, so the price shown is Vinster's estimate.";
-    showAlert({ title: wineHeaderLine(w.producer, w.wineName, w.vintage), body });
+      : (producers ? "Wine-Searcher had no listing for this wine, so the price shown is Vinster's estimate." : "Wine-Searcher had no listing for this vintage, so the price shown is Vinster's estimate.");
+    showAlert({ title: nameOf(w), body });
   }
 
   return (
@@ -168,7 +172,7 @@ export default function CompareScreen() {
         </View>
 
         <View style={styles.header}>
-          <Text style={styles.title}>{mode === 'vintages' ? 'Compare Vintages' : 'Compare Wines'}</Text>
+          <Text style={styles.title}>{mode === 'vintages' ? 'Compare Vintages' : mode === 'producers' ? 'Compare Producers' : 'Compare Wines'}</Text>
           {mode === 'vintages' ? (
             <>
               <Text style={styles.subtitle}>{vintageHeading(wines)}</Text>
@@ -181,7 +185,7 @@ export default function CompareScreen() {
 
         <View style={styles.body}>
           {/* Vintage & Market Comparison */}
-          <Text style={styles.section}>Vintage & Market Comparison</Text>
+          <Text style={styles.section}>{producers ? 'Producer & Market Comparison' : 'Vintage & Market Comparison'}</Text>
           {/* Whole wine names don't fit a table column, so each wine gets a
               number here and the table lists the numbers. (Vintages are short
               enough to sit in the table themselves.) */}
@@ -191,7 +195,7 @@ export default function CompareScreen() {
                 <View key={i} style={styles.keyRow}>
                   <Num n={i + 1} />
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.keyName}>{wineHeaderLine(w.producer, w.wineName, w.vintage)}</Text>
+                    <Text style={styles.keyName}>{nameOf(w)}</Text>
                     {tidyWineRegion(w.region) || w.grape ? <Text style={styles.keyMeta} numberOfLines={1}>{[tidyWineRegion(w.region), w.grape].filter(Boolean).join(' · ')}</Text> : null}
                   </View>
                 </View>
@@ -204,7 +208,7 @@ export default function CompareScreen() {
               <Text style={[styles.td, styles.th]}>Score</Text>
               <Text style={[styles.td, styles.th]}>Price</Text>
               <Text style={[styles.td, styles.th]}>{sym} / pt</Text>
-              <Text style={[styles.td, styles.tdWindow, styles.th]}>Window</Text>
+              {producers ? null : <Text style={[styles.td, styles.tdWindow, styles.th]}>Window</Text>}
             </View>
             {wines.map((w, i) => {
               const r = data.wines[i];
@@ -222,17 +226,17 @@ export default function CompareScreen() {
                     <Text style={[styles.td, p != null && styles.priceLink]}>{p != null ? `${formatCurrency(p, data.currency, { decimals: 0 })}${data.market[i]?.price == null ? '*' : ''}` : '—'}</Text>
                   </TouchableOpacity>
                   <Text style={[styles.td, v != null && v === bestPpt && styles.gold]}>{v != null ? `${sym}${v.toFixed(2)}` : '—'}</Text>
-                  <Text style={[styles.td, styles.tdWindow]}>{r?.drinkingWindowFrom && r?.drinkingWindowTo ? `${r.drinkingWindowFrom}–${r.drinkingWindowTo}` : '—'}{(() => { const t = stageText(r?.drinkingWindowFrom, r?.drinkingWindowTo, r?.drinkingWindowStatus); return t ? `\n${t}` : ''; })()}</Text>
+                  {producers ? null : <Text style={[styles.td, styles.tdWindow]}>{r?.drinkingWindowFrom && r?.drinkingWindowTo ? `${r.drinkingWindowFrom}–${r.drinkingWindowTo}` : '—'}{(() => { const t = stageText(r?.drinkingWindowFrom, r?.drinkingWindowTo, r?.drinkingWindowStatus); return t ? `\n${t}` : ''; })()}</Text>}
                 </View>
               );
             })}
           </View>
-          <Text style={styles.note}>Score: Vinster's consensus critic score. Price: Wine-Searcher average market price{anyEstimate ? '; * marks Vinster’s estimate where Wine-Searcher had no price' : ''}. Tap a price to see its Wine-Searcher range.</Text>
+          <Text style={styles.note}>Score: Vinster's consensus critic score{producers ? ' across recent vintages' : ''}. Price: Wine-Searcher average market price{producers ? ' across vintages' : ''}{anyEstimate ? '; * marks Vinster’s estimate where Wine-Searcher had no price' : ''}. Tap a price to see its Wine-Searcher range.</Text>
 
           {/* The calls */}
           <View style={styles.box}>
-            {data.drinkNow ? <Pick title="Best to Drink Now" name={label(data.drinkNow.wine)} reason={data.drinkNow.reason} /> : null}
-            {data.layDown ? <Pick title="Best to Lay Down" name={label(data.layDown.wine)} reason={data.layDown.reason} /> : null}
+            {data.drinkNow && !producers ? <Pick title="Best to Drink Now" name={label(data.drinkNow.wine)} reason={data.drinkNow.reason} /> : null}
+            {data.layDown && !producers ? <Pick title="Best to Lay Down" name={label(data.layDown.wine)} reason={data.layDown.reason} /> : null}
             {data.bestValue ? <Pick title="Best Value" name={label(data.bestValue.wine)} reason={data.bestValue.reason} /> : null}
             {data.marketComparison ? (
               <>
@@ -264,7 +268,7 @@ export default function CompareScreen() {
               <View key={i} style={styles.card}>
                 <View style={styles.cardTitleRow}>
                   {numbered ? <Num n={i + 1} /> : null}
-                  <Text style={[styles.cardTitle, { flex: 1 }]}>{wineHeaderLine(w.producer, w.wineName, w.vintage)}</Text>
+                  <Text style={[styles.cardTitle, { flex: 1 }]}>{nameOf(w)}</Text>
                 </View>
                 {tidyWineRegion(w.region) || w.grape ? <Text style={styles.cardMeta}>{[tidyWineRegion(w.region), w.grape].filter(Boolean).join(' · ')}</Text> : null}
                 {!r?.identified ? (
@@ -275,12 +279,15 @@ export default function CompareScreen() {
                         Price explain themselves, Drinking Window opens the slider. */}
                     <View style={styles.stats}>
                       <Stat label="Critic Score" value={score(i) != null ? String(score(i)) : '—'} onPress={score(i) != null ? openScoreInfo : undefined} />
-                      <Stat label="Drinking Window" value={r.drinkingWindowFrom && r.drinkingWindowTo ? `${r.drinkingWindowFrom}–${r.drinkingWindowTo}` : '—'} sub={stageText(r.drinkingWindowFrom, r.drinkingWindowTo, r.drinkingWindowStatus) || undefined}
-                        onPress={r.drinkingWindowFrom || r.drinkingWindowStatus ? () => setWindowFor(i) : undefined} />
+                      {producers ? null : <Stat label="Drinking Window" value={r.drinkingWindowFrom && r.drinkingWindowTo ? `${r.drinkingWindowFrom}–${r.drinkingWindowTo}` : '—'} sub={stageText(r.drinkingWindowFrom, r.drinkingWindowTo, r.drinkingWindowStatus) || undefined}
+                        onPress={r.drinkingWindowFrom || r.drinkingWindowStatus ? () => setWindowFor(i) : undefined} />}
                       <Stat label="Market Price" value={price(i) != null ? formatCurrency(price(i)!, data.currency, { decimals: 0 }) : '—'} sub={data.market[i]?.price == null && price(i) != null ? 'Vinster estimate' : undefined}
                         onPress={() => openValueInfo(i)} />
                     </View>
-                    {r.reviews ? <Para title="Reviews" text={r.reviews} /> : null}
+                    {r.reviews ? <Para title={producers ? 'Reputation' : 'Reviews'} text={r.reviews} /> : null}
+                    {r.producerNote ? <Para title="The Producer" text={r.producerNote} /> : null}
+                    {r.productionNote ? <Para title="Production" text={r.productionNote} /> : null}
+                    {r.rarityNote ? <Para title="Rarity & Market" text={r.rarityNote} /> : null}
                     {r.vintageReport ? <Para title={`The ${w.vintage} Vintage`} text={r.vintageReport} /> : null}
                     {r.styleImpact ? <Para title="Impact on Style" text={r.styleImpact} /> : null}
                     {r.regionNote ? <Para title="Region" text={r.regionNote} /> : null}

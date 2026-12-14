@@ -11,7 +11,7 @@ export interface CompareWineInput {
   wineName: string | null;
   region: string | null;
   grape: string | null;
-  vintage: string; // 4-digit year or 'NV'
+  vintage: string; // 4-digit year or 'NV' ('' when comparing producers)
 }
 
 interface CompareWineResult {
@@ -23,6 +23,10 @@ interface CompareWineResult {
   estimatedValue: number | null;
   reviews: string | null;
   vintageReport: string | null;
+  // Producers mode (no vintage): the house's standing, production and rarity.
+  producerNote?: string | null;
+  productionNote?: string | null;
+  rarityNote?: string | null;
   styleImpact: string | null;
   regionNote?: string | null;
   grapeNote?: string | null;
@@ -31,7 +35,7 @@ interface CompareWineResult {
 interface ComparePick { wine: number; reason: string }
 
 export interface Comparison {
-  mode: 'vintages' | 'wines';
+  mode: 'vintages' | 'wines' | 'producers';
   currency: string;
   // Wine-Searcher market data, one per input wine (null when not found).
   // min/max: Wine-Searcher's lowest and highest listed price (exact vintage).
@@ -53,10 +57,11 @@ export function compareMode(wines: CompareWineInput[]): 'vintages' | 'wines' {
   return keys.size === 1 ? 'vintages' : 'wines';
 }
 
-export async function runComparison(wines: CompareWineInput[], currency: string): Promise<Comparison> {
-  const mode = compareMode(wines);
+export async function runComparison(wines: CompareWineInput[], currency: string, producers = false): Promise<Comparison> {
+  const mode = producers ? 'producers' : compareMode(wines);
   const market = await Promise.all(wines.map(async (w) => {
-    const vintage = /^\d{4}$/.test(w.vintage) ? Number(w.vintage) : null;
+    // Producers mode: no vintage — Wine-Searcher's average across vintages.
+    const vintage = !producers && /^\d{4}$/.test(w.vintage) ? Number(w.vintage) : null;
     try {
       const { pricing } = await fetchPricingWithAlt(
         wineQueryName(w.producer, w.wineName),
@@ -65,8 +70,9 @@ export async function runComparison(wines: CompareWineInput[], currency: string)
         currency,
       );
       const ok = pricing.source === 'wine-searcher' && pricing.matched !== false;
-      // Only an exact-vintage price belongs in a vintage-by-vintage table.
-      const exact = ok && pricing.priceScope !== 'all-vintage';
+      // Only an exact-vintage price belongs in a vintage-by-vintage table; a
+      // producers comparison uses the all-vintage average.
+      const exact = ok && (producers || pricing.priceScope !== 'all-vintage');
       return {
         score: ok ? pricing.criticScore ?? null : null,
         price: exact ? pricing.averageMarketPrice ?? null : null,
