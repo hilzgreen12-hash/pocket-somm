@@ -24,7 +24,10 @@ export function PreferredCountryInput({ value, onChange, placeholder = 'e.g. Fra
       autoCapitalize="words"
       autoCorrect={false}
       multiline
-      numberOfLines={1}
+      // Grow with the text instead of scrolling inside a one-line box — on
+      // Android the wrapped text scrolled up out of sight under the question
+      // (owner, 2026-12-15).
+      scrollEnabled={false}
     />
   );
 }
@@ -38,6 +41,8 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     minHeight: 44,
     textAlignVertical: 'top',
+    alignSelf: 'stretch',
+    textAlign: 'center',
   },
   inputConfirmed: {
     color: colors.gold,

@@ -244,8 +244,10 @@ export default function WineListScreen() {
         scrolls up above the keyboard on Android as well as iOS. */}
     <KeyboardAwareScrollView
       style={{ flex: 1 }}
-      contentContainerStyle={{ paddingBottom: 20, paddingTop: 56 }}
-      bottomOffset={24}
+      // Room below the last field so it clears the tab bar, and clearance
+      // above the keyboard while typing (owner, 2026-12-15).
+      contentContainerStyle={{ paddingBottom: 140, paddingTop: 56 }}
+      bottomOffset={90}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="interactive"
     >
@@ -338,12 +340,7 @@ export default function WineListScreen() {
               {`${lastList!.wines.length} ${lastList!.wines.length === 1 ? 'wine' : 'wines'}${lastList!.savedAt ? ` · read ${new Date(lastList!.savedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}`}
             </Text>
           </View>
-        ) : readingShared ? (
-          <View style={styles.onlineCard}>
-            <Text style={styles.onlineLabel}>{sharedPages > 1 ? 'Wine list from your photos' : 'Wine list from your photo'}</Text>
-            <Text style={styles.onlineTitle}>Ready to read</Text>
-          </View>
-        ) : null}
+        ) : null /* A photo/upload list needs no card — just Read Wine List (owner, 2026-12-15). */}
         {readingOnline ? (
           <View style={styles.onlineCard}>
             <Text style={styles.onlineLabel}>Wine list found online</Text>
