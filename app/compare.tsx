@@ -185,7 +185,8 @@ export default function CompareScreen() {
 
         <View style={styles.body}>
           {/* Vintage & Market Comparison */}
-          <Text style={styles.section}>{producers ? 'Producer & Market Comparison' : 'Vintage & Market Comparison'}</Text>
+          {/* Sits right under the header, with space before the wine list (owner, 2026-12-14). */}
+          <Text style={[styles.section, styles.firstSection]}>{producers ? 'Producer & Market Comparison' : 'Vintage & Market Comparison'}</Text>
           {/* Whole wine names don't fit a table column, so each wine gets a
               number here and the table lists the numbers. (Vintages are short
               enough to sit in the table themselves.) */}
@@ -405,6 +406,7 @@ const styles = StyleSheet.create({
   grapeLine: { fontFamily: fonts.bodyItalic, fontSize: 14, color: colors.textMuted, textAlign: 'center', marginTop: 2 },
   body: { paddingHorizontal: spacing.xl },
   section: { fontFamily: fonts.headingSemibold, fontSize: 20, color: colors.text, marginTop: spacing.lg, marginBottom: spacing.sm, textAlign: 'center' },
+  firstSection: { marginTop: 0, marginBottom: spacing.lg },
   table: { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.15)' },
   tr: { flexDirection: 'row', alignItems: 'center', minHeight: 46, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.08)', gap: 4 },
   trHead: { minHeight: 30, borderBottomColor: 'rgba(255,255,255,0.15)' },
