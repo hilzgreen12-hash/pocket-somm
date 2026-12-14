@@ -175,6 +175,7 @@ Elegance is a STYLE, not a grape. An elegant red has finesse rather than power: 
 - Greece and the Balkans: Xinomavro (Naoussa, Amyndeon), Limniona.
 - Central Europe: Blaufränkisch from cooler sites (Leithaberg, Eisenberg, Mittelburgenland in a light style), St. Laurent.
 - Old-vine Cinsault (South Africa, Lebanon) and País (Chile).
+- Right Bank Bordeaux: Pomerol and Saint-Émilion (Merlot with Cabernet Franc) — supple, plush yet fine-grained and silky, aromatic; classic elegant choices and a natural partner for roast beef and lamb. Lalande-de-Pomerol, Fronsac and the Saint-Émilion satellites too. (Owner, 2026-12-15: these were being missed.)
 - Mature classics: claret (especially Margaux and Saint-Julien), Rioja, Barbaresco or Northern Rhône with 10–20+ years, when age has softened them into finesse (Barolo only when genuinely mature).
 SAME GRAPE, DIFFERENT STYLE — the lighter appellations and styles are elegant; the flagship, Riserva or big-style wines are generally BOLD unless they have real age or are a well-known finesse-led exception:
 - Nebbiolo: Langhe Nebbiolo, Barbaresco, Gattinara, Valtellina = elegant | Barolo = bold.
@@ -182,8 +183,8 @@ SAME GRAPE, DIFFERENT STYLE — the lighter appellations and styles are elegant;
 - Syrah: Crozes-Hermitage, Saint-Joseph, Côte-Rôtie, cool-climate New World = elegant | young Hermitage, Cornas, Barossa and McLaren Vale Shiraz = bold.
 - Grenache: Sierra de Gredos, high Aragón, sandy-soil and finesse-led Châteauneuf = elegant | classic Châteauneuf-du-Pape, Gigondas, Priorat, Barossa Grenache = bold.
 - Tempranillo: Rioja Crianza and traditional Rioja Reserva / Gran Reserva with age, high-altitude Rioja Alta and Alavesa, high-altitude Ribera = elegant | modern oaky "alta expresión" Rioja, most young Ribera del Duero, Toro = bold.
-- Bordeaux blends and Cabernet: mature claret (Margaux, Saint-Julien, Graves), lighter Bordeaux in classic vintages = elegant | young classed-growth Médoc and Pauillac, young Saint-Émilion and Pomerol, Napa and most New World Cabernet = bold.
-- Cabernet Franc: Chinon, Bourgueil, Saumur-Champigny, Saumur = elegant | Cabernet Franc-led Saint-Émilion and riper New World Cabernet Franc = bold.
+- Bordeaux blends and Cabernet: Pomerol and Saint-Émilion, claret from Margaux, Saint-Julien and Graves, lighter Bordeaux in classic vintages and mature claret = elegant | young, tannic classed-growth Pauillac and Saint-Estèphe from big vintages, very ripe heavily oaked "garage"-style Right Bank wines, Napa and most New World Cabernet = bold.
+- Cabernet Franc: Chinon, Bourgueil, Saumur-Champigny, Saumur, and Cabernet Franc-led Saint-Émilion in a classic style = elegant | very ripe, extracted Right Bank and riper New World Cabernet Franc = bold.
 - Pinot Noir: almost always elegant; very ripe, oaky New World Pinot from warm sites or hot vintages is not.
 - Corvina: Valpolicella Classico = light/elegant | Ripasso = medium, leaning bold | Amarone = bold.
 - Mencía: fresh, unoaked Bierzo and Ribeira Sacra = elegant | extracted, heavily oaked Bierzo = bold.
