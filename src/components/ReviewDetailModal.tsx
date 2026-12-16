@@ -184,9 +184,6 @@ export function ReviewDetailModal({
         <TouchableOpacity style={styles.backBtn} onPress={onClose} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} activeOpacity={0.7}>
           <Text accessibilityLabel="Back" style={styles.backText}>←</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.addBtn} onPress={onAddReview} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} activeOpacity={0.7}>
-          <Text style={styles.addText}>+ Add Review</Text>
-        </TouchableOpacity>
         {/* Share Review is a full-width gold button at the foot of the card. */}
         {/* Centred card-type label — matches the Cellar wine card's gold chip so
             the two cards read as the same family. */}
@@ -275,21 +272,18 @@ export function ReviewDetailModal({
               <View key={e.id} style={styles.entry}>
                 <View style={styles.metaRow}>
                   <Text style={styles.stamp}>{fmtDate(e.dateIso) || 'Undated'}</Text>
+                  {/* Edit only — a review is deleted from its Edit screen
+                      ("Delete this review"; owner, 2026-12-16). */}
                   <View style={styles.entryActions}>
                     <TouchableOpacity onPress={() => onEditEntry(e)} disabled={deleting} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                      <Text style={styles.editLink}>Edit</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity onPress={() => confirmDeleteEntry(e)} disabled={deleting} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                      <Text style={styles.deleteLink}>{deleting ? 'Deleting…' : 'Delete'}</Text>
+                      <Text style={styles.editLink}>{deleting ? 'Deleting…' : 'Edit'}</Text>
                     </TouchableOpacity>
                   </View>
                 </View>
-                {(e.favourite || e.score != null || drink || e.pricePaid != null) ? (
+                {(e.favourite || e.score != null) ? (
                   <View style={styles.scoreRow}>
                     {e.favourite ? <Text style={styles.star}>★</Text> : null}
                     {e.score != null ? <Text style={styles.score}>{e.score} / 100</Text> : null}
-                    {drink ? <Text style={styles.drink}>Drink: {drink}</Text> : null}
-                    {e.pricePaid != null ? <Text style={styles.drink}>Paid {formatCurrency(Number(e.pricePaid), e.priceCurrency ?? 'GBP', { decimals: 0 })}</Text> : null}
                   </View>
                 ) : null}
 
@@ -315,6 +309,15 @@ export function ReviewDetailModal({
 
                 {(e.note ?? '').trim() ? (
                   <Text style={styles.sectionBody}>{e.note}</Text>
+                ) : null}
+
+                {/* Drinking window and price paid: one gold line under the review (owner, 2026-12-16). */}
+                {drink || e.pricePaid != null ? (
+                  <Text style={styles.drinkLine}>
+                    {[drink ? `Drink: ${drink}` : null,
+                      e.pricePaid != null ? `Paid ${formatCurrency(Number(e.pricePaid), e.priceCurrency ?? 'GBP', { decimals: 0 })}` : null,
+                    ].filter(Boolean).join('  ·  ')}
+                  </Text>
                 ) : null}
 
                 {/* Personal note: a private note surfaced only as a gold link.
@@ -358,6 +361,10 @@ export function ReviewDetailModal({
               <Text style={styles.exportBtnText}>Share Review</Text>
             </TouchableOpacity>
           ) : null}
+          {/* + Add Review — white, under Share Review (moved from the top right; owner, 2026-12-16). */}
+          <TouchableOpacity style={styles.addReviewBtn} onPress={onAddReview} activeOpacity={0.85}>
+            <Text style={styles.addReviewText}>+ Add Review</Text>
+          </TouchableOpacity>
           {(() => {
             // Share Review → Share to Community (the newest tasting) and
             // Share externally (the share card).
@@ -429,13 +436,14 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   backBtn: { position: 'absolute', top: 56, left: spacing.xl, zIndex: 10, padding: 4 },
   backText: { fontFamily: fonts.bodyRegular, fontSize: 22, color: colors.gold },
-  addBtn: { position: 'absolute', top: 56, right: spacing.xl, zIndex: 10, padding: 4 },
-  addText: { fontFamily: fonts.headingSemibold, fontSize: 16, color: colors.gold },
 
   // Foot-of-card Share Review — gold outline + gold font only (no fill), sized to match
   // the Cellar tab buttons (paddingVertical sm / paddingHorizontal md, 14pt).
   exportBtn: { marginTop: spacing.lg, borderWidth: 1, borderColor: colors.gold, borderRadius: 14, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, alignItems: 'center' },
   exportBtnText: { fontFamily: fonts.headingSemibold, fontSize: 14, color: colors.gold, letterSpacing: 0.3 },
+  // + Add Review under Share Review: same size, white outline and font.
+  addReviewBtn: { marginTop: spacing.md, borderWidth: 1, borderColor: '#FFFFFF', borderRadius: 14, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, alignItems: 'center' },
+  addReviewText: { fontFamily: fonts.headingSemibold, fontSize: 14, color: '#FFFFFF', letterSpacing: 0.3 },
   // Centred gold card-type chip — same face/size/spacing as the Cellar card's.
   // Sits BELOW the top controls (back / +Add Review) rather than level
   // with them, so the card's title and everything under it clear the header.
@@ -451,7 +459,8 @@ const styles = StyleSheet.create({
   rule: { height: StyleSheet.hairlineWidth, backgroundColor: colors.borderLight },
   // Stats band + Vinster's Note are centred, matching the request.
   statsBand: { paddingVertical: spacing.sm, gap: 3, alignItems: 'center' },
-  stats: { fontFamily: fonts.bodySemibold, fontSize: 13, color: colors.gold, textAlign: 'center' },
+  // Same size as the review dates (stamp, 17pt; owner, 2026-12-16).
+  stats: { fontFamily: fonts.bodySemibold, fontSize: 17, color: colors.gold, textAlign: 'center' },
   statsSub: { fontFamily: fonts.bodySemibold, fontSize: 13, color: colors.gold, textAlign: 'center' },
 
   // View Vinster's Note — collapsible, sits between the stats band and the rule.
@@ -480,7 +489,7 @@ const styles = StyleSheet.create({
   scoreRow: { flexDirection: 'row', alignItems: 'baseline', gap: 10, marginTop: 8, marginBottom: spacing.sm },
   star: { fontSize: 18, color: colors.gold },
   score: { fontFamily: fonts.bodyBold, fontSize: 18, color: '#FFFFFF' },
-  drink: { fontFamily: fonts.bodySemibold, fontSize: 13, color: colors.gold },
+  drinkLine: { fontFamily: fonts.bodySemibold, fontSize: 14, color: colors.gold, marginTop: spacing.sm },
 
   sectionBody: { fontFamily: fonts.bodyRegular, fontSize: 16, color: colors.text, lineHeight: 24 },
 
