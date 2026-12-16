@@ -487,6 +487,7 @@ export function CellarWineCard({ wine, intel, canEdit, cameFromReviews, tappedSl
         onClose={() => setRangeNote(null)}
       />
       {/* "How is this wine packaged?" — after filing it into an Other Home Storage location. */}
+      {actions.placeSheet}
       <PackagingPrompt
         visible={actions.packagingLocationId !== null}
         wineId={wine.id}

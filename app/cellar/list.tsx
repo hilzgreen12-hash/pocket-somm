@@ -264,6 +264,9 @@ export default function CellarListScreen() {
       return;
     }
     if (places.length === 0) {
+      // Not placed yet: straight into Add To Location (owner, 2026-12-16 — the
+      // "not yet placed · N in Your Full Cellar List" step was unnecessary).
+      if (canEdit) { place.openPlaceMenu(w, placementsByWine.get(w.id) ?? []); return; }
       const n = w.quantity ?? 0;
       showAlert({
         title: `${wineHeaderLine(w.producer, w.wine_name, w.vintage) || w.wine_name} is not yet placed.`,
@@ -946,6 +949,7 @@ export default function CellarListScreen() {
       />
 
       {/* "How is this wine packaged?" — after filing it into an alt cellar. */}
+      {place.placeSheet}
       <PackagingPrompt
         visible={place.packaging !== null}
         wineId={place.packaging?.wineId ?? null}

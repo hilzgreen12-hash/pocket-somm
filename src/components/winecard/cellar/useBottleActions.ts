@@ -296,6 +296,7 @@ export function useBottleActions(wine: CellarWine, data: WineCardData, opts: { t
     openPlaceMenu: () => place.openPlaceMenu(wine, data.placements, addToNewLocation),
     addToNewLocation,
     chooseArchiveFilter,
+    placeSheet: place.placeSheet,
     packagingLocationId: place.packaging?.locationId ?? null,
     closePackaging: place.closePackaging,
   };
