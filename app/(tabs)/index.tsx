@@ -1,3 +1,4 @@
+import { OptionSheet } from '../../src/components/OptionCards';
 import { NAMED_LABELS, RESTAURANT_IMG } from '../../src/components/ExamplePlaceholder';
 import { JournalCarousel } from '../../src/components/JournalCarousel';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
@@ -107,6 +108,7 @@ export default function ScanLandingScreen() {
 
   // Compare Wines or Vintages pop-up.
   const [compareOpen, setCompareOpen] = useState(false);
+  const [intelChoiceOpen, setIntelChoiceOpen] = useState(false);
   const [scanningLabel, setScanningLabel] = useState(false);
 
   // The Scan tab always shows its normal compact header. On the first landing
@@ -345,24 +347,9 @@ export default function ScanLandingScreen() {
   // while it is still dismissing gets swallowed); Android opens at once, as the
   // other upload buttons do.
   function openWineIntelChoice() {
-    const after = afterAlertCloses;
-    showAlert({
-      title: 'How Should Vinster Search?',
-      showCloseX: true,
-      buttons: [
-        { text: '', separator: true },
-        // The same Search/Manual Input screen as Cellar → Add Wines: search
-        // first, "Input Your Wine Instead ▾" to type it in; Confirm → Wine Intel.
-        { text: 'Search/Manual Input', onPress: after(() => { resetLabelStore(); router.push(`/label/confirm?manual=1&context=intel&backTo=${encodeURIComponent('/(tabs)')}`); }) },
-        { text: '', separator: true },
-        { text: 'Scan a Label', onPress: after(() => router.push(`/label/camera?context=intel&backTo=${encodeURIComponent('/(tabs)')}`)) },
-        { text: '', separator: true },
-        { text: 'Upload a Label', onPress: after(handleUploadLabel) },
-        // Compare lives here now (owner, 2026-12-07) — its Home tile is gone.
-        { text: '', separator: true },
-        { text: 'Compare Multiple Wines', onPress: after(() => setCompareOpen(true)) },
-      ],
-    });
+    // Idea B pop-up (owner, 2026-12-16): icon rows with a line each. The sheet
+    // closes before the action runs, so a screen or picker isn't swallowed on iOS.
+    setIntelChoiceOpen(true);
   }
 
   // Read A Wine List tile → choose how Vinster gets the list (Find Online
@@ -514,6 +501,25 @@ export default function ScanLandingScreen() {
           </View>
         </View>
       </Modal>
+
+      <OptionSheet
+        visible={intelChoiceOpen}
+        title="How Should Vinster Search?"
+        showCancel={false}
+        onClose={() => setIntelChoiceOpen(false)}
+        groups={[
+          [
+            { icon: 'scan-outline', title: 'Scan a Label', subtitle: 'Point your camera at the bottle', onPress: () => router.push(`/label/camera?context=intel&backTo=${encodeURIComponent('/(tabs)')}`) },
+            { icon: 'image-outline', title: 'Upload a Label', subtitle: 'Use a photo you’ve taken', onPress: handleUploadLabel },
+            // The same Search/Manual Input screen as Cellar → Add Wines.
+            { icon: 'search-outline', title: 'Search / Manual Input', subtitle: 'Type a producer or wine', onPress: () => { resetLabelStore(); router.push(`/label/confirm?manual=1&context=intel&backTo=${encodeURIComponent('/(tabs)')}`); } },
+          ],
+          [
+            // Compare lives here (owner, 2026-12-07).
+            { icon: 'git-compare-outline', title: 'Compare Multiple Wines', subtitle: 'Side by side: value, score, readiness', onPress: () => setCompareOpen(true) },
+          ],
+        ]}
+      />
 
       <CompareWinesModal
         visible={compareOpen}

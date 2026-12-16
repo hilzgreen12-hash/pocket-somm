@@ -1,3 +1,4 @@
+import { OptionSheet, type SheetOption } from '../../../src/components/OptionCards';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions, ActivityIndicator, Modal, Animated } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
@@ -142,6 +143,7 @@ export default function RackGridScreen() {
   // A just-added wine (pendingWineId) is placed from this tapped slot.
   const [placingAt, setPlacingAt] = useState<SlotPos | null>(null);
   const [placingBusy, setPlacingBusy] = useState(false);
+  const [slotMenu, setSlotMenu] = useState<{ wine: CellarWine; row: number; col: number } | null>(null);
   const [destPicker, setDestPicker] = useState<{ mode: 'move' | 'addMore'; wineId: string; wineName: string; row: number; col: number } | null>(null);
   const [countPrompt, setCountPrompt] = useState<CountPrompt | null>(null);
   const [countBusy, setCountBusy] = useState(false);
@@ -535,25 +537,28 @@ export default function RackGridScreen() {
     });
   }
 
-  // A tap on a filled slot: identity actions, then placement, then archive/delete.
+  // A tap on a filled slot: identity actions, then placement, then archive/delete
+  // — as Idea B icon rows (owner, 2026-12-16; rendered by the OptionSheet below).
   function openSlotMenu(wine: CellarWine, row: number, col: number) {
+    setSlotMenu({ wine, row, col });
+  }
+  function slotMenuGroups(m: { wine: CellarWine; row: number; col: number }): SheetOption[][] {
+    const { wine, row, col } = m;
     const title = wineLabel(wine);
-    showAlert({
-      title,
-      buttons: [
-        { separator: true, text: '' },
-        { text: 'View Wine Intel', onPress: () => viewWine(wine.id, { row, col }) },
-        { text: 'Edit Wine', onPress: () => router.push(`/cellar/edit-wine/${wine.id}`) },
-        { text: 'Highlight All Bottles', onPress: () => filters.highlightWine(wine.id) },
-        { separator: true, text: '' },
-        { text: 'Add More Bottles', onPress: () => setDestPicker({ mode: 'addMore', wineId: wine.id, wineName: title, row, col }) },
-        { text: 'Move to Another Location', onPress: () => setDestPicker({ mode: 'move', wineId: wine.id, wineName: title, row, col }) },
-        { separator: true, text: '' },
-        { text: 'Archive or Delete Bottles', onPress: () => promptArchiveOrDelete(wine, { row, col }) },
-        { separator: true, text: '' },
-        { text: 'Cancel', style: 'cancel' },
+    return [
+      [
+        { icon: 'information-circle-outline', title: 'View Wine Intel', onPress: () => viewWine(wine.id, { row, col }) },
+        { icon: 'create-outline', title: 'Edit Wine', onPress: () => router.push(`/cellar/edit-wine/${wine.id}`) },
+        { icon: 'sparkles-outline', title: 'Highlight All Bottles', onPress: () => filters.highlightWine(wine.id) },
       ],
-    });
+      [
+        { icon: 'add-circle-outline', title: 'Add More Bottles', onPress: () => setDestPicker({ mode: 'addMore', wineId: wine.id, wineName: title, row, col }) },
+        { icon: 'swap-horizontal-outline', title: 'Move to Another Location', onPress: () => setDestPicker({ mode: 'move', wineId: wine.id, wineName: title, row, col }) },
+      ],
+      [
+        { icon: 'trash-outline', title: 'Archive or Delete Bottles', danger: true, onPress: () => promptArchiveOrDelete(wine, { row, col }) },
+      ],
+    ];
   }
 
   // Long-press on a wine in the list: the slot menu's verbs (not a straight
@@ -921,6 +926,13 @@ export default function RackGridScreen() {
         allowPlaced
         onClose={() => { setCellarPickerOpen(false); clearPendingSlots(); }}
         onSelect={(w) => void placeFromCellarList(w)}
+      />
+
+      <OptionSheet
+        visible={!!slotMenu}
+        title={slotMenu ? wineLabel(slotMenu.wine) : ''}
+        groups={slotMenu ? slotMenuGroups(slotMenu) : []}
+        onClose={() => setSlotMenu(null)}
       />
 
       <DestinationPickerModal

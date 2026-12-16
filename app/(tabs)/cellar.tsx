@@ -1,3 +1,4 @@
+import { IconTile, IconRow, IconTool } from '../../src/components/OptionCards';
 import { View, Text, TouchableOpacity, Pressable, Modal, ActivityIndicator, StyleSheet, ScrollView, TextInput, useWindowDimensions } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useCallback, useRef, useState } from 'react';
@@ -173,17 +174,13 @@ export default function CellarTab() {
       </View>
       <Text style={styles.subtitle}>Manage your wine collection with Vinster.</Text>
 
-      {/* Add Wines (white outline, opens the scan/upload/manual chooser) and
-          Voice Command (gold outline) side by side. */}
+      {/* Idea B (owner, 2026-12-16): Add Wines and Voice Command as icon tiles
+          with a line saying what each does. */}
       <View style={styles.actionRow}>
         {canEdit ? (
-          <TouchableOpacity onPress={() => setAddWineOpen(true)} activeOpacity={0.85} style={[styles.buttonFull, { flex: 1 }]}>
-            <Text style={styles.buttonText}>Add Wines</Text>
-          </TouchableOpacity>
+          <IconTile icon="add" title="Add Wines" subtitle="Scan, upload, search or type a wine" onPress={() => setAddWineOpen(true)} />
         ) : null}
-        <TouchableOpacity onPress={() => setVoiceOpen(true)} activeOpacity={0.85} style={[styles.buttonFull, { flex: 1, borderColor: colors.gold }]}>
-          <Text style={[styles.buttonText, { color: colors.gold }]}>Voice Command</Text>
-        </TouchableOpacity>
+        <IconTile icon="mic-outline" title="Voice Command" subtitle="“Move two Talbot to the rack”" onPress={() => setVoiceOpen(true)} />
       </View>
 
       {/* Rule beneath Add Wines. */}
@@ -198,38 +195,19 @@ export default function CellarTab() {
       {/* Rule between the home-storage carousel and the buttons below it. */}
       <View style={styles.divider} />
 
-      {/* Your Full Cellar List, Statistics and Archive — below the home-storage carousel. */}
+      {/* Your Full Cellar List, Statistics and Archive — icon rows (Idea B). */}
       <View style={styles.section}>
-        <TouchableOpacity style={styles.buttonFull} onPress={() => router.push('/cellar/list')}>
-          <Text style={styles.buttonText}>Your Full Cellar List</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={[styles.buttonFull, { marginTop: spacing.xs }]} onPress={() => router.push('/cellar/stats')}>
-          <Text style={styles.buttonText}>Your Cellar Statistics</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={[styles.buttonFull, { marginTop: spacing.xs }]} onPress={() => router.push('/cellar/list?archived=1' as any)}>
-          <Text style={styles.buttonText}>Your Cellar Archive</Text>
-        </TouchableOpacity>
+        <IconRow icon="list-outline" title="Your Full Cellar List" subtitle="Every bottle, wherever it’s kept" onPress={() => router.push('/cellar/list')} />
+        <IconRow icon="stats-chart-outline" title="Your Cellar Statistics" subtitle="Value, regions and drinking windows" onPress={() => router.push('/cellar/stats')} />
+        <IconRow icon="archive-outline" title="Your Cellar Archive" subtitle="Bottles you’ve drunk" onPress={() => router.push('/cellar/list?archived=1' as any)} />
       </View>
 
-      {/* Import / Export the whole cellar, and Share Cellar (invite someone in). */}
-      <View style={styles.divider} />
-      <View style={styles.section}>
-        {canEdit ? (
-          <TouchableOpacity style={styles.buttonVivino} onPress={openImportChooser} activeOpacity={0.85}>
-            <Text style={styles.buttonVivinoText}>Import Cellar</Text>
-          </TouchableOpacity>
-        ) : null}
-        <TouchableOpacity style={[styles.buttonVivino, canEdit && { marginTop: spacing.xs }]} onPress={openExportMenu} activeOpacity={0.85}>
-          <Text style={styles.buttonVivinoText}>Export Cellar</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={[styles.buttonVivino, { marginTop: spacing.xs }]} onPress={() => router.push('/profile/share-cellar' as any)} activeOpacity={0.85}>
-          <Text style={styles.buttonVivinoText}>Share Cellar</Text>
-        </TouchableOpacity>
-        {canEdit ? (
-          <TouchableOpacity style={[styles.buttonVivino, { marginTop: spacing.xs }]} onPress={() => router.push('/cellar/import-cellar?source=delivery' as any)} activeOpacity={0.85}>
-            <Text style={styles.buttonVivinoText}>Delivery Document</Text>
-          </TouchableOpacity>
-        ) : null}
+      {/* Cellar tools — round icons (Idea B): Import / Export / Share Cellar
+          (invite someone in). Delivery Document lives in Add Wines (owner, 2026-12-16). */}
+      <View style={styles.toolRow}>
+        {canEdit ? <IconTool icon="download-outline" label="Import Cellar" onPress={openImportChooser} /> : null}
+        <IconTool icon="share-outline" label="Export Cellar" onPress={openExportMenu} />
+        <IconTool icon="people-outline" label="Share Cellar" onPress={() => router.push('/profile/share-cellar' as any)} />
       </View>
 
       {/* Export by Location — pick one of the user's storage locations. */}
@@ -358,6 +336,7 @@ const styles = StyleSheet.create({
   // 18pt either side — matches the Home header separator and keeps the tab compact.
   divider: { height: 1, backgroundColor: colors.divider, marginHorizontal: spacing.xl, marginVertical: 18 },
   section: { paddingHorizontal: spacing.xl, gap: spacing.sm },
+  toolRow: { flexDirection: 'row', justifyContent: 'space-evenly', paddingHorizontal: spacing.xl, marginTop: spacing.lg },
 
   buttonFull: { borderWidth: 1, borderColor: '#FFFFFF', borderRadius: 14, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, alignItems: 'center' },
   buttonVivino: { borderWidth: 1, borderColor: colors.gold, borderRadius: 14, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, alignItems: 'center' },
