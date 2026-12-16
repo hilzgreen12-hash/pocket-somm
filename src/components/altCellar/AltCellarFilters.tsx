@@ -111,12 +111,8 @@ export function AltCellarFilters({ filters: f, rows, cases, onCaseLongPress, onA
         </View>
       ) : null}
 
-      {/* The case chips ("folders") scroll sideways, "+ Add Case" at the end. */}
-      <View style={styles.swipeHint}>
-        <Text style={styles.swipeHintText}>Swipe to add and view folders</Text>
-        <Text style={styles.swipeHintText}>→</Text>
-      </View>
-
+      {/* The case chips ("folders") scroll sideways, "+ Add Case" at the end.
+          The "swipe" how-to is a bullet under the list (owner, 2026-12-16). */}
       <View style={styles.searchRow}>
         <TextInput
           style={styles.searchInput}

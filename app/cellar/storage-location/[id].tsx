@@ -772,6 +772,13 @@ export default function StorageLocationScreen() {
         renderItem={renderItem}
         ListHeaderComponent={listHeader}
         ListEmptyComponent={listEmpty}
+        // How-to bullets under the list, as on racks and fridges (owner, 2026-12-16).
+        ListFooterComponent={canEdit ? (
+          <View style={styles.hintBlock}>
+            <Text style={styles.hint}>•  Swipe the folders: Add and view folders</Text>
+            <Text style={styles.hint}>•  Long Press a wine: Move, edit, archive or delete</Text>
+          </View>
+        ) : null}
         renderScrollComponent={renderScroll}
         contentContainerStyle={{ paddingBottom: 90 }}
         keyboardShouldPersistTaps="handled"
@@ -888,6 +895,8 @@ const styles = StyleSheet.create({
   statsBar: { paddingVertical: spacing.sm, marginBottom: spacing.md, borderTopWidth: 1, borderBottomWidth: 1, borderTopColor: colors.divider, borderBottomColor: colors.divider, alignItems: 'center', gap: spacing.xs },
   statsBarText: { fontSize: 13, fontFamily: fonts.bodySemibold, color: colors.gold, textTransform: 'uppercase', letterSpacing: 0.6, textAlign: 'center' },
   addWineText: { fontSize: 13, fontFamily: fonts.bodySemibold, color: colors.gold, textTransform: 'uppercase', letterSpacing: 0.6 },
+  hintBlock: { paddingHorizontal: spacing.xl, paddingTop: spacing.lg, gap: 4 },
+  hint: { fontSize: 14, fontFamily: fonts.bodyRegular, color: colors.textMuted, textAlign: 'left', lineHeight: 20 },
   viewOnly: { fontSize: 14, fontFamily: fonts.bodyItalic, color: colors.textMuted, textAlign: 'center', paddingHorizontal: spacing.xl, marginBottom: spacing.md },
 
   awaitingBlock: { marginBottom: spacing.lg },

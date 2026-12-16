@@ -266,9 +266,7 @@ export default function BinDetailScreen() {
               the filters, list and lattice below scroll. */}
           <Text style={styles.statsLine1}>{diamonds} {diamonds === 1 ? 'Diamond' : 'Diamonds'} · {halfDiamonds} Half {halfDiamonds === 1 ? 'Diamond' : 'Diamonds'}</Text>
           <Text style={styles.statsLine2}>{wineCount} {wineCount === 1 ? 'Wine' : 'Wines'} · {totalBottles} {totalBottles === 1 ? 'Bottle' : 'Bottles'} · {totalCapacity} Slots</Text>
-          {canEdit
-            ? <Text style={styles.hint}>Short tap an area to add wine or view / edit contents. Long hold to empty.</Text>
-            : <Text style={styles.hint}>{VIEW_ONLY_MESSAGE}</Text>}
+          {canEdit ? null : <Text style={styles.viewOnlyHint}>{VIEW_ONLY_MESSAGE}</Text>}
           {canEdit && awaitingBottles > 0 && !moving ? (
             <View style={styles.awaitingBlock}>
               <Text style={styles.awaitingBanner}>{awaitingBottles} {awaitingBottles === 1 ? 'Bottle' : 'Bottles'} moved here — awaiting placement</Text>
@@ -372,6 +370,14 @@ export default function BinDetailScreen() {
               onPressCell={onPressCell}
               onLongPressCell={canEdit ? onLongPressCell : undefined}
             />
+
+            {/* How-to bullets under the lattice, as on racks and fridges (owner, 2026-12-16). */}
+            {canEdit ? (
+              <View style={styles.hintBlock}>
+                <Text style={styles.hint}>•  Tap an area: Add wine or view / edit its contents</Text>
+                <Text style={styles.hint}>•  Long Press an area: Empty it</Text>
+              </View>
+            ) : null}
           </KeyboardAwareScrollView>
         </>
       )}
@@ -403,7 +409,10 @@ const styles = StyleSheet.create({
   title: { flexShrink: 1, fontSize: 22, fontFamily: fonts.headingSemibold, color: colors.text, letterSpacing: 1, textAlign: 'center' },
   statsLine1: { fontSize: 13, fontFamily: fonts.bodySemibold, color: colors.gold, textTransform: 'uppercase', letterSpacing: 0.6, textAlign: 'center', marginTop: spacing.lg },
   statsLine2: { fontSize: 13, fontFamily: fonts.bodySemibold, color: colors.gold, textTransform: 'uppercase', letterSpacing: 0.6, textAlign: 'center', marginTop: 2 },
-  hint: { fontSize: 13, fontFamily: fonts.bodyItalic, color: colors.textMuted, textAlign: 'center', marginTop: 6, marginBottom: spacing.md, lineHeight: 19, paddingHorizontal: spacing.xl },
+  viewOnlyHint: { fontSize: 13, fontFamily: fonts.bodyItalic, color: colors.textMuted, textAlign: 'center', marginTop: 6, marginBottom: spacing.md, lineHeight: 19, paddingHorizontal: spacing.xl },
+  // Same bullets as the rack/fridge screen.
+  hintBlock: { paddingHorizontal: spacing.xl, paddingTop: spacing.lg, gap: 4 },
+  hint: { fontSize: 14, fontFamily: fonts.bodyRegular, color: colors.textMuted, textAlign: 'left', lineHeight: 20 },
   movingBanner: { marginHorizontal: spacing.xl, marginBottom: spacing.sm, padding: spacing.md, borderRadius: 10, backgroundColor: 'rgba(212,176,96,0.14)', borderWidth: 1, borderColor: colors.gold, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
   movingBannerText: { flex: 1, fontSize: 13, fontFamily: fonts.bodySemibold, color: colors.text },
   movingCancel: { fontSize: 13, fontFamily: fonts.bodySemibold, color: colors.gold },

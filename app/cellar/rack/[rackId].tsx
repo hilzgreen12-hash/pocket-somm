@@ -823,13 +823,7 @@ export default function RackGridScreen() {
           onCancel={mode.kind === 'placeExisting' ? placement.cancelPlaceExisting : placement.exitMode}
           onConfirm={mode.kind === 'placeExisting' ? placement.confirmPlaceExisting : mode.kind === 'addMore' ? placement.saveAddMore : addWineToSelection}
         />
-      ) : canEdit ? (
-        <View style={styles.hintBlock}>
-          <Text style={styles.hint}>•  Long Press a slot: Add same-wine multiples</Text>
-          <Text style={styles.hint}>•  Long Press a thumbnail: Move to another slot</Text>
-          <Text style={styles.hint}>•  Add A Lineup (up to 6 bottles): <Text style={styles.hintLink} onPress={startLineup}>Scan</Text></Text>
-        </View>
-      ) : (
+      ) : canEdit ? null : (
         <Text style={styles.viewOnly}>{VIEW_ONLY_MESSAGE}</Text>
       )}
 
@@ -900,6 +894,16 @@ export default function RackGridScreen() {
             </GestureDetector>
           </ScrollView>
         </View>
+
+        {/* How-to hints sit under the grid, so the stats bar comes straight
+            after the Voice Command divider (owner, 2026-12-16). */}
+        {canEdit && mode.kind === 'idle' ? (
+          <View style={styles.hintBlock}>
+            <Text style={styles.hint}>•  Long Press a slot: Add same-wine multiples</Text>
+            <Text style={styles.hint}>•  Long Press a thumbnail: Move to another slot</Text>
+            <Text style={styles.hint}>•  Add A Lineup (up to 6 bottles): <Text style={styles.hintLink} onPress={startLineup}>Scan</Text></Text>
+          </View>
+        ) : null}
       </KeyboardAwareScrollView>
 
       <SlotChooserModal
@@ -998,9 +1002,10 @@ const styles = StyleSheet.create({
   voiceBubble: { alignSelf: 'center', borderWidth: 1, borderColor: colors.gold, borderRadius: 12, paddingVertical: 8, paddingHorizontal: spacing.lg, marginBottom: spacing.md },
   voiceBubbleText: { fontFamily: fonts.headingSemibold, fontSize: 15, color: colors.gold },
   headerDivider: { borderBottomWidth: 1, borderBottomColor: colors.border },
-  hintBlock: { paddingHorizontal: spacing.xl, paddingTop: spacing.sm, gap: 4 },
+  hintBlock: { paddingHorizontal: spacing.sm, paddingTop: spacing.lg, gap: 4 },
   hint: { fontSize: 14, fontFamily: fonts.bodyRegular, color: colors.textMuted, textAlign: 'left', lineHeight: 20 },
-  hintLink: { fontFamily: fonts.headingSemibold, color: colors.gold, textDecorationLine: 'underline' },
+  // One size up from the hint text (owner, 2026-12-16: 'Scan' read too small).
+  hintLink: { fontFamily: fonts.headingSemibold, fontSize: 15, color: colors.gold, textDecorationLine: 'underline' },
   viewOnly: { fontSize: 14, fontFamily: fonts.bodyItalic, color: colors.textMuted, textAlign: 'center', paddingHorizontal: spacing.xl, paddingTop: spacing.sm },
   // Gold tally between full-width rules.
   summary: { fontSize: 13, fontFamily: fonts.bodySemibold, color: colors.gold, textTransform: 'uppercase', letterSpacing: 0.8, textAlign: 'center', paddingVertical: spacing.sm, marginTop: spacing.sm, borderTopWidth: 1, borderBottomWidth: 1, borderTopColor: colors.divider, borderBottomColor: colors.divider },
