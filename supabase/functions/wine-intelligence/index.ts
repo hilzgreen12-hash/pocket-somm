@@ -2,7 +2,7 @@ import Anthropic from 'npm:@anthropic-ai/sdk';
 import { resolveCatalogKey, vintageKey, readVintageFacts, recordIdentifiedWine, verifiedProducerWines, verifiedBrandWines, webLookupConfirmed, webResearchGuidance } from '../_shared/vintageFacts.ts';
 import { intelCacheKey, readIntelCache, saveIntelCache } from '../_shared/intelCache.ts';
 import { detectEdition } from '../_shared/nvEdition.ts';
-import { trustedRename } from '../_shared/renameGuard.ts';
+import { trustedRename, producerSwapped } from '../_shared/renameGuard.ts';
 import { requireSignedIn } from '../_shared/auth.ts';
 import { checkRateLimit } from '../_shared/rateLimit.ts';
 
@@ -163,6 +163,8 @@ Return only the raw JSON — no markdown, no explanation.`;
           }))) {
           // Empty for a producer-only label: clients fall back to the producer.
           saved.canonicalWineName = String(wineName ?? '').trim();
+          // A swapped producer goes back to the label's too (Boveri → Massa).
+          if (producerSwapped(String(producer), saved.canonicalProducer)) saved.canonicalProducer = String(producer).trim();
         }
         // Edition fields from today's rules (a card saved earlier may carry an
         // outdated base year, e.g. Pertois-Lebrun No.16 before it became 'harvest').
@@ -291,6 +293,7 @@ Return only the raw JSON — no markdown, no explanation.`;
     // the kept name is '' — bulkIntel / useWineIntel then fall back to the
     // producer, which is right for a label that names only the producer.
     let renameRejected = false;
+    let swappedProducer = false;
     if (typeof parsed.canonicalWineName === 'string' && parsed.canonicalWineName.trim()
       && !(await renameAllowed({
         labelWine: String(wineName ?? ''), canonicalWine: parsed.canonicalWineName, producer: String(producer),
@@ -301,6 +304,9 @@ Return only the raw JSON — no markdown, no explanation.`;
       console.warn('wine-intelligence: rename rejected', JSON.stringify({ producer, wineName, canonical: parsed.canonicalWineName }));
       parsed.canonicalWineName = String(wineName ?? '').trim();
       renameRejected = true;
+      // A swapped producer goes back to the label's too, and the card is not
+      // catalogued under either name (see producerCorrected below).
+      if (producerSwapped(String(producer), parsed.canonicalProducer)) { swappedProducer = true; parsed.canonicalProducer = String(producer).trim(); }
     }
     if (edition) {
       parsed.edition = edition.edition;
@@ -375,7 +381,7 @@ Return only the raw JSON — no markdown, no explanation.`;
     // garbled) name must not be catalogued under the new producer — skip.
     const producerCorrected = typeof parsed.canonicalProducer === 'string' && parsed.canonicalProducer.trim()
       && parsed.canonicalProducer.trim().toLowerCase() !== String(producer ?? '').trim().toLowerCase();
-    if (parsed.isSpirit !== true && producer && !(renameRejected && producerCorrected)) {
+    if (parsed.isSpirit !== true && producer && !(renameRejected && (producerCorrected || swappedProducer))) {
       const canonProducer = parsed.canonicalProducer ?? String(producer).trim();
       const canonWine = edition?.catalogWineName ?? (parsed.canonicalWineName || (wineName ? String(wineName).trim() : null) || null);
       const wsVintageScore = wsScoreNum != null && !anchorAllVintage;

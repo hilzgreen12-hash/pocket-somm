@@ -1899,9 +1899,14 @@ export default function LabelResultsScreen() {
 
   // ---- Wine Intel (scan / search) — the wine card layout: label hero, pill
   // tabs (Overview / Market / Serve), the same cards and history. -----------
-  const intelId = { producer: wine.producer, wineName: wine.wineName, region: wine.region, vintage: wine.vintage };
-  const cellarMatches = wines.filter((w) => !w.archived_at && sameWineIdentity(intelId, w));
-  const archiveMatches = archivedWines.filter((w) => sameWineIdentity(intelId, w));
+  // "NV" and a blank vintage are the same wine: a saved scan opens with "NV" while
+  // reviews (and some cellar rows) store no vintage, so the card showed "Add Your
+  // Wine Review" over an existing review (Jean Moutardier, owner 2026-12-16).
+  const nvBlank = (v: string | number | null | undefined) => (v != null && /^(nv|n\.v\.?|non[\s-]?vintage)$/i.test(String(v).trim()) ? null : v ?? null);
+  const intelId = { producer: wine.producer, wineName: wine.wineName, region: wine.region, vintage: nvBlank(wine.vintage) };
+  const sameAsIntel = <T extends { vintage?: string | number | null }>(w: T) => sameWineIdentity(intelId, { ...w, vintage: nvBlank(w.vintage) } as any);
+  const cellarMatches = wines.filter((w) => !w.archived_at && sameAsIntel(w));
+  const archiveMatches = archivedWines.filter((w) => sameAsIntel(w));
   const fmtIntelDay = (d: string | null | undefined) => {
     if (!d) return '';
     const dt = new Date(d.length === 10 ? `${d}T00:00:00` : d);
@@ -1912,7 +1917,7 @@ export default function LabelResultsScreen() {
   // user's own cellar bottles' review entries — newest first.
   const intelReviews = [
     ...chosenWines
-      .filter((c) => (c.user_score != null || !!c.tasting_note?.trim()) && sameWineIdentity(intelId, { producer: c.producer, wineName: c.wine_name, vintage: c.vintage }))
+      .filter((c) => (c.user_score != null || !!c.tasting_note?.trim()) && sameAsIntel({ producer: c.producer, wineName: c.wine_name, vintage: c.vintage }))
       .map((c) => ({ key: `c-${c.id}`, date: c.reviewed_at ?? c.chosen_at, place: c.restaurant_name ?? null, score: c.user_score, note: c.tasting_note, open: () => router.push(`/wines/chosen?openReview=${c.id}&backTo=${intelReturn}&fromIntel=1` as any) })),
     ...[...cellarMatches, ...archiveMatches].flatMap((w) => visibleEntries(w).map((e) => ({ key: `e-${w.id}-${e.id}`, date: e.date ?? e.savedAt, place: e.location ?? null, score: e.score ?? null, note: e.note ?? null, open: () => router.push(`/wines/chosen?openCellarReview=${w.id}&backTo=${intelReturn}` as any) }))),
   ].sort((a, b) => new Date(b.date ?? 0).getTime() - new Date(a.date ?? 0).getTime());
@@ -2023,7 +2028,7 @@ export default function LabelResultsScreen() {
     // reviewed or not, cellar bottle or not — newest first, opening that visit's
     // restaurant review. (Reviews have their own section below.)
     const visits = chosenWines
-      .filter((c) => !!c.restaurant_name?.trim() && sameWineIdentity(intelId, { producer: c.producer, wineName: c.wine_name, vintage: c.vintage }))
+      .filter((c) => !!c.restaurant_name?.trim() && sameAsIntel({ producer: c.producer, wineName: c.wine_name, vintage: c.vintage }))
       .sort((a, b) => new Date(b.chosen_at).getTime() - new Date(a.chosen_at).getTime());
     for (const c of visits) {
       const where = `${c.restaurant_name!.trim()}${c.city?.trim() ? ` in ${c.city.trim()}` : ''}`;

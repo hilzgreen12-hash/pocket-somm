@@ -10,6 +10,14 @@ function norm(s: string | null | undefined): string {
   return (s ?? '').trim().toLowerCase();
 }
 
+// A vintage for matching: "NV" / "non vintage" and blank are the same thing — a
+// saved scan carries "NV" while a review of the same bottle stores no vintage,
+// so a Jean Moutardier Sélection Brut review went unfound (owner, 2026-12-16).
+function vintageKey(v: string | number | null | undefined): string {
+  const t = norm(v != null ? String(v) : '');
+  return /^(nv|n\.v\.?|non[\s-]?vintage)$/.test(t) ? '' : t;
+}
+
 interface WineIdentity {
   producer: string | null | undefined;
   wineName: string | null | undefined;
@@ -28,9 +36,9 @@ interface WineIdentity {
 export function findExistingReview(reviews: ChosenWine[], identity: WineIdentity, opts?: { preferReviewed?: boolean }): ChosenWine | null {
   const wantId = identity.wsWineId ?? null;
   const wantKey = wineNameKey(identity.producer, identity.wineName);
-  const v = norm(identity.vintage != null ? String(identity.vintage) : '');
+  const v = vintageKey(identity.vintage);
   const matches = reviews.filter((r) =>
-    norm(r.vintage != null ? String(r.vintage) : '') === v &&
+    vintageKey(r.vintage) === v &&
     ((wantId != null && r.ws_wine_id != null && r.ws_wine_id === wantId) ||
       (!!wantKey && wineNameKey(r.producer, r.wine_name) === wantKey) ||
       looseWineMatch(

@@ -49,6 +49,28 @@ function close(a: string, b: string): boolean {
 
 const has = (list: string[], w: string) => list.some((x) => close(x, w));
 
+// Words that say what KIND of producer it is, not which one ("Vigneti", "Cantina").
+const PRODUCER_GENERIC = new Set([
+  'vigneti', 'vigne', 'cantina', 'cantine', 'azienda', 'agricola', 'agraria', 'fattoria', 'podere', 'poderi',
+  'cascina', 'castello', 'tenute', 'famiglia', 'famille', 'freres', 'fratelli', 'hermanos', 'pere', 'fils',
+  'clos', 'casa', 'quinta', 'herdade', 'heritiers', 'successeurs', 'vignerons', 'cave', 'caves', 'family',
+  'brothers', 'sons', 'house',
+]);
+const producerWords = (s: string | null | undefined) => words(s).filter((w) => !PRODUCER_GENERIC.has(w));
+
+// The model swapped the label's producer for a different one: the label names a
+// producer clearly (distinctive words) and the "correct" producer shares none of
+// them. A correctly read "Vigneti Giacomo Boveri Lacrime del Bricco" came back as
+// "Vigneti Massa" — a neighbour that makes no such wine (owner, 2026-12-16).
+export function producerSwapped(labelProducer: string | null | undefined, canonicalProducer: string | null | undefined): boolean {
+  const cp = (canonicalProducer ?? '').trim();
+  if (!cp || cp.toLowerCase() === (labelProducer ?? '').trim().toLowerCase()) return false;
+  const lw = producerWords(labelProducer);
+  const cw = producerWords(cp);
+  if (lw.length === 0 || cw.length === 0) return false;
+  return !lw.some((w) => has(cw, w));
+}
+
 // Edition markers — "XIV", "746", "171ème", "R20", "P2", "MV18", "No.22",
 // "Base 2019". words() can't see them (too short / numeric / ordinal), so
 // "Les Parcelles XIV" → "Les Parcelles" or "171ème" → "170ème" slipped
@@ -92,6 +114,17 @@ export function trustedRename(o: {
   // every canonical word must then be producer / region / grape / style.
   if (!canon) return OK;
   if (editionTokens(label).join() !== editionTokens(canon).join()) return NO;
+  // A different producer altogether: trust it only when that producer's
+  // VERIFIED catalogue holds this wine (a garbled read, "Ebensady" → "Sadie").
+  // Its words must not count as allowed additions either.
+  if (producerSwapped(o.producer, o.canonicalProducer)) {
+    const cwSet = new Set(words(canon));
+    const verified = o.verifiedWines.some((v) => {
+      const vw = words(v);
+      return vw.length === cwSet.size && vw.every((w) => cwSet.has(w));
+    });
+    return { ok: verified, needsVerified: !verified };
+  }
   const producerW = [...words(o.producer), ...words(o.canonicalProducer)];
   const labelW = words(label);
   const canonW = words(canon);
