@@ -37,12 +37,22 @@ Deno.serve(async (req) => {
   try {
     const auth = await requireSignedIn(req);
     if (auth instanceof Response) return auth;
-    const limited = await checkRateLimit(auth.userId, 'resolve-wine', HOURLY_LIMIT, DAILY_LIMIT);
-    if (limited) return limited;
-
     const { producer, wineName, region, vintage } = await req.json().catch(() => ({}));
     const said = [producer, wineName].map((s) => (typeof s === 'string' ? s.trim() : '')).filter(Boolean).join(' ');
     if (said.length < 3) return json({ found: false });
+
+    // A name resolved before answers at once from the saved resolution (60 days)
+    // instead of a fresh ~18s web search. A cellar row filed under the label's
+    // brand ("Les Filles d'Amàlia" → Celler del Roure) re-ran the search on every
+    // lookup (owner, 2026-12-16). Only found wines are saved.
+    const memoKey = `resolve-wine|${said.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()}|${typeof vintage === 'string' || typeof vintage === 'number' ? String(vintage).trim() : ''}`;
+    try {
+      const { data: memo } = await admin.from('wine_intel_cache').select('result, created_at').eq('cache_key', memoKey).maybeSingle();
+      if (memo?.result && Date.now() - new Date(memo.created_at as string).getTime() < 60 * 86_400_000) return json(memo.result);
+    } catch { /* fall through to a live lookup */ }
+
+    const limited = await checkRateLimit(auth.userId, 'resolve-wine', HOURLY_LIMIT, DAILY_LIMIT);
+    if (limited) return limited;
 
     // Catalogue near-matches as hints (sound-alike), so the search starts warm.
     let hints: string[] = [];
@@ -142,7 +152,13 @@ or {"found": false}`;
       console.error('resolve-wine: catalogue insert failed', e instanceof Error ? e.message : e);
     }
 
-    return json({ found: true, ...wine, sourceUrl: url, prices, scores });
+    const result = { found: true, ...wine, sourceUrl: url, prices, scores };
+    try {
+      await admin.from('wine_intel_cache').upsert({ cache_key: memoKey, result, created_at: new Date().toISOString() }, { onConflict: 'cache_key' });
+    } catch (e) {
+      console.error('resolve-wine: memo save failed', e instanceof Error ? e.message : e);
+    }
+    return json(result);
   } catch (err) {
     console.error('resolve-wine error:', err instanceof Error ? err.message : String(err));
     return json({ found: false });
