@@ -95,6 +95,9 @@ export default function LabelConfirmScreen() {
   // After picking a wine from the predictive search, the vintage still isn't set
   // (the search has no vintage), so flag the field gold until the user fills it.
   const [highlightVintage, setHighlightVintage] = useState(false);
+  // The vintage is required: an empty box is always highlighted, so a scanned
+  // or typed wine with no year shows what's left to fill in (owner, 2026-12-16).
+  const vintageNeeded = highlightVintage || !vintage.trim();
   // Search pick with no year: ask for the vintage ONLY (owner, 2026-12-14) —
   // picking a wine is the confirmation, so the full form stays hidden.
   const [vintageOnly, setVintageOnly] = useState(false);
@@ -279,7 +282,11 @@ export default function LabelConfirmScreen() {
     // A 4-digit year or NV — "19" or "2O19" isn't sent on as a vintage.
     const confirmedVintage = normaliseVintage(vVintage);
     if (!confirmedVintage) {
+      // Show the box (and keep it gold) so it's clear what to fill in.
+      setHighlightVintage(true);
+      if (isManual && !vintageOnly) setManualOpen(true);
       showAlert({ title: 'Enter a 4-digit year or NV', body: 'e.g. 2018, or NV for a non-vintage wine.' });
+      setTimeout(() => vintageInputRef.current?.focus(), 450);
       return;
     }
 
@@ -680,10 +687,10 @@ export default function LabelConfirmScreen() {
           {vintageOnly && !manualOpen ? (
             <>
               <Text style={styles.label}>{[producer, wineName && wineName !== producer ? wineName : null].filter(Boolean).join(' · ')}</Text>
-              <Text style={styles.label}>Vintage</Text>
+              <Text style={[styles.label, vintageNeeded && styles.requiredLabel]}>{vintageNeeded ? 'Vintage (required)' : 'Vintage'}</Text>
               <TextInput
                 ref={vintageInputRef}
-                style={[styles.input, highlightVintage && styles.inputHighlight]}
+                style={[styles.input, vintageNeeded && styles.inputHighlight]}
                 value={vintage}
                 returnKeyType="done"
                 onChangeText={(t) => { setVintage(t); if (highlightVintage) setHighlightVintage(false); }}
@@ -737,10 +744,10 @@ export default function LabelConfirmScreen() {
         autoCapitalize="words"
       />
 
-      <Text style={styles.label}>Vintage</Text>
+      <Text style={[styles.label, vintageNeeded && styles.requiredLabel]}>{vintageNeeded ? 'Vintage (required)' : 'Vintage'}</Text>
       <TextInput
         ref={vintageInputRef}
-        style={[styles.input, highlightVintage && styles.inputHighlight]}
+        style={[styles.input, vintageNeeded && styles.inputHighlight]}
         value={vintage}
         returnKeyType="done"
         onChangeText={(t) => { setVintage(t); if (highlightVintage) setHighlightVintage(false); }}
@@ -959,6 +966,7 @@ const styles = StyleSheet.create({
   // Gold highlight — draws attention to the vintage after a predictive pick,
   // since the search can't supply it.
   inputHighlight: { borderColor: colors.gold, borderWidth: 1.5, backgroundColor: 'rgba(224,184,74,0.10)' },
+  requiredLabel: { color: colors.gold },
   // Bin diamond inline quantity + format — labels in gold to signal the
   // bin-specific fields added to this shared screen.
   binFieldLabel: { color: colors.gold },
