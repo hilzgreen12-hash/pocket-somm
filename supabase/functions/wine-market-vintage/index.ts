@@ -41,7 +41,7 @@ function buildRarityPrompt(w: { producer?: string; wineName?: string; region?: s
 
 Wine: ${identity}
 
-RECOGNITION GATE — set "identified" to true ONLY if you genuinely know this producer AND this specific wine. If not, return exactly {"identified": false, "level": null, "label": null, "text": null}. Never guess production figures for a wine you don't know, and never substitute a similar wine.
+RECOGNITION GATE — set "identified" to false ONLY if you do not recognise this producer or this wine at all; then return exactly {"identified": false, "level": null, "label": null, "text": null}. Never substitute a similar wine. If you DO know the wine but not its exact production figures, still set "identified": true and give a level from what you know of the producer, the cuvée's standing and how widely it is distributed — say so in hedged words ("made in small quantities", "rarely seen at auction"), and give NO number you are not confident of. (Owner, 2026-12-16: a well-listed Gaja Sugarille came back unknown.)
 
 Return ONLY valid JSON:
 {
@@ -222,8 +222,10 @@ Deno.serve(async (req) => {
     }
 
     if (mode === 'rarity') {
+      // Sonnet, like the rest of the Market tab: Haiku failed to recognise real,
+      // well-listed cuvées and saved "doesn't know this wine" (owner, 2026-12-16).
       const r = await client.messages.create({
-        model: 'claude-haiku-4-5-20251001',
+        model: 'claude-sonnet-5-5',
         max_tokens: 600,
         messages: [{ role: 'user', content: buildRarityPrompt({ producer, wineName, region, vintage, grape }) }],
       });
