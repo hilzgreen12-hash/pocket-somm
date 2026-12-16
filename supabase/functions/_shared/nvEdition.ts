@@ -108,6 +108,23 @@ const RULES: Rule[] = [
       return info;
     },
   },
+  // Cédric Bouchard Roses de Jeanne: label codes "VV/R23", "UR/R21", "HL/R21" =
+  // cuvée initials + R(écolte) + harvest year. Every cuvée is a single harvest with
+  // no reserve wine, so R23 is the 2023 vintage (Zafferano VV/R23, Leon & Son VV/R24,
+  // Astor UR/R21; owner-approved 2026-12-16).
+  {
+    producer: /roses de jeanne|cedric bouchard/,
+    match: (w) => {
+      const m = w.match(/\b([a-z]{2})\s*\/\s*r\s?(\d{2})\b/);
+      const y = m ? okYear(2000 + Number(m[2])) : null;
+      if (!y) return null;
+      const code = `${m![1].toUpperCase()}/R${m![2]}`;
+      const info: EditionInfo = { ...base(code, y, ''), kind: 'harvest', baseVintage: null, harvestVintage: y };
+      info.note = `${code}: wine from the ${y} harvest (Roses de Jeanne mark each single-harvest release with R + the year).`;
+      info.promptLine = `\n- Edition: ${code} — Roses de Jeanne's single-harvest release from ${y} (no reserve wines). Treat ${y} as its vintage for character, drinking window and scores, and mention it in the tasting notes.`;
+      return info;
+    },
+  },
   // Goutorbe-Bouillot Rétrospective "80-16": a perpetual reserve begun in 19/20AA whose
   // youngest wine is 20YY ("the youngest vintage being the last two numbers"; SIP).
   {
