@@ -8,9 +8,14 @@ import type { MoveDestination } from './useWineCardData';
 
 // A centred sheet listing the home storage — every rack/fridge, bin and home
 // alt cellar (external cellars never take bottles) — plus any extra rows.
-export function StoragePickerSheet({ visible, title, racks, bins, homeLocations, onPick, onClose, children }: {
+export function StoragePickerSheet({ visible, title, subtitle, note, header, racks, bins, homeLocations, onPick, onClose, children }: {
   visible: boolean;
   title: string;
+  // Optional lines under the title (Move: the wine's name, then "From …").
+  subtitle?: string;
+  note?: string;
+  // Controls above the destination list (Move: "How many bottles?").
+  header?: ReactNode;
   racks: WineRack[];
   bins: WineRack[];
   homeLocations: StorageLocation[];
@@ -24,6 +29,9 @@ export function StoragePickerSheet({ visible, title, racks, bins, homeLocations,
       <View style={s.cnOverlay}>
         <View style={[s.cnSheet, { maxHeight: '80%' }]}>
           <Text style={s.cnTitle}>{title}</Text>
+          {subtitle ? <Text style={[s.cnBody, { color: colors.text, marginBottom: 0 }]}>{subtitle}</Text> : null}
+          {note ? <Text style={[s.cnBody, { marginBottom: 0 }]}>{note}</Text> : null}
+          {header}
           <ScrollView style={{ marginTop: spacing.sm }}>
             {racks.map((r) => (
               <DestinationRow key={r.id} name={r.name} type={r.storage_type === 'fridge' ? 'Fridge' : 'Rack'} onPress={() => onPick({ kind: 'rack', id: r.id, name: r.name })} />

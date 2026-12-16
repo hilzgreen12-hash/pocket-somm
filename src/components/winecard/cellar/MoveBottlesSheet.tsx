@@ -1,12 +1,19 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { View, Text, TouchableOpacity, Modal, ActivityIndicator } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { showAlert } from '../../AppAlert';
-import { StoragePickerSheet, DestinationRow, BottleCountPrompt } from './StoragePicker';
+import { StoragePickerSheet } from './StoragePicker';
+import { s } from './styles';
+import { colors, spacing } from '../../../constants/theme';
 import type { CellarWine } from '../../../types/wine';
 import type { MoveDestination, WineCardData } from './useWineCardData';
 import type { BottleActions } from './useBottleActions';
 
-// Cellar tab → "Move Bottles": pick a home destination (or the Full Cellar
-// List), then how many. Only home bottles not already there can move.
+// Cellar tab → "Move Bottles": "Moving Wine", the wine, where it is now, how
+// many bottles (only when there's more than one to move), then the home places
+// it can go; a gold tick box holds the bottles in the Full Cellar List unplaced
+// instead. One pop-up — no second "How many?" step. A spinner shows while the
+// move saves (owner, 2026-12-16). Only home bottles not already there can move.
 export function MoveBottlesSheet({ visible, wine, data, actions, onClose }: {
   visible: boolean;
   wine: CellarWine;
@@ -14,9 +21,26 @@ export function MoveBottlesSheet({ visible, wine, data, actions, onClose }: {
   actions: BottleActions;
   onClose: () => void;
 }) {
-  const [dest, setDest] = useState<MoveDestination | null>(null);
-  const title = [wine.producer, wine.wine_name !== wine.producer ? wine.wine_name : null, wine.vintage].filter(Boolean).join(' ');
-  const max = dest ? data.movableTo(dest) : 0;
+  const [hold, setHold] = useState(false);
+  const title = [wine.producer, wine.wine_name !== wine.producer ? wine.wine_name : null, wine.vintage].filter(Boolean).join(' · ');
+  const maxCount = data.homeBottles;
+  const [count, setCount] = useState(maxCount);
+  useEffect(() => { if (visible) { setHold(false); setCount(maxCount); } }, [visible, maxCount]);
+
+  // Where the home bottles are now (external stock never moves from here).
+  const from = data.archiveSources
+    .filter((src) => !(src.unit?.kind === 'location' && src.unit.id && data.externalIds.has(src.unit.id)))
+    .map((src) => (src.unit || src.label === 'a wine bin' ? src.label : 'Full Cellar List (unplaced)'));
+  const fromLine = from.length ? `From ${[...new Set(from)].join(', ')}` : undefined;
+
+  // The spinner waits for the picker / count prompt to finish closing (iOS
+  // can't present one modal while another is dismissing).
+  const [spin, setSpin] = useState(false);
+  useEffect(() => {
+    if (!actions.moving) { setSpin(false); return; }
+    const t = setTimeout(() => setSpin(true), 350);
+    return () => clearTimeout(t);
+  }, [actions.moving]);
 
   function pick(d: MoveDestination) {
     onClose();
@@ -27,35 +51,69 @@ export function MoveBottlesSheet({ visible, wine, data, actions, onClose }: {
         : `All of the bottles kept at home are already in ${d.name}.` });
       return;
     }
-    if (movable === 1) { void actions.move(d, 1); return; }
-    setDest(d);
+    // The count chosen on this pop-up, never more than can go there.
+    void actions.move(d, Math.max(1, Math.min(count, movable)));
   }
+
+  const canHold = data.movableTo({ kind: 'list', id: null, name: 'your Full Cellar List' }) > 0;
 
   return (
     <>
       <StoragePickerSheet
         visible={visible}
-        title={`Move ${title} to…`}
+        title="Moving Wine"
+        subtitle={title}
+        note={fromLine}
         // Only places these bottles can actually move to — not the one they
         // are all already in (owner, 2026-12-07).
         racks={data.racks.filter((r) => data.movableTo({ kind: 'rack', id: r.id, name: r.name }) > 0)}
         bins={data.bins.filter((b) => data.movableTo({ kind: 'bin', id: b.id, name: b.name }) > 0)}
         homeLocations={data.homeLocations.filter((l) => data.movableTo({ kind: 'location', id: l.id, name: l.name }) > 0)}
+        header={maxCount > 1 ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.sm }}>
+            <Text style={[s.destName, { flex: 0 }]}>How many bottles?</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+              <TouchableOpacity onPress={() => setCount((c) => Math.max(1, c - 1))} disabled={count <= 1} hitSlop={10} accessibilityLabel="One fewer bottle">
+                <Ionicons name="remove-circle-outline" size={28} color={count <= 1 ? colors.textMuted : colors.gold} />
+              </TouchableOpacity>
+              <Text style={[s.cnTitle, { minWidth: 28, textAlign: 'center' }]}>{count}</Text>
+              <TouchableOpacity onPress={() => setCount((c) => Math.min(maxCount, c + 1))} disabled={count >= maxCount} hitSlop={10} accessibilityLabel="One more bottle">
+                <Ionicons name="add-circle-outline" size={28} color={count >= maxCount ? colors.textMuted : colors.gold} />
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : null}
         onPick={pick}
         onClose={onClose}
       >
-        <DestinationRow name="Full Cellar List" type="Unplaced" gold last onPress={() => pick({ kind: 'list', id: null, name: 'your Full Cellar List' })} />
+        {canHold ? (
+          <TouchableOpacity
+            style={[s.destRow, { borderBottomWidth: 0 }]}
+            activeOpacity={0.7}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: hold }}
+            onPress={() => {
+              // The tick shows, then the bottles go to the Full Cellar List.
+              setHold(true);
+              setTimeout(() => pick({ kind: 'list', id: null, name: 'your Full Cellar List' }), 250);
+            }}
+          >
+            <View style={{ width: 22, height: 22, borderRadius: 4, borderWidth: 1.5, borderColor: colors.gold, alignItems: 'center', justifyContent: 'center' }}>
+              {hold ? <Ionicons name="checkmark" size={16} color={colors.gold} /> : null}
+            </View>
+            <Text style={[s.destName, { color: colors.gold }]}>Hold in Full Cellar List unplaced</Text>
+          </TouchableOpacity>
+        ) : null}
       </StoragePickerSheet>
-      <BottleCountPrompt
-        visible={!!dest}
-        body={`How many bottles of ${wine.wine_name || wine.producer} to move to ${dest?.name}? You can move ${max}.`}
-        initial={max}
-        actionLabel={`Move to ${dest?.name ?? ''}`}
-        busy={actions.moving}
-        busyLabel="Moving…"
-        onConfirm={(n) => { const d = dest; if (!d) return; void actions.move(d, n).then(() => setDest(null)); }}
-        onClose={() => setDest(null)}
-      />
+      <Modal visible={spin} transparent animationType="fade" onRequestClose={() => {}}>
+        <View style={s.cnOverlay}>
+          <View style={[s.cnSheet, { alignItems: 'center', paddingVertical: spacing.xl }]}>
+            <ActivityIndicator size="large" color={colors.gold} />
+            <Text style={[s.cnTitle, { marginTop: spacing.md, textAlign: 'center' }]}>Moving Wine</Text>
+            <Text style={[s.cnBody, { textAlign: 'center', marginBottom: 0 }]}>{title}</Text>
+          </View>
+        </View>
+      </Modal>
     </>
   );
 }
