@@ -1,3 +1,5 @@
+import { useLibraryFilters } from '../../src/hooks/useLibraryFilters';
+import type { LibraryFilter } from '../../src/api/libraryFilters';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { canEditCellar } from '../../src/api/cellarContext';
@@ -166,6 +168,49 @@ export default function CellarListScreen() {
     initialRegion: region ? String(region) : null,
     initialWineId: wine ? String(wine) : null,
   });
+
+  // The user's own filters (owner, 2026-12-16): named sets of wines, shown as
+  // chips after Colour, with a gold "+ Add" at the end. Tap a chip to filter;
+  // long-press to edit or delete it. Live list only.
+  const myFilters = useLibraryFilters('cellar');
+  const [activeMyFilterId, setActiveMyFilterId] = useState<string | null>(null);
+  const [myFilterModal, setMyFilterModal] = useState<{ edit: LibraryFilter | null } | null>(null);
+  const [savingMyFilter, setSavingMyFilter] = useState(false);
+  const activeMyFilter = !isArchiveView ? myFilters.filters.find((f) => f.id === activeMyFilterId) ?? null : null;
+  const shownRows = useMemo(() => {
+    if (!activeMyFilter) return filters.rows;
+    const ids = new Set(activeMyFilter.itemIds);
+    return filters.rows.filter((r) => ids.has(r.wine.id));
+  }, [filters.rows, activeMyFilter]);
+  const shownBottles = activeMyFilter ? shownRows.reduce((n, r) => n + r.bottles, 0) : filters.totalBottles;
+  const myFilterItems = useMemo(
+    () => (myFilterModal ? wines.map((w) => ({ id: w.id, label: wineHeaderLine(w.producer, w.wine_name, w.vintage), sublabel: w.region ?? undefined })) : []),
+    [myFilterModal, wines],
+  );
+  async function saveMyFilter(name: string, ids: string[]) {
+    setSavingMyFilter(true);
+    try {
+      const edit = myFilterModal?.edit;
+      if (edit) {
+        if (name !== edit.name) await myFilters.rename.mutateAsync({ filterId: edit.id, name });
+        await myFilters.setItems.mutateAsync({ filterId: edit.id, itemIds: ids });
+      } else {
+        await myFilters.create.mutateAsync({ name, itemIds: ids });
+      }
+      setMyFilterModal(null);
+    } catch (err) {
+      showAlert({ title: 'Could not save the filter', body: err instanceof Error ? err.message : 'Please try again.' });
+    } finally {
+      setSavingMyFilter(false);
+    }
+  }
+  function deleteMyFilter() {
+    const edit = myFilterModal?.edit;
+    if (!edit) return;
+    if (activeMyFilterId === edit.id) setActiveMyFilterId(null);
+    myFilters.remove.mutate(edit.id);
+    setMyFilterModal(null);
+  }
 
   // ---- Background upkeep (editors only) ----
 
@@ -734,7 +779,7 @@ export default function CellarListScreen() {
 
       <View style={styles.summaryRow}>
         <Text style={styles.summaryText}>
-          {winesLabel(filters.rows.length)} · {bottlesLabel(filters.totalBottles)}
+          {winesLabel(shownRows.length)} · {bottlesLabel(shownBottles)}
         </Text>
         {intelTargets.length > 0 ? (
           <TouchableOpacity onPress={() => setUpdateSheetOpen(true)} activeOpacity={0.7} style={styles.missingIntelBtn}>
@@ -778,8 +823,28 @@ export default function CellarListScreen() {
         )}
         <FilterChip label="Score" value={scoreActive ? sortLabel : 'Any'} active={scoreActive} marker={chipMarker('score')} onPress={() => setOpenSheet('score')} />
         <FilterChip label="Value" value={priceActive ? sortLabel : 'Any'} active={priceActive} marker={chipMarker('price')} onPress={() => setOpenSheet('price')} />
-        <FilterChip label="Country" value={filters.country} active={filters.country !== 'All'} marker={chipMarker('country')} onPress={() => setOpenSheet('country')} />
+        {/* Country filter removed (owner, 2026-12-16); the user's own filters follow Colour. */}
         <FilterChip label="Colour" value={filters.colour} active={filters.colour !== 'All'} marker={chipMarker('colour')} onPress={() => setOpenSheet('colour')} />
+        {!isArchiveView && myFilters.filters.map((f) => {
+          const on = activeMyFilterId === f.id;
+          return (
+            <FilterChip
+              key={f.id}
+              label="My Filter"
+              value={f.name}
+              active={on}
+              marker={on ? '✕' : ''}
+              onPress={() => setActiveMyFilterId(on ? null : f.id)}
+              onLongPress={canEdit ? () => setMyFilterModal({ edit: f }) : undefined}
+              accessibilityLabel={on ? `Clear the ${f.name} filter` : `Filter by ${f.name}`}
+            />
+          );
+        })}
+        {!isArchiveView ? (
+          <TouchableOpacity style={styles.addFilterChip} onPress={() => setMyFilterModal({ edit: null })} activeOpacity={0.7} accessibilityLabel="Add a filter">
+            <Text style={styles.addFilterText}>+ Add</Text>
+          </TouchableOpacity>
+        ) : null}
       </ScrollView>
 
       <View style={styles.searchRow}>
@@ -799,7 +864,7 @@ export default function CellarListScreen() {
         )}
       </View>
 
-      {filters.rows.length === 0 ? (
+      {shownRows.length === 0 ? (
         <View style={styles.empty}>
           {listError ? (
             // Distinct from the empty state on purpose: the list is [] on a
@@ -833,7 +898,7 @@ export default function CellarListScreen() {
       ) : (
         <FlatList
           style={styles.list}
-          data={filters.rows}
+          data={shownRows}
           keyExtractor={(r) => r.wine.id}
           renderItem={renderRow}
           contentContainerStyle={{ paddingTop: spacing.xs, paddingBottom: 60 }}
@@ -935,6 +1000,24 @@ export default function CellarListScreen() {
         onClose={() => setLocationPicker(null)}
       />
 
+      {/* The user's own filter: name it and choose its wines. */}
+      <LibraryFilterModal
+        visible={!!myFilterModal}
+        title={myFilterModal?.edit ? 'Edit Filter' : 'New Filter'}
+        itemNoun="wines"
+        nounLabel="filter"
+        nameLabel="Filter Title"
+        goldLabels
+        items={myFilterItems}
+        searchPlaceholder="Search producer, wine, region or vintage"
+        initialName={myFilterModal?.edit?.name}
+        initialSelected={myFilterModal?.edit?.itemIds}
+        saving={savingMyFilter}
+        onSave={(name, ids) => void saveMyFilter(name, ids)}
+        onDelete={myFilterModal?.edit ? deleteMyFilter : undefined}
+        onClose={() => setMyFilterModal(null)}
+      />
+
       <AddWineChooser visible={addWineOpen} racks={racks} onClose={() => setAddWineOpen(false)} />
 
       <MoveHomeModal
@@ -975,11 +1058,11 @@ export default function CellarListScreen() {
   );
 }
 
-function FilterChip({ label, value, active, marker, onPress, accessibilityLabel }: {
-  label: string; value: string; active: boolean; marker: string; onPress: () => void; accessibilityLabel?: string;
+function FilterChip({ label, value, active, marker, onPress, onLongPress, accessibilityLabel }: {
+  label: string; value: string; active: boolean; marker: string; onPress: () => void; onLongPress?: () => void; accessibilityLabel?: string;
 }) {
   return (
-    <TouchableOpacity style={[styles.chip, active && styles.chipActive]} onPress={onPress} accessibilityLabel={accessibilityLabel}>
+    <TouchableOpacity style={[styles.chip, active && styles.chipActive]} onPress={onPress} onLongPress={onLongPress} delayLongPress={400} accessibilityLabel={accessibilityLabel}>
       <View style={styles.chipHeadingRow}>
         <Text style={[styles.chipLabel, active && styles.chipTextOn]}>{label}</Text>
         <Text style={styles.chipMarker}>{marker}</Text>
@@ -1012,6 +1095,9 @@ const styles = StyleSheet.create({
   filterRow: { paddingHorizontal: spacing.xl, paddingVertical: spacing.sm, gap: spacing.sm },
   chip: { width: 120, height: 56, borderWidth: 1, borderColor: colors.borderLight, borderRadius: 12, paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, marginRight: spacing.sm, justifyContent: 'center', alignItems: 'flex-start', overflow: 'hidden' },
   chipActive: { borderColor: colors.gold },
+  // Gold "+ Add" at the end of the filter row (the user's own filters).
+  addFilterChip: { height: 56, minWidth: 84, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.gold, borderRadius: 12, paddingHorizontal: spacing.md, marginRight: spacing.sm, justifyContent: 'center', alignItems: 'center' },
+  addFilterText: { fontFamily: fonts.headingSemibold, fontSize: 16, color: colors.gold },
   chipTextOn: { color: colors.gold },
   chipHeadingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', alignSelf: 'stretch' },
   chipLabel: { fontFamily: fonts.bodySemibold, fontSize: 10, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.8 },
