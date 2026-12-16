@@ -1142,6 +1142,12 @@ export default function ImportCellarScreen() {
     );
   }
 
+  const receiptConfirming = isReceipt && (stage === 'review' || stage === 'location');
+  // Receipts file into a HOME alt cellar (external storage only ever moves → home).
+  const receiptHomeLocations = locations.filter((l) => !l.is_external);
+  const [locDropOpen, setLocDropOpen] = useState(false);
+  const [keepUnplaced, setKeepUnplaced] = useState(false);
+
   const reviewHeader = (
     <>
       <Text style={styles.sectionLabel}>Found {wines.length} wine{wines.length === 1 ? '' : 's'} — tap to include or skip</Text>
@@ -1194,9 +1200,17 @@ export default function ImportCellarScreen() {
         <TouchableOpacity onPress={() => router.back()} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
           <Text accessibilityLabel="Back" style={[styles.back, { color: colors.gold, fontSize: 22 }]}>←</Text>
         </TouchableOpacity>
-        <Text style={styles.title}>{isDelivery ? 'Delivery Document' : isValues ? 'Import Current Values' : isPrices ? 'Update Purchase Prices' : isReceipt ? 'Scan a Receipt/Invoice' : csv ? `Import from ${csv.name}` : 'Import a Cellar'}</Text>
+        <Text style={styles.title}>{isDelivery ? 'Delivery Document' : isValues ? 'Import Current Values' : isPrices ? 'Update Purchase Prices' : isReceipt ? (receiptConfirming ? 'Adding Wines' : 'Scan a Receipt/Invoice') : csv ? `Import from ${csv.name}` : 'Import a Cellar'}</Text>
         <View style={styles.headerSpacer} />
       </View>
+      {/* Receipt confirm screens: "Adding Wines", then "Scan Receipt/Invoice",
+          then a line above the wines (owner, 2026-12-16). */}
+      {receiptConfirming ? (
+        <>
+          <Text style={styles.receiptSub}>Scan Receipt/Invoice</Text>
+          <View style={styles.receiptRule} />
+        </>
+      ) : null}
 
       {stage === 'capture' ? (
         <ScrollView contentContainerStyle={styles.content}>
@@ -1320,14 +1334,33 @@ export default function ImportCellarScreen() {
         </View>
       ) : stage === 'location' ? (
         <KeyboardAwareScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" bottomOffset={24}>
-          <Text style={styles.sectionLabel}>Where are these stored?</Text>
-          {locations.map((loc) => (
+          <Text style={styles.sectionLabel}>{isReceipt ? 'Where Should Vinster Store These?' : 'Where are these stored?'}</Text>
+          {/* Receipts: two or fewer home locations are listed; three or more
+              sit in a dropdown (owner, 2026-12-16). */}
+          {isReceipt && receiptHomeLocations.length >= 3 ? (
+            <>
+              <TouchableOpacity style={styles.locRow} onPress={() => setLocDropOpen((o) => !o)} activeOpacity={0.7} accessibilityRole="button" accessibilityState={{ expanded: locDropOpen }}>
+                <Text style={styles.locName}>Choose a storage location</Text>
+                <Text style={styles.locChevron}>{locDropOpen ? '▴' : '▾'}</Text>
+              </TouchableOpacity>
+              {locDropOpen ? (
+                <View style={styles.locDrop}>
+                  {receiptHomeLocations.map((loc, i) => (
+                    <TouchableOpacity key={loc.id} style={[styles.locDropRow, i === receiptHomeLocations.length - 1 && { borderBottomWidth: 0 }]} onPress={() => once(() => confirmImport(loc))} activeOpacity={0.7}>
+                      <Text style={styles.locName} numberOfLines={1}>{loc.name}</Text>
+                      <Text style={styles.locChevron}>›</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              ) : null}
+            </>
+          ) : (isReceipt ? receiptHomeLocations : locations).map((loc) => (
             <TouchableOpacity key={loc.id} style={styles.locRow} onPress={() => once(() => confirmImport(loc))} activeOpacity={0.7}>
               <Text style={styles.locName} numberOfLines={1}>{loc.name}</Text>
               <Text style={styles.locChevron}>›</Text>
             </TouchableOpacity>
           ))}
-          <Text style={[styles.sectionLabel, { marginTop: spacing.lg }]}>New location</Text>
+          <Text style={[styles.sectionLabel, { marginTop: spacing.lg }]}>{isReceipt ? 'Create a New Location' : 'New location'}</Text>
           <TextInput
             style={styles.newLocInput}
             value={newLocationName}
@@ -1374,9 +1407,26 @@ export default function ImportCellarScreen() {
           >
             <Text style={styles.primaryBtnText}>{savingLocation ? 'Creating…' : isReceipt ? 'Create & add here' : 'Create & import here'}</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.secondaryBtn} onPress={() => once(() => confirmImport(null))} activeOpacity={0.85}>
-            <Text style={styles.secondaryBtnText}>{isReceipt ? 'Add unplaced' : 'Import unplaced'}</Text>
-          </TouchableOpacity>
+          {isReceipt ? (
+            <>
+              {/* Add Unplaced: gold caps, then a tick box (owner, 2026-12-16). */}
+              <Text style={[styles.sectionLabel, { marginTop: spacing.lg }]}>Add Unplaced</Text>
+              <TouchableOpacity
+                style={styles.keepRow}
+                onPress={() => { setKeepUnplaced(true); setTimeout(() => once(() => confirmImport(null)), 250); }}
+                activeOpacity={0.7}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: keepUnplaced }}
+              >
+                <View style={styles.keepBox}>{keepUnplaced ? <Text style={styles.keepTick}>✓</Text> : null}</View>
+                <Text style={styles.keepText}>Keep these in Full Cellar List for now</Text>
+              </TouchableOpacity>
+            </>
+          ) : (
+            <TouchableOpacity style={styles.secondaryBtn} onPress={() => once(() => confirmImport(null))} activeOpacity={0.85}>
+              <Text style={styles.secondaryBtnText}>Import unplaced</Text>
+            </TouchableOpacity>
+          )}
           <TouchableOpacity style={styles.backLink} onPress={() => setStage('review')} activeOpacity={0.7}>
             <Text style={styles.backLinkText}>← Back to review</Text>
           </TouchableOpacity>
@@ -1595,6 +1645,14 @@ const styles = StyleSheet.create({
   // Storage-location step.
   locRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.md, borderWidth: 1, borderColor: colors.border, borderRadius: 12, marginBottom: spacing.sm },
   locName: { flex: 1, fontFamily: fonts.headingSemibold, fontSize: 16, color: colors.text },
+  locDrop: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, marginBottom: spacing.sm, overflow: 'hidden' },
+  locDropRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border },
+  keepRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm },
+  keepBox: { width: 22, height: 22, borderRadius: 4, borderWidth: 1.5, borderColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
+  keepTick: { color: colors.gold, fontSize: 15, fontFamily: fonts.bodySemibold },
+  keepText: { fontFamily: fonts.headingSemibold, fontSize: 16, color: colors.text, flex: 1 },
+  receiptSub: { fontFamily: fonts.bodyItalic, fontSize: 15, color: colors.gold, textAlign: 'center', marginTop: -4 },
+  receiptRule: { height: 1, backgroundColor: colors.divider, marginHorizontal: spacing.xl, marginTop: spacing.md },
   locChevron: { fontFamily: fonts.headingSemibold, fontSize: 22, color: colors.gold },
   newLocInput: { borderWidth: 1, borderColor: colors.borderLight, borderRadius: 10, paddingHorizontal: spacing.md, paddingVertical: 12, fontSize: 15, fontFamily: fonts.bodyRegular, color: colors.text, backgroundColor: 'rgba(255,255,255,0.04)', marginBottom: spacing.md },
   homeExtRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
