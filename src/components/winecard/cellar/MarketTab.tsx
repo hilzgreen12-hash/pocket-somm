@@ -1,3 +1,5 @@
+import { openWhereToBuy } from '../../../api/merchantLinks';
+import { useAuth } from '../../../hooks/useAuth';
 import { useState } from 'react';
 import { View, Text, TouchableOpacity, TextInput, ActivityIndicator, Keyboard } from 'react-native';
 import { useWc } from '../wcStyles';
@@ -121,6 +123,13 @@ function VintageComparison({ wine, market, canEdit, currency }: { wine: CellarWi
   const partnerOffers = usePartnerOffers(wine);
   const partnerVintages = new Set(partnerOffers.map((o) => vintageKey(o.vintage)));
   const [sheet, setSheet] = useState<{ vintage: string; offers: PartnerOffer[] } | null>(null);
+  const { session } = useAuth();
+  // Tap any vintage to find it in the market (owner, 2026-12-16): a Vinster
+  // Partner listing when one sells it, else that wine and vintage on Wine-Searcher.
+  const findVintage = (v: string | number) => {
+    if (partnerVintages.has(vintageKey(v))) { setSheet({ vintage: String(v), offers: offersForVintage(partnerOffers, v, wine.bottle_size_ml) }); return; }
+    openWhereToBuy({ producer: wine.producer, wine_name: wine.wine_name, vintage: String(v) }, session?.user.id, 'wine-card');
+  };
   const refreshLink = canEdit
     ? <TouchableOpacity onPress={() => void market.generate()} activeOpacity={0.7}><Text style={s.diveDeeperLink}>Refresh →</Text></TouchableOpacity>
     : null;
@@ -149,10 +158,9 @@ function VintageComparison({ wine, market, canEdit, currency }: { wine: CellarWi
           const mine = String(r.vintage) === String(wine.vintage ?? '').trim();
           const best = r.vintage === verdict.bestValueVintage;
           const buyable = partnerVintages.has(vintageKey(r.vintage));
-          const openBuy = () => setSheet({ vintage: String(r.vintage), offers: offersForVintage(partnerOffers, r.vintage, wine.bottle_size_ml) });
           return (
-            <TouchableOpacity key={r.vintage} style={wc.TRow} disabled={!buyable} onPress={openBuy} activeOpacity={0.7}>
-              <Text style={[wc.TCell, wc.TYear, mine && wc.TMine]}>{r.vintage}{mine ? ' · yours' : ''}{buyable ? <Text style={wc.BestStar}> Buy</Text> : null}</Text>
+            <TouchableOpacity key={r.vintage} style={wc.TRow} onPress={() => findVintage(r.vintage)} activeOpacity={0.7} accessibilityRole="link" accessibilityLabel={buyable ? `Buy ${r.vintage} from a Vinster Partner` : `Find ${r.vintage} on Wine-Searcher`}>
+              <Text style={[wc.TCell, wc.TYear, mine && wc.TMine]}><Text style={{ textDecorationLine: 'underline' }}>{r.vintage}</Text>{mine ? ' · yours' : ''}{buyable ? <Text style={wc.BestStar}> Buy</Text> : null}</Text>
               {r.noData ? (
                 <Text style={[wc.TCell, wc.TNoData, mine && wc.TMine]}>No market data</Text>
               ) : (
@@ -165,7 +173,7 @@ function VintageComparison({ wine, market, canEdit, currency }: { wine: CellarWi
             </TouchableOpacity>
           );
         })}
-        {partnerVintages.size > 0 ? <Text style={[s.vintageFootnote, archived && { color: ARCHIVED.inkMuted }]}>Buy: sold by a Vinster Partner — tap the vintage.</Text> : null}
+        <Text style={[s.vintageFootnote, archived && { color: ARCHIVED.inkMuted }]}>Tap a vintage to find it: {partnerVintages.size > 0 ? '“Buy” is sold by a Vinster Partner; the others open ' : 'it opens '}on Wine-Searcher.</Text>
         <PartnerOffersSheet
           title={sheet ? `Buy ${sheet.vintage}` : ''}
           offers={sheet?.offers ?? null}
