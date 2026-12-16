@@ -181,13 +181,16 @@ export function ReviewDetailModal({
     <>
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <View style={styles.container}>
-        <TouchableOpacity style={styles.backBtn} onPress={onClose} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} activeOpacity={0.7}>
-          <Text accessibilityLabel="Back" style={styles.backText}>←</Text>
-        </TouchableOpacity>
-        {/* Share Review is a full-width gold button at the foot of the card. */}
-        {/* Centred card-type label — matches the Cellar wine card's gold chip so
-            the two cards read as the same family. */}
-        <Text style={styles.cardTypeLabel} pointerEvents="none">Wine Review</Text>
+        {/* Fixed header at the same height as Your Wine Reviews: back arrow,
+            centred "Wine Review", a rule beneath — the card scrolls below it,
+            never behind it (owner, 2026-12-16). */}
+        <View style={styles.topBar}>
+          <TouchableOpacity onPress={onClose} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} activeOpacity={0.7} style={styles.topSide}>
+            <Text accessibilityLabel="Back" style={styles.backText}>←</Text>
+          </TouchableOpacity>
+          <Text style={styles.cardTypeLabel}>Wine Review</Text>
+          <View style={styles.topSide} />
+        </View>
 
         <ScrollView contentContainerStyle={styles.content}>
           {/* Header — thumbnail left, wine name right. Sits well clear of the
@@ -434,7 +437,8 @@ export function ReviewDetailModal({
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  backBtn: { position: 'absolute', top: 56, left: spacing.xl, zIndex: 10, padding: 4 },
+  topBar: { paddingTop: 70, paddingHorizontal: spacing.xl, paddingBottom: spacing.lg, borderBottomWidth: 1, borderBottomColor: colors.border, flexDirection: 'row', alignItems: 'center', backgroundColor: colors.background },
+  topSide: { width: 40 },
   backText: { fontFamily: fonts.bodyRegular, fontSize: 22, color: colors.gold },
 
   // Foot-of-card Share Review — gold outline + gold font only (no fill), sized to match
@@ -447,9 +451,9 @@ const styles = StyleSheet.create({
   // Centred gold card-type chip — same face/size/spacing as the Cellar card's.
   // Sits BELOW the top controls (back / +Add Review) rather than level
   // with them, so the card's title and everything under it clear the header.
-  cardTypeLabel: { position: 'absolute', top: 112, left: 0, right: 0, textAlign: 'center', zIndex: 5, fontFamily: fonts.headingBold, fontSize: 16, color: colors.gold, textTransform: 'uppercase', letterSpacing: 1 },
+  cardTypeLabel: { flex: 1, textAlign: 'center', fontFamily: fonts.headingBold, fontSize: 16, color: colors.gold, textTransform: 'uppercase', letterSpacing: 1 },
   // Extra top padding drops the header clear of the back / Share controls.
-  content: { padding: spacing.xl, paddingTop: 150, paddingBottom: 60 },
+  content: { padding: spacing.xl, paddingTop: spacing.lg, paddingBottom: 60 },
 
   headerRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, marginBottom: spacing.md },
   // Larger label thumbnail next to the wine name — tap to enlarge full-screen.
