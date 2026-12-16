@@ -53,6 +53,11 @@ export function StoragePickerSheet({ visible, title, subtitle, note, header, rac
   );
 }
 
+// The line between the last storage place and "+Add a New Location" (owner, 2026-12-16).
+export function DestinationSeparator() {
+  return <View style={{ height: 1, backgroundColor: colors.divider, marginVertical: spacing.sm }} />;
+}
+
 export function DestinationRow({ name, type, gold, last, onPress }: { name: string; type?: string; gold?: boolean; last?: boolean; onPress: () => void }) {
   return (
     <TouchableOpacity style={[s.destRow, last && { borderBottomWidth: 0 }]} activeOpacity={0.7} onPress={onPress}>

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { router } from 'expo-router';
 import { showAlert } from '../../AppAlert';
-import { StoragePickerSheet, DestinationRow, BottleCountPrompt } from './StoragePicker';
+import { StoragePickerSheet, DestinationRow, DestinationSeparator, BottleCountPrompt } from './StoragePicker';
 import type { CellarWine } from '../../../types/wine';
 import type { MoveDestination, WineCardData } from './useWineCardData';
 import type { BottleActions } from './useBottleActions';
@@ -52,8 +52,10 @@ export function AddBottlesSheet({ visible, wine, data, actions, onClose }: {
         onPick={pick}
         onClose={onClose}
       >
-        <DestinationRow name="+ Add New Location" gold onPress={() => { onClose(); actions.addToNewLocation(); }} />
         <DestinationRow name="Add to Full Cellar List" type="Unplaced" gold last onPress={() => { onClose(); setTarget({ kind: 'list', id: null, name: 'your Full Cellar List' }); }} />
+        {/* A line, then "+Add a New Location" last, above Cancel (owner, 2026-12-16). */}
+        <DestinationSeparator />
+        <DestinationRow name="+Add a New Location" gold last onPress={() => { onClose(); actions.addToNewLocation(); }} />
       </StoragePickerSheet>
       <BottleCountPrompt
         visible={!!target}

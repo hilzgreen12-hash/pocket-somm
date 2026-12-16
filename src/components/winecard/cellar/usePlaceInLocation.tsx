@@ -112,7 +112,7 @@ export function usePlaceInLocation(dest: PlaceDestinations) {
 
   function openPlaceMenu(wine: CellarWine, known: CellarPlacement[], onAddNew?: () => void) {
     const any = dest.racks.length + (dest.bins ?? []).length + dest.homeLocations.length + dest.locations.length;
-    const addNew = onAddNew ? [{ text: '+ Add New Location', style: 'gold' as const, onPress: () => setTimeout(onAddNew, 250) }] : [];
+    const addNew = onAddNew ? [{ text: '+Add a New Location', style: 'gold' as const, onPress: () => setTimeout(onAddNew, 250) }] : [];
     if (any === 0) {
       showAlert({
         title: 'No locations yet',
@@ -179,7 +179,11 @@ export function usePlaceInLocation(dest: PlaceDestinations) {
               ...(dest.bins ?? []).map((b) => row(`b-${b.id}`, b.name, 'Bin', () => choose((n) => void placeInBin(menu.wine, menu.known, b.id, n)))),
               ...dest.homeLocations.map((l) => row(`l-${l.id}`, l.name, 'Alt Cellar', () => choose((n) => void fileInLocation(menu.wine, menu.known, l.id, n)))),
               ...dest.locations.map((l) => row(`t-${l.id}`, l.name, 'Location tag', () => choose(() => void tagWithFilter(menu.wine, l.id)))),
-              ...(menu.onAddNew ? [row('new', '+ Add New Location', '', () => { const go = menu.onAddNew!; setMenu(null); setTimeout(go, 400); }, true)] : []),
+              // A line, then "+Add a New Location" last, above Cancel (owner, 2026-12-16).
+              ...(menu.onAddNew ? [
+                <View key="sep" style={ps.sep} />,
+                row('new', '+Add a New Location', '', () => { const go = menu.onAddNew!; setMenu(null); setTimeout(go, 400); }, true),
+              ] : []),
             ] : null}
           </ScrollView>
           <TouchableOpacity style={ps.cancel} onPress={() => setMenu(null)}><Text style={ps.cancelText}>Cancel</Text></TouchableOpacity>
@@ -207,4 +211,5 @@ const ps = StyleSheet.create({
   type: { fontFamily: fonts.bodySemibold, fontSize: 11, color: colors.gold, textTransform: 'uppercase', letterSpacing: 0.6 },
   cancel: { alignItems: 'center', paddingTop: spacing.md },
   cancelText: { fontFamily: fonts.bodyRegular, fontSize: 16, color: colors.text },
+  sep: { height: 1, backgroundColor: colors.divider, marginVertical: spacing.sm },
 });

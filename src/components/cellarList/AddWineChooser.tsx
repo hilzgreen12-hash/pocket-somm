@@ -73,7 +73,9 @@ export function AddWineChooser({ visible, racks, onClose, backTo = '/cellar/list
         : 'Add up to 6 bottles at a time straight into a wine rack, fridge, bin or alt cellar — create one to add this lineup to.',
       buttons: [
         ...units.map((u) => ({ text: u.name, onPress: u.go })),
-        { text: 'Create A New Location', onPress: () => setTimeout(chooseNewGrid, 350) },
+        // A line, then "+Add a New Location" last, above Cancel (owner, 2026-12-16).
+        ...(units.length ? [{ text: '', separator: true }] : []),
+        { text: '+Add a New Location', style: 'gold' as const, onPress: () => setTimeout(chooseNewGrid, 350) },
         { text: 'Cancel', style: 'cancel' as const },
       ],
     });
