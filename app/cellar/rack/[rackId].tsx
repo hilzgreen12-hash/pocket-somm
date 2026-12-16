@@ -817,7 +817,7 @@ export default function RackGridScreen() {
           <Text style={styles.voiceBubbleText}>Voice Command</Text>
         </TouchableOpacity>
       )}
-      <View style={styles.headerDivider} />
+      {/* No rule under Voice Command: the stats bar's gold lines frame the header (owner, 2026-12-16). */}
 
       {/* Static header: the slot-choosing bar replaces the hints while it's up,
           so it never covers the grid; only the filters and grid scroll. */}

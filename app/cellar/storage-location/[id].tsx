@@ -690,16 +690,6 @@ export default function StorageLocationScreen() {
         </TouchableOpacity>
       ) : null}
 
-      <View style={styles.statsBar}>
-        <Text style={styles.statsBarText}>
-          {cases.length} {cases.length === 1 ? 'Case' : 'Cases'} · {data.looseBottles} Loose {data.looseBottles === 1 ? 'Bottle' : 'Bottles'}
-        </Text>
-        {canEdit ? (
-          <TouchableOpacity onPress={openAddWine} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} activeOpacity={0.7}>
-            <Text style={styles.addWineText}>+ Add Wine</Text>
-          </TouchableOpacity>
-        ) : null}
-      </View>
       {!canEdit ? <Text style={styles.viewOnly}>{VIEW_ONLY_MESSAGE}</Text> : null}
 
       {/* Bottles moved here (e.g. by Quick Command) and not yet filed. */}
@@ -764,7 +754,18 @@ export default function StorageLocationScreen() {
           <Text style={styles.voiceBubbleText}>Voice Command</Text>
         </TouchableOpacity>
       ) : null}
-      <View style={styles.headerDivider} />
+      {/* Stats bar straight under Voice Command, gold lines top and bottom, no
+          extra rule (owner, 2026-12-16 — matches racks, fridges and bins). */}
+      <View style={styles.statsBar}>
+        <Text style={styles.statsBarText}>
+          {cases.length} {cases.length === 1 ? 'Case' : 'Cases'} · {data.looseBottles} Loose {data.looseBottles === 1 ? 'Bottle' : 'Bottles'}
+        </Text>
+        {canEdit ? (
+          <TouchableOpacity onPress={openAddWine} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} activeOpacity={0.7}>
+            <Text style={styles.addWineText}>+ Add Wine</Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
 
       <FlatList
         data={items}
@@ -892,7 +893,7 @@ const styles = StyleSheet.create({
   photoAddText: { fontFamily: fonts.headingSemibold, fontSize: 15, color: colors.gold },
 
   // Counts + "+ Add Wine" in one bar, gold rules above and below.
-  statsBar: { paddingVertical: spacing.sm, marginBottom: spacing.md, borderTopWidth: 1, borderBottomWidth: 1, borderTopColor: colors.divider, borderBottomColor: colors.divider, alignItems: 'center', gap: spacing.xs },
+  statsBar: { paddingVertical: spacing.sm, marginTop: spacing.sm, marginBottom: spacing.sm, borderTopWidth: 1, borderBottomWidth: 1, borderTopColor: colors.divider, borderBottomColor: colors.divider, alignItems: 'center', gap: spacing.xs },
   statsBarText: { fontSize: 13, fontFamily: fonts.bodySemibold, color: colors.gold, textTransform: 'uppercase', letterSpacing: 0.6, textAlign: 'center' },
   addWineText: { fontSize: 13, fontFamily: fonts.bodySemibold, color: colors.gold, textTransform: 'uppercase', letterSpacing: 0.6 },
   hintBlock: { paddingHorizontal: spacing.xl, paddingTop: spacing.lg, gap: 4 },

@@ -256,7 +256,7 @@ export default function BinDetailScreen() {
           <Text style={styles.voiceBubbleText}>Voice Command</Text>
         </TouchableOpacity>
       )}
-      <View style={styles.headerDivider} />
+      {/* No rule under Voice Command: the stats bar's gold lines frame the header (owner, 2026-12-16). */}
 
       {isLoading || !bin ? (
         <View style={styles.center}><ActivityIndicator color={colors.gold} /></View>
@@ -264,8 +264,11 @@ export default function BinDetailScreen() {
         <>
           {/* Static header — stats, instructions and the moving banner. Only
               the filters, list and lattice below scroll. */}
-          <Text style={styles.statsLine1}>{diamonds} {diamonds === 1 ? 'Diamond' : 'Diamonds'} · {halfDiamonds} Half {halfDiamonds === 1 ? 'Diamond' : 'Diamonds'}</Text>
-          <Text style={styles.statsLine2}>{wineCount} {wineCount === 1 ? 'Wine' : 'Wines'} · {totalBottles} {totalBottles === 1 ? 'Bottle' : 'Bottles'} · {totalCapacity} Slots</Text>
+          {/* Stats bar: gold lines top and bottom, as on racks and fridges. */}
+          <View style={styles.statsBar}>
+            <Text style={styles.statsLine1}>{diamonds} {diamonds === 1 ? 'Diamond' : 'Diamonds'} · {halfDiamonds} Half {halfDiamonds === 1 ? 'Diamond' : 'Diamonds'}</Text>
+            <Text style={styles.statsLine2}>{wineCount} {wineCount === 1 ? 'Wine' : 'Wines'} · {totalBottles} {totalBottles === 1 ? 'Bottle' : 'Bottles'} · {totalCapacity} Slots</Text>
+          </View>
           {canEdit ? null : <Text style={styles.viewOnlyHint}>{VIEW_ONLY_MESSAGE}</Text>}
           {canEdit && awaitingBottles > 0 && !moving ? (
             <View style={styles.awaitingBlock}>
@@ -407,7 +410,8 @@ const styles = StyleSheet.create({
   navArrow: { fontSize: 26, fontFamily: fonts.headingSemibold, color: colors.gold, paddingHorizontal: 2 },
   navArrowDisabled: { color: 'rgba(224,184,74,0.25)' },
   title: { flexShrink: 1, fontSize: 22, fontFamily: fonts.headingSemibold, color: colors.text, letterSpacing: 1, textAlign: 'center' },
-  statsLine1: { fontSize: 13, fontFamily: fonts.bodySemibold, color: colors.gold, textTransform: 'uppercase', letterSpacing: 0.6, textAlign: 'center', marginTop: spacing.lg },
+  statsBar: { paddingVertical: spacing.sm, marginTop: spacing.sm, marginBottom: spacing.sm, borderTopWidth: 1, borderBottomWidth: 1, borderTopColor: colors.divider, borderBottomColor: colors.divider },
+  statsLine1: { fontSize: 13, fontFamily: fonts.bodySemibold, color: colors.gold, textTransform: 'uppercase', letterSpacing: 0.6, textAlign: 'center' },
   statsLine2: { fontSize: 13, fontFamily: fonts.bodySemibold, color: colors.gold, textTransform: 'uppercase', letterSpacing: 0.6, textAlign: 'center', marginTop: 2 },
   viewOnlyHint: { fontSize: 13, fontFamily: fonts.bodyItalic, color: colors.textMuted, textAlign: 'center', marginTop: 6, marginBottom: spacing.md, lineHeight: 19, paddingHorizontal: spacing.xl },
   // Same bullets as the rack/fridge screen.
