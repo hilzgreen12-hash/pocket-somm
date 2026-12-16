@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, View, Text, TextInput, TouchableOpacity, FlatList, StyleSheet } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { foldAccents } from '../utils/wineIdentity';
+import { showAlert } from './AppAlert';
 import { colors, spacing } from '../constants/theme';
 import { fontsSpectral as fonts } from '../constants/fonts';
 
@@ -28,12 +29,17 @@ interface Props {
   onSave: (name: string, ids: string[]) => void;
   onClose: () => void;
   // Shows the search box whatever the list length, with this placeholder.
+  // Optional caps label over the name box ("Folder Title"), gold labels, and a
+  // Delete link when editing (owner, 2026-12-16: Your Restaurant Reviews).
+  nameLabel?: string;
+  goldLabels?: boolean;
+  onDelete?: () => void;
   searchPlaceholder?: string;
 }
 
 // Shared create/edit sheet for a bespoke library filter: name it, tick the
 // items that belong to it. Used by the Label + Lineup libraries.
-export function LibraryFilterModal({ visible, title, itemNoun, nounLabel = 'filter', items, initialName, initialSelected, saving, onSave, onClose, searchPlaceholder }: Props) {
+export function LibraryFilterModal({ visible, title, itemNoun, nounLabel = 'filter', items, initialName, initialSelected, saving, onSave, onClose, searchPlaceholder, nameLabel, goldLabels, onDelete }: Props) {
   const [name, setName] = useState(initialName ?? '');
   const [selected, setSelected] = useState<Set<string>>(new Set(initialSelected ?? []));
   const [search, setSearch] = useState('');
@@ -87,6 +93,7 @@ export function LibraryFilterModal({ visible, title, itemNoun, nounLabel = 'filt
       <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
         <View style={styles.sheet}>
           <Text style={styles.title}>{title}</Text>
+          {nameLabel ? <Text style={[styles.pickHint, goldLabels && styles.goldHint]}>{nameLabel}</Text> : null}
           <TextInput
             style={styles.nameInput}
             value={name}
@@ -94,7 +101,7 @@ export function LibraryFilterModal({ visible, title, itemNoun, nounLabel = 'filt
             placeholder={`${nounLabel[0].toUpperCase()}${nounLabel.slice(1)} name (e.g. Special Occasions)`}
             placeholderTextColor={colors.textMuted}
           />
-          <Text style={styles.pickHint}>Choose {itemNoun} to add to this {nounLabel}</Text>
+          <Text style={[styles.pickHint, goldLabels && styles.goldHint]}>Choose {itemNoun} to add to this {nounLabel}</Text>
           {searchable ? (
             <TextInput
               style={styles.searchInput}
@@ -146,6 +153,22 @@ export function LibraryFilterModal({ visible, title, itemNoun, nounLabel = 'filt
           <TouchableOpacity style={styles.cancelBtn} onPress={onClose}>
             <Text style={styles.cancelText}>Cancel</Text>
           </TouchableOpacity>
+          {/* Editing an existing one: delete it from here (the old options pop-up is gone). */}
+          {onDelete ? (
+            <TouchableOpacity
+              style={styles.cancelBtn}
+              onPress={() => showAlert({
+                title: `Delete this ${nounLabel}?`,
+                body: `The ${nounLabel} is removed; everything in it stays in your list.`,
+                buttons: [
+                  { text: `Delete ${nounLabel[0].toUpperCase()}${nounLabel.slice(1)}`, style: 'destructive', onPress: onDelete },
+                  { text: 'Cancel', style: 'cancel' },
+                ],
+              })}
+            >
+              <Text style={styles.deleteText}>Delete {nounLabel[0].toUpperCase()}{nounLabel.slice(1)}</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -162,6 +185,8 @@ const styles = StyleSheet.create({
   selectedCount: { fontSize: 13, fontFamily: fonts.bodyItalic, color: colors.textMuted },
   searchInput: { borderWidth: 1, borderColor: colors.border, borderRadius: 8, paddingHorizontal: spacing.md, paddingVertical: 8, fontSize: 15, fontFamily: fonts.bodyRegular, color: colors.text, backgroundColor: colors.surface, marginBottom: spacing.sm },
   pickHint: { fontFamily: fonts.bodySemibold, fontSize: 12, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: spacing.xs },
+  goldHint: { color: colors.gold },
+  deleteText: { fontFamily: fonts.bodyRegular, fontSize: 14, color: colors.textMuted, textDecorationLine: 'underline' },
   empty: { fontFamily: fonts.bodyItalic, fontSize: 14, color: colors.textMuted, paddingVertical: spacing.md, textAlign: 'center' },
   list: { maxHeight: 320, marginBottom: spacing.md },
   itemRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border },

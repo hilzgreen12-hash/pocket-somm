@@ -422,16 +422,19 @@ export default function RestaurantReviewsScreen() {
     setEditingFilter(null);
     setFilterModalOpen(true);
   }
+  // Straight into Edit Folder — no options pop-up first; Delete Folder is at
+  // the foot of the editor (owner, 2026-12-16).
   function openFilterOptions(f: LibraryFilter) {
-    showAlert({
-      title: f.name,
-      body: 'Edit this filter’s name and restaurants, or delete it. Your reviews stay in the list either way.',
-      buttons: [
-        { text: 'Edit', onPress: () => { setEditingFilter(f); setFilterModalOpen(true); } },
-        { text: 'Delete', style: 'destructive', onPress: () => { if (activeCustomId === f.id) setActiveCustomId(null); removeFilter.mutate(f.id); } },
-        { text: 'Cancel', style: 'cancel' },
-      ],
-    });
+    setEditingFilter(f);
+    setFilterModalOpen(true);
+  }
+  function deleteEditingFilter() {
+    const f = editingFilter;
+    if (!f) return;
+    if (activeCustomId === f.id) setActiveCustomId(null);
+    removeFilter.mutate(f.id);
+    setFilterModalOpen(false);
+    setEditingFilter(null);
   }
   async function saveFilter(name: string, ids: string[]) {
     setSavingFilter(true);
@@ -779,9 +782,12 @@ export default function RestaurantReviewsScreen() {
 
       <LibraryFilterModal
         visible={filterModalOpen}
-        title={editingFilter ? 'Edit folder' : 'New folder'}
+        title={editingFilter ? 'Edit Folder' : 'New Folder'}
         itemNoun="restaurants"
         nounLabel="folder"
+        nameLabel="Folder Title"
+        goldLabels
+        onDelete={editingFilter ? deleteEditingFilter : undefined}
         items={filterItems}
         searchPlaceholder="Search by name, city, date or wine"
         initialName={editingFilter?.name}
