@@ -224,31 +224,33 @@ export function useBottleActions(wine: CellarWine, data: WineCardData, opts: { t
     if (n <= 0) return;
     setMoving(true);
     try {
-      const fresh = await getCellarWineById(wine.id);
-      if (!fresh || fresh.archived_at) throw new Error('This wine is no longer in your cellar. Go back and try again.');
+      // One server step per move (mig 179): the database re-reads the wine and
+      // refuses an archived one, so no separate fetch first (owner, 2026-12-16:
+      // moves must be instant).
       let ready = n;
       if (dest.kind === 'location' && dest.id) {
-        await moveBottlesToLocation(fresh, dest.id, n);
+        await moveBottlesToLocation(wine, dest.id, n);
       } else if (dest.kind === 'list') {
+        // Clears the awaiting flag itself when every bottle moved.
         await releaseHomeBottles(wine.id, n, data.externalIds);
-        if (n >= fresh.quantity) await updateCellarWine(wine.id, { awaiting_placement: false, awaiting_placement_unit_id: null });
       } else if (dest.id) {
         // A rack or fridge only takes as many as it has free slots for; the
         // rest stay where they are.
         const sending = dest.kind === 'rack'
-          ? await confirmRackRoom(await rackRoomFor(dest.id, fresh.bottle_size_ml ?? 750), n, 'stay where they are')
+          ? await confirmRackRoom(await rackRoomFor(dest.id, wine.bottle_size_ml ?? 750), n, 'stay where they are')
           : n;
         if (sending === 0) return;
-        ready = await loosenBottlesFor(wine.id, fresh.quantity, sending, data.externalIds, { kind: dest.kind, id: dest.id });
-        await updateCellarWine(wine.id, { awaiting_placement: true, awaiting_placement_unit_id: dest.id });
+        // Frees them and flags them awaiting placement there, in one step.
+        ready = await loosenBottlesFor(wine.id, wine.quantity, sending, data.externalIds, { kind: dest.kind, id: dest.id });
         // The bin files only the bottles sent, not every loose one (owner bug sweep 2026-12-11).
         if (dest.kind === 'bin') noteAwaitingForBin(wine.id, dest.id, ready);
       }
       refresh();
-      // The card's own split (placements) is fetched fresh before anything is
-      // confirmed, so it never shows the old numbers (owner, 2026-12-07: it
-      // lagged ~10s after a move).
-      await qc.refetchQueries({ queryKey: ['placements', wine.id] }).catch(() => {});
+      // The card's own split is fetched fresh before the card confirms, so it
+      // never shows the old numbers (owner, 2026-12-07). A move to a storage
+      // screen leaves the card, so that one doesn't wait.
+      const split = qc.refetchQueries({ queryKey: ['placements', wine.id] }).catch(() => {});
+      if (dest.kind === 'list') await split;
       if (dest.kind === 'rack') router.push(`/cellar/rack/${dest.id}?placeWine=${wine.id}&placeLimit=${ready}`);
       else if (dest.kind === 'bin') router.push(`/cellar/bin/${dest.id}?highlight=${wine.id}`);
       else if (dest.kind === 'location') router.push(`/cellar/storage-location/${dest.id}?highlight=${wine.id}`);

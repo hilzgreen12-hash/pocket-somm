@@ -458,7 +458,7 @@ export default function RackGridScreen() {
     });
   }
 
-  function onPickDestination(dest: Destination) {
+  function onPickDestination(dest: Destination, count: number) {
     const d = destPicker;
     if (!d) return;
     setDestPicker(null);
@@ -466,17 +466,18 @@ export default function RackGridScreen() {
     if (d.mode === 'move') {
       // The tapped slot leaves first, like archive/delete (owner bug sweep 2026-12-11).
       const from: SlotPos = { row: d.row, col: d.col };
-      if (dest.kind === 'thisRack') setPendingMove({ sourceRackId: rackId, row: d.row, col: d.col, wineId, wineName });
-      else if (dest.kind === 'rack') chooseHowManyToMove(wineId, wineName, (n) => void moveToAnotherRack(wineId, dest, n, from));
-      else if (dest.kind === 'bin') chooseHowManyToMove(wineId, wineName, (n) => void runMove(async () => {
+      // How many is chosen on the Move pop-up itself (owner, 2026-12-16).
+      const n = Math.max(1, Math.min(count, bottlesHere(wineId) || 1));
+      if (dest.kind === 'rack') void moveToAnotherRack(wineId, dest, n, from);
+      else if (dest.kind === 'bin') void runMove(async () => {
         await moveRackBottlesToBin(wineId, rackId, n, dest.id, from);
         router.push(`/cellar/bin/${dest.id}?highlight=${wineId}`);
-      }));
-      else if (dest.kind === 'location') chooseHowManyToMove(wineId, wineName, (n) => void runMove(async () => {
+      });
+      else if (dest.kind === 'location') void runMove(async () => {
         const moved = await moveRackBottlesToLocation(wineId, rackId, n, dest.id, from);
         setSavedMsg(`${moved === 1 ? 'Bottle' : bottles(moved)} moved to ${dest.name}`);
-      }));
-      else chooseHowManyToMove(wineId, wineName, (n) => unplace(wineId, wineName, n, from));
+      });
+      else if (dest.kind === 'cellarList') unplace(wineId, wineName, n, from);
       return;
     }
     if (dest.kind === 'thisRack') { placement.startAddMore(wineId, wineName); return; }
@@ -921,6 +922,8 @@ export default function RackGridScreen() {
       <DestinationPickerModal
         mode={destPicker?.mode ?? null}
         wineName={destPicker?.wineName ?? ''}
+        fromName={rack?.name}
+        maxCount={destPicker ? bottlesHere(destPicker.wineId) : 1}
         rackId={rackId}
         racks={racks}
         bins={bins}

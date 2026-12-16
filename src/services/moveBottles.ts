@@ -3,7 +3,7 @@ import { getBinOfCell } from '../api/bins';
 import { updateCellarWine } from '../api/cellar';
 import {
   fetchPlacementsForWine, decrementPlacement, placedCount, releaseBottlesFromPlacements, releaseFromUnit,
-  addLocationPlacement, type CellarPlacement, type StorageUnitRef,
+  addLocationPlacement, callMoveRpc, type CellarPlacement, type StorageUnitRef,
 } from '../api/placements';
 
 // Free `n` bottles of a wine from HOME storage only: the unit the action started
@@ -13,6 +13,11 @@ import {
 // wine card's Move Bottles.
 export async function releaseHomeBottles(wineId: string, n: number, externalIds: Set<string>, fromUnit?: StorageUnitRef): Promise<number> {
   if (n <= 0) return 0;
+  // One step (mig 179); it also clears the awaiting flag when every bottle moved.
+  const oneStep = await callMoveRpc<number>('release_home_bottles', {
+    p_wine: wineId, p_count: n, p_from_kind: fromUnit?.kind ?? null, p_from_id: fromUnit?.id ?? null,
+  });
+  if (oneStep) return oneStep.value ?? 0;
   let freed = fromUnit && !(fromUnit.kind === 'location' && externalIds.has(fromUnit.id))
     ? await releaseFromUnit(wineId, fromUnit, n)
     : 0;
@@ -30,8 +35,22 @@ export async function releaseHomeBottles(wineId: string, n: number, externalIds:
 // Get `n` of a wine's bottles ready to go into a rack, fridge or bin (`dest`):
 // its loose bottles are used first, then bottles are freed from its OTHER home
 // storage — never from `dest` itself (they're already there) and never from an
-// external cellar. Returns how many bottles are now loose for `dest`.
+// external cellar. Returns how many bottles are now loose for `dest`, and flags
+// them awaiting placement there.
 export async function loosenBottlesFor(
+  wineId: string, quantity: number, n: number, externalIds: Set<string>, dest: StorageUnitRef,
+): Promise<number> {
+  // One step (mig 179), flag included.
+  if (dest.kind === 'rack' || dest.kind === 'bin') {
+    const oneStep = await callMoveRpc<number>('loosen_bottles_for', { p_wine: wineId, p_count: n, p_dest_kind: dest.kind, p_dest_id: dest.id });
+    if (oneStep) return oneStep.value ?? 0;
+  }
+  const ready = await loosenStepByStep(wineId, quantity, n, externalIds, dest);
+  await updateCellarWine(wineId, { awaiting_placement: true, awaiting_placement_unit_id: dest.id });
+  return ready;
+}
+
+async function loosenStepByStep(
   wineId: string, quantity: number, n: number, externalIds: Set<string>, dest: StorageUnitRef,
 ): Promise<number> {
   const placements = await fetchPlacementsForWine(wineId);

@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import { cellarOwner, canEditCellar, assertCanEditCellar, refusedWriteError } from './cellarContext';
+import { cellarOwner, canEditCellar, assertCanEditCellar, refusedWriteError, VIEW_ONLY_MESSAGE } from './cellarContext';
 import { removeSlotsForWine } from './racks';
 import { deleteStorageLocation } from './storageLocations';
 import { deleteCellarWine } from './cellar';
@@ -62,6 +62,28 @@ async function fetchPlacementsForLocation(locationId: string): Promise<CellarPla
 // rest of the wine's `quantity` is "unplaced" (loose in the Full Cellar List).
 export function placedCount(placements: CellarPlacement[]): number {
   return placements.reduce((sum, p) => sum + (p.quantity ?? 0), 0);
+}
+
+// ---- One-step moves (migration 179) -----------------------------------------
+// Each move runs as ONE database transaction instead of ~12 round trips (8–10s
+// on a phone; owner, 2026-12-16). The functions do exactly what the step-by-step
+// code below does, in the same order. Returns null when the database doesn't
+// have them yet (migration not applied), so callers fall back to the old path.
+const MOVE_REFUSALS: Record<string, string> = {
+  cellar_view_only: VIEW_ONLY_MESSAGE,
+  move_wine_archived: 'This wine is no longer in your cellar. Go back and try again.',
+  move_wine_missing: 'This wine is no longer in your cellar. Go back and try again.',
+  move_dest_missing: 'That storage place no longer exists — please pull to refresh.',
+  move_refused: 'That change could not be saved — please pull to refresh.',
+};
+export async function callMoveRpc<T>(fn: string, args: Record<string, unknown>): Promise<{ value: T } | null> {
+  const { data, error } = await supabase.rpc(fn, args);
+  if (!error) return { value: data as T };
+  // Function not there yet (PostgREST: not found / undefined function).
+  if (error.code === 'PGRST202' || error.code === '42883') return null;
+  const reason = Object.keys(MOVE_REFUSALS).find((k) => error.message?.includes(k));
+  if (reason) throw new Error(MOVE_REFUSALS[reason]);
+  throw error;
 }
 
 // ---- App-managed 'location' (alt cellar) placements (Phase 3) --------------
@@ -520,6 +542,12 @@ export async function moveBottlesToLocation(
   opts?: { fromUnit?: StorageUnitRef },
 ): Promise<string> {
   assertCanEditCellar();
+  const oneStep = await callMoveRpc<string>('move_bottles_to_location', {
+    p_wine: source.id, p_dest: destLocationId, p_count: count,
+    p_from_kind: opts?.fromUnit?.kind ?? null, p_from_id: opts?.fromUnit?.id ?? null,
+  });
+  if (oneStep) return oneStep.value;
+  // Step-by-step fallback (database without migration 179).
   // Authoritative quantity from the DB (the caller's copy may be stale).
   const { data: srcRow, error: srcErr } = await supabase
     .from('cellar_wines').select('quantity').eq('id', source.id).maybeSingle();
