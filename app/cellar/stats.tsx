@@ -1,3 +1,5 @@
+import type { ComponentProps } from 'react';
+import { Ionicons } from '@expo/vector-icons';
 import { useState, useEffect, useMemo } from 'react';
 import { View, Text, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, RefreshControl, type StyleProp, type ViewStyle } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -220,24 +222,40 @@ type MetaLink = { label: string; onPress: () => void };
 
 // A muted note line, with gold links after it. A line with one link is
 // tappable as a whole.
+// Idea B (owner, 2026-12-17): a line's note in italics, its actions as small
+// icon rows in a card (they used to be gold text links strung together).
+function metaIcon(label: string): ComponentProps<typeof Ionicons>['name'] {
+  const l = label.toLowerCase();
+  if (l.includes('document')) return 'document-text-outline';
+  if (l.includes('recalculate') || l.includes('calculate') || l.includes('refresh')) return 'refresh-outline';
+  if (l.includes('auto update')) return 'flash-outline';
+  if (l.includes('pass')) return 'ticket-outline';
+  if (l.includes('precise')) return 'create-outline';
+  return 'list-outline';
+}
 function MetaLine({ text, links = [], style }: { text?: string; links?: MetaLink[]; style?: StyleProp<ViewStyle> }) {
-  const single = links.length === 1;
-  const body = (
-    <Text style={styles.metaText}>
-      {text}
-      {links.map((l, i) => (
-        <Text key={l.label}>
-          {text || i > 0 ? ' · ' : ''}
-          <Text style={styles.metaLink} onPress={single ? undefined : l.onPress}>{l.label}</Text>
-        </Text>
-      ))}
-    </Text>
+  return (
+    <View style={[styles.metaRow, style]}>
+      {text ? <Text style={styles.metaText}>{text}</Text> : null}
+      {links.length ? (
+        <View style={styles.metaCard}>
+          {links.map((l, i) => (
+            <TouchableOpacity key={l.label} style={[styles.metaAction, i > 0 && styles.metaActionRule]} onPress={l.onPress} activeOpacity={0.7} accessibilityRole="button">
+              <IconBadge name={metaIcon(l.label)} size={28} />
+              <Text style={styles.metaActionText}>{l.label}</Text>
+              <Text style={styles.metaChev}>›</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      ) : null}
+    </View>
   );
-  return single ? (
-    <TouchableOpacity style={[styles.metaRow, style]} onPress={links[0].onPress} activeOpacity={0.7}>{body}</TouchableOpacity>
-  ) : (
-    <View style={[styles.metaRow, style]}>{body}</View>
-  );
+}
+
+// A thin gold bar for a row's share (owner, 2026-12-17).
+function ShareBar({ n, total }: { n: number; total: number }) {
+  const w = total > 0 ? Math.max(0, Math.min(100, (n / total) * 100)) : 0;
+  return <View style={styles.bar}><View style={[styles.barFill, { width: `${w}%` }]} /></View>;
 }
 
 function WineLine({ wine: w, last }: { wine: CellarWine; last: boolean }) {
@@ -493,9 +511,9 @@ export default function CellarStatsScreen() {
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Cellar Value</Text>
 
-        <View style={styles.valueRow}>
-          <Text style={[styles.valueLabel, styles.valueLabelUnderlined]}>Total Purchase Value</Text>
-          <Text style={[styles.valueAmount, !stats.purchaseTotal && styles.valueAmountMuted]}>{stats.purchaseTotal || '—'}</Text>
+        <View style={styles.headCard}>
+          <Text style={styles.headLabel}>Total Purchase Value</Text>
+          <Text style={[styles.headAmount, !stats.purchaseTotal && styles.valueAmountMuted]}>{stats.purchaseTotal || '—'}</Text>
         </View>
         {editorWines.noPurchase.length > 0 ? (
           <MetaLine
@@ -513,9 +531,9 @@ export default function CellarStatsScreen() {
           />
         ) : null}
 
-        <View style={styles.valueRow}>
-          <Text style={[styles.valueLabel, styles.valueLabelUnderlined]}>Total Current Value</Text>
-          <Text style={[styles.valueAmount, !stats.valueTotal && styles.valueAmountMuted]}>{stats.valueTotal || '—'}</Text>
+        <View style={styles.headCard}>
+          <Text style={styles.headLabel}>Total Current Value</Text>
+          <Text style={[styles.headAmount, !stats.valueTotal && styles.valueAmountMuted]}>{stats.valueTotal || '—'}</Text>
         </View>
         {totalWines > 0 ? (
           <View style={styles.estimateMetaStack}>
@@ -630,6 +648,7 @@ export default function CellarStatsScreen() {
         {STYLE_BUCKETS.map((bucket) => (
           <View key={bucket} style={styles.breakdownRow}>
             <Text style={styles.breakdownLabel}>{bucket}</Text>
+            <ShareBar n={stats.styleBottles[bucket]} total={totalBottles} />
             <Text style={styles.breakdownCount}>{stats.styleBottles[bucket]}</Text>
             <Text style={styles.breakdownPct}>{pct(stats.styleBottles[bucket], totalBottles)}</Text>
           </View>
@@ -668,6 +687,7 @@ export default function CellarStatsScreen() {
           <Text style={styles.conditionLabelText}>{item.label}</Text>
           <Text style={[styles.conditionChevron, item.count === 0 && { opacity: 0.25 }]}>{open ? '⌃' : '⌄'}</Text>
         </View>
+        <ShareBar n={item.count} total={winesWithWindow} />
         <Text style={styles.breakdownCount}>{item.count}</Text>
         <Text style={styles.breakdownPct}>{pct(item.count, winesWithWindow)}</Text>
       </TouchableOpacity>
@@ -754,6 +774,14 @@ const styles = StyleSheet.create({
   // Left-aligned, borderless note lines under the value rows.
   metaRow: { paddingTop: 2, paddingBottom: spacing.xs, alignItems: 'flex-start' },
   metaText: { fontFamily: fonts.bodyItalic, fontSize: 13, color: colors.textMuted },
+  metaCard: { alignSelf: 'stretch', borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.16)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', overflow: 'hidden', marginTop: 6, marginBottom: 4 },
+  metaAction: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 7, paddingHorizontal: 10 },
+  metaActionRule: { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.1)' },
+  metaActionText: { flex: 1, fontFamily: fonts.headingSemibold, fontSize: 15, color: colors.text },
+  metaChev: { fontSize: 20, color: colors.gold },
+  headCard: { borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.16)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', paddingVertical: spacing.sm, paddingHorizontal: spacing.md, marginTop: spacing.sm, marginBottom: 4 },
+  headLabel: { fontFamily: fonts.bodySemibold, fontSize: 11, letterSpacing: 1.2, color: 'rgba(255,255,255,0.75)', textTransform: 'uppercase' },
+  headAmount: { fontFamily: fonts.headingBold, fontSize: 30, color: colors.text, marginTop: 2 },
   metaLink: { fontFamily: fonts.headingSemibold, color: colors.gold },
   summaryBar: { alignItems: 'center', paddingVertical: spacing.lg, gap: 6, borderBottomWidth: 1, borderBottomColor: colors.border },
   summaryLine: { fontFamily: fonts.bodySemibold, fontSize: 15, color: colors.gold, letterSpacing: 0.3, textAlign: 'center' },
@@ -788,12 +816,14 @@ const styles = StyleSheet.create({
   awaitingRow: { marginTop: spacing.sm },
 
   breakdownRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6 },
-  breakdownLabel: { flex: 1, fontFamily: fonts.bodySemibold, fontSize: 15, color: colors.text },
-  breakdownCount: { fontFamily: fonts.bodyRegular, fontSize: 14, color: colors.textMuted, width: 50, textAlign: 'right' },
+  breakdownLabel: { width: 132, fontFamily: fonts.bodySemibold, fontSize: 15, color: colors.text },
+  breakdownCount: { fontFamily: fonts.bodyRegular, fontSize: 14, color: colors.textMuted, width: 36, textAlign: 'right' },
+  bar: { flex: 1, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.12)', overflow: 'hidden', marginHorizontal: spacing.sm },
+  barFill: { height: '100%', backgroundColor: colors.gold },
   breakdownPct: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.gold, width: 60, textAlign: 'right' },
   // Label + chevron grouped on the left, so the chevron reads as "Too Young ⌄"
   // rather than sitting at the far right next to the percentage.
-  conditionLabelWrap: { flex: 1, flexDirection: 'row', alignItems: 'center' },
+  conditionLabelWrap: { width: 132, flexDirection: 'row', alignItems: 'center' },
   conditionLabelText: { fontFamily: fonts.bodySemibold, fontSize: 15, color: colors.text },
   conditionChevron: { fontSize: 15, color: colors.gold, marginLeft: spacing.xs },
   wineRow: { paddingVertical: spacing.xs, borderBottomWidth: 1, borderBottomColor: colors.border },
