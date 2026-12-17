@@ -10,7 +10,7 @@ import { router, useFocusEffect, useRootNavigationState } from 'expo-router';
 import { useShareIntentContext } from 'expo-share-intent';
 import { launchImageLibrary } from '../../src/utils/imagePicker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { showAlert } from '../../src/components/AppAlert';
+import { showAlert, showOptions } from '../../src/components/AppAlert';
 import { CompareWinesModal } from '../../src/components/CompareWinesModal';
 import { useCompareStore } from '../../src/stores/compareStore';
 import { ensureConnectionForUpload } from '../../src/utils/connectionGuard';
@@ -356,19 +356,21 @@ export default function ScanLandingScreen() {
   // searches the web for the restaurant's list).
   function openWineListChoice() {
     const after = afterAlertCloses;
-    showAlert({
+    // Idea B (owner, 2026-12-17): the three ways in as icon rows with a line
+    // each, Reuse Last List below, the two reading links kept as links.
+    showOptions({
       title: 'How Should Vinster Read The List?',
       showCloseX: true,
+      rows: [
+        [
+          // The list first, then preferences — as Find List Online does (owner, 2026-12-07).
+          { icon: 'camera-outline', title: 'Scan a List', subtitle: 'Photograph the restaurant’s list', onPress: after(() => router.push('/scan/camera?first=1' as any)) },
+          { icon: 'image-outline', title: 'Upload a List', subtitle: 'Photos, screenshots or a PDF', onPress: after(handleUploadList) },
+          { icon: 'globe-outline', title: 'Find List Online', subtitle: 'Vinster finds the restaurant’s list', onPress: after(() => router.push('/scan/find-online')) },
+        ],
+        [{ icon: 'refresh-outline', title: 'Reuse Last List', subtitle: 'New preferences, same list', onPress: after(handleUseLastList) }],
+      ],
       buttons: [
-        { text: '', separator: true },
-        // Owner's order (2026-12-07): Scan · | · Find Online, Upload · | · Reuse.
-        // The list first, then preferences — as Find List Online does (owner, 2026-12-07).
-        { text: 'Scan a List', onPress: after(() => router.push('/scan/camera?first=1' as any)) },
-        { text: '', separator: true },
-        { text: 'Find List Online', onPress: after(() => router.push('/scan/find-online')) },
-        { text: 'Upload a List', onPress: after(handleUploadList) },
-        { text: '', separator: true },
-        { text: 'Reuse Last List', onPress: after(handleUseLastList) },
         { text: 'View Last Result', style: 'link', onPress: after(handleViewLastListResult) },
         { text: 'How Vinster Reads Wine Lists', style: 'link', onPress: after(() => showAlert({ title: 'How Vinster Reads Wine Lists', body: LIST_HOW_IT_WORKS })) },
       ],

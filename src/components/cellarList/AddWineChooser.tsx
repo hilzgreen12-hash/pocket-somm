@@ -1,3 +1,7 @@
+import type { ComponentProps } from 'react';
+import { Ionicons } from '@expo/vector-icons';
+import { IconBadge } from '../OptionCards';
+import { showOptions, type AppAlertOption } from '../AppAlert';
 import { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, Modal } from 'react-native';
 import { router } from 'expo-router';
@@ -58,26 +62,22 @@ export function AddWineChooser({ visible, racks, onClose, backTo = '/cellar/list
   // rack or fridge then places it slot by slot; a bin or alt cellar takes the
   // wines without exact positions (owner, 2026-12-10).
   function startLineup() {
-    const units = [
+    const units: AppAlertOption[] = [
       ...racks.filter((r) => r.storage_type === 'rack' || r.storage_type === 'fridge')
-        .map((r) => ({ name: r.name, go: () => router.push(`/cellar/rack/${r.id}?lineup=1`) })),
-      ...bins.map((b) => ({ name: b.name, go: () => router.push(`/cellar/bin/${b.id}?lineup=1` as any) })),
+        .map((r) => ({ icon: (r.storage_type === 'fridge' ? 'snow-outline' : 'grid-outline') as AppAlertOption['icon'], title: r.name, subtitle: r.storage_type === 'fridge' ? 'Wine Fridge' : 'Wine Rack', onPress: () => router.push(`/cellar/rack/${r.id}?lineup=1`) })),
+      ...bins.map((b) => ({ icon: 'apps-outline' as const, title: b.name, subtitle: 'Wine Bin', onPress: () => router.push(`/cellar/bin/${b.id}?lineup=1` as any) })),
       // External storage is one-way (→ home only), so it isn't offered.
       ...altCellars.filter((l) => !l.is_external)
-        .map((l) => ({ name: l.name, go: () => router.push(`/cellar/storage-location/${l.id}?lineup=1` as any) })),
+        .map((l) => ({ icon: 'home-outline' as const, title: l.name, subtitle: 'Alt Cellar', onPress: () => router.push(`/cellar/storage-location/${l.id}?lineup=1` as any) })),
     ];
-    showAlert({
+    // Idea B (owner, 2026-12-17): each place with an icon for its type, then a
+    // line and "+Add a New Location" last.
+    showOptions({
       title: 'Add a Lineup',
       body: units.length
-        ? "Add up to 6 bottles at a time straight into a wine rack, fridge, bin or alt cellar — select which one you're adding this lineup to below."
-        : 'Add up to 6 bottles at a time straight into a wine rack, fridge, bin or alt cellar — create one to add this lineup to.',
-      buttons: [
-        ...units.map((u) => ({ text: u.name, onPress: u.go })),
-        // A line, then "+Add a New Location" last, above Cancel (owner, 2026-12-16).
-        ...(units.length ? [{ text: '', separator: true }] : []),
-        { text: '+Add a New Location', style: 'gold' as const, onPress: () => setTimeout(chooseNewGrid, 350) },
-        { text: 'Cancel', style: 'cancel' as const },
-      ],
+        ? 'Up to 6 bottles at a time — choose where they go.'
+        : 'Up to 6 bottles at a time — create a rack, fridge, bin or alt cellar to add them to.',
+      rows: [units, [{ icon: 'add', title: '+Add a New Location', onPress: () => setTimeout(chooseNewGrid, 350) }]],
     });
   }
 
@@ -92,70 +92,82 @@ export function AddWineChooser({ visible, racks, onClose, backTo = '/cellar/list
       store.setPendingStorageType(type);
       router.push('/cellar/rack/new?lineup=1');
     };
-    showAlert({
+    showOptions({
       title: 'Create A New Location',
       body: 'Which would you like to build for this lineup?',
-      buttons: [
-        { text: 'Wine Rack', onPress: () => build('rack') },
-        { text: 'Wine Fridge', onPress: () => build('fridge') },
-        { text: 'Wine Bin', onPress: () => router.push('/cellar/bin/new?lineup=1' as any) },
-        { text: 'Alt Cellar', onPress: () => router.push('/cellar/storage-location/new?lineup=1' as any) },
-        { text: 'Cancel', style: 'cancel' },
-      ],
+      rows: [[
+        { icon: 'grid-outline', title: 'Wine Rack', onPress: () => build('rack') },
+        { icon: 'snow-outline', title: 'Wine Fridge', onPress: () => build('fridge') },
+        { icon: 'apps-outline', title: 'Wine Bin', onPress: () => router.push('/cellar/bin/new?lineup=1' as any) },
+        { icon: 'home-outline', title: 'Alt Cellar', onPress: () => router.push('/cellar/storage-location/new?lineup=1' as any) },
+      ]],
     });
   }
 
   // The same source chooser as the Cellar tab's "Import Cellar" button.
   function startImport() {
-    showAlert({
+    showOptions({
       title: 'Import Cellar Document',
       body: 'Bring in an existing cellar list.',
-      buttons: [
-        { text: 'Scan Photo', onPress: () => router.push('/cellar/import-cellar?source=camera') },
-        { text: 'Upload Screenshot', onPress: () => router.push('/cellar/import-cellar?source=library') },
-        { text: 'Upload File', onPress: () => router.push('/cellar/import-cellar?source=file') },
-        { text: 'Cancel', style: 'cancel' },
-      ],
+      rows: [[
+        { icon: 'camera-outline', title: 'Scan Photo', subtitle: 'Photograph a printed list', onPress: () => router.push('/cellar/import-cellar?source=camera') },
+        { icon: 'image-outline', title: 'Upload Screenshot', subtitle: 'A screenshot or photo you have', onPress: () => router.push('/cellar/import-cellar?source=library') },
+        { icon: 'document-text-outline', title: 'Upload File', subtitle: 'A spreadsheet, CSV or PDF', onPress: () => router.push('/cellar/import-cellar?source=file') },
+      ]],
     });
   }
 
-  type Choice = { label: string; run: () => void };
-  // A row of one full-width button, or two smaller ones side by side; 'rule'
-  // draws a separator line between groups.
-  const rows: (Choice[] | 'rule')[] = [
-    [
-      { label: 'Scan Label', run: () => router.push(`/label/camera?backTo=${BACK_TO}`) },
-      { label: 'Upload Label', run: () => void uploadLabel() },
-    ],
-    [{ label: 'Search/Manual Input', run: startManualAdd }],
-    'rule',
-    [{ label: 'Add a Lineup (up to 6 bottles)', run: startLineup }],
-    'rule',
-    [{ label: 'Scan a Receipt/Invoice', run: () => router.push('/cellar/import-cellar?source=receipt') }],
-    [{ label: 'Import Cellar Document', run: startImport }],
+  // Idea B (owner, 2026-12-17): Scan / Upload Label as two tiles, then icon
+  // rows in two groups — one wine, several wines — and a close ✕.
+  type Pick = { icon: ComponentProps<typeof Ionicons>['name']; title: string; subtitle?: string; run: () => void };
+  const tiles: Pick[] = [
+    { icon: 'scan-outline', title: 'Scan Label', run: () => router.push(`/label/camera?backTo=${BACK_TO}`) },
+    { icon: 'image-outline', title: 'Upload Label', run: () => void uploadLabel() },
   ];
+  const groups: Pick[][] = [
+    [
+      { icon: 'search-outline', title: 'Search / Manual Input', subtitle: 'Type a producer or wine', run: startManualAdd },
+      { icon: 'camera-outline', title: 'Add a Lineup', subtitle: 'Up to 6 bottles in one photo', run: startLineup },
+    ],
+    [
+      { icon: 'receipt-outline', title: 'Scan a Receipt/Invoice', subtitle: 'Add every wine you bought', run: () => router.push('/cellar/import-cellar?source=receipt') },
+      { icon: 'document-text-outline', title: 'Import Cellar Document', subtitle: 'A list, spreadsheet or delivery note', run: startImport },
+    ],
+  ];
+  const choose = (p: Pick) => { onClose(); p.run(); };
 
   return (
     <>
       <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
         <TouchableOpacity style={styles.overlay} activeOpacity={1} onPress={onClose}>
           <TouchableOpacity activeOpacity={1} style={styles.sheet} onPress={() => {}}>
+            <TouchableOpacity style={styles.closeX} onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} accessibilityLabel="Close">
+              <Text style={styles.closeXText}>✕</Text>
+            </TouchableOpacity>
             <Text style={styles.title}>Add Wine to Your Cellar</Text>
             <Text style={styles.body}>Select how to add to your cellar</Text>
-            {rows.map((row, i) => row === 'rule' ? (
-              <View key={`rule-${i}`} style={styles.rule} />
-            ) : (
-              <View key={row[0].label} style={[styles.row, i > 0 && rows[i - 1] !== 'rule' && { marginTop: spacing.sm }]}>
-                {row.map((c) => (
-                  <TouchableOpacity key={c.label} style={[styles.btn, row.length > 1 && styles.btnHalf]} onPress={() => { onClose(); c.run(); }}>
-                    <Text style={[styles.btnText, row.length > 1 && styles.btnTextHalf]}>{c.label}</Text>
+            <View style={styles.row}>
+              {tiles.map((t) => (
+                <TouchableOpacity key={t.title} style={styles.tile} onPress={() => choose(t)} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={t.title}>
+                  <IconBadge name={t.icon} size={34} />
+                  <Text style={styles.tileText}>{t.title}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            {groups.map((g, gi) => (
+              <View key={gi} style={styles.group}>
+                {g.map((p, i) => (
+                  <TouchableOpacity key={p.title} style={[styles.groupRow, i > 0 && styles.groupRule]} onPress={() => choose(p)} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={p.title}>
+                    <IconBadge name={p.icon} size={34} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.rowTitle}>{p.title}</Text>
+                      {p.subtitle ? <Text style={styles.rowSub}>{p.subtitle}</Text> : null}
+                    </View>
+                    <Text style={styles.chev}>›</Text>
                   </TouchableOpacity>
                 ))}
               </View>
             ))}
-            <TouchableOpacity onPress={onClose} style={styles.cancel}>
-              <Text style={styles.cancelText}>Cancel</Text>
-            </TouchableOpacity>
           </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
@@ -178,6 +190,16 @@ const styles = StyleSheet.create({
   title: { fontFamily: fonts.headingBold, fontSize: 20, color: colors.text, textAlign: 'center', marginBottom: spacing.md },
   body: { fontFamily: fonts.bodyItalic, fontSize: 15, color: colors.textMuted, textAlign: 'center', lineHeight: 20, marginBottom: spacing.lg },
   row: { flexDirection: 'row', gap: spacing.sm },
+  closeX: { position: 'absolute', top: spacing.sm, right: spacing.sm, zIndex: 2, padding: 4 },
+  closeXText: { fontFamily: fonts.bodyRegular, fontSize: 18, color: colors.text },
+  tile: { flex: 1, borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.14)', borderWidth: 1, borderColor: 'rgba(224,184,74,0.45)', paddingVertical: spacing.sm, alignItems: 'center', gap: 6 },
+  tileText: { fontFamily: fonts.headingBold, fontSize: 16, color: colors.text },
+  group: { borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.14)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', overflow: 'hidden', marginTop: spacing.sm },
+  groupRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 9, paddingHorizontal: 12 },
+  groupRule: { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.1)' },
+  rowTitle: { fontFamily: fonts.headingBold, fontSize: 17, color: colors.text, lineHeight: 20 },
+  rowSub: { fontFamily: fonts.bodyRegular, fontSize: 12, color: 'rgba(255,255,255,0.75)', marginTop: 1 },
+  chev: { fontSize: 22, color: colors.gold },
   rule: { height: 1, backgroundColor: colors.divider, marginVertical: spacing.md },
   btn: { flex: 1, borderWidth: 1, borderColor: colors.gold, borderRadius: 10, paddingVertical: spacing.sm, alignItems: 'center' },
   btnHalf: { paddingVertical: 6 },
