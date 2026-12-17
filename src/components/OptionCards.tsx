@@ -48,9 +48,9 @@ export function IconTile({ icon, title, subtitle, onPress }: { icon: IconName; t
 }
 
 // A round icon with a short label under it (tools).
-export function IconTool({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+export function IconTool({ icon, label, onPress, width }: { icon: IconName; label: string; onPress: () => void; width?: number }) {
   return (
-    <TouchableOpacity style={s.tool} onPress={onPress} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={label}>
+    <TouchableOpacity style={[s.tool, width ? { width } : null]} onPress={onPress} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={label}>
       <IconBadge name={icon} size={46} />
       <Text style={s.toolLabel} numberOfLines={2}>{label}</Text>
     </TouchableOpacity>

@@ -1,3 +1,4 @@
+import { IconTool } from '../../src/components/OptionCards';
 import { useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, useWindowDimensions } from 'react-native';
 import { ScrollView as GHScrollView } from 'react-native-gesture-handler';
@@ -39,20 +40,6 @@ export default function ScanTab() {
     });
   }
 
-  // Top-right "+ Add" — choose which kind of review, then jump to that flow.
-  function openAddReviewChooser() {
-    showAlert({
-      title: 'Add a Review',
-      body: 'What would you like to review?',
-      buttons: [
-        { text: 'Add a wine review', onPress: () => router.push('/wines/chosen?addManual=1') },
-        { text: 'Add a restaurant review', onPress: () => router.push('/restaurants/reviews?add=1') },
-        { text: 'Add a Lineup', onPress: () => setTimeout(chooseLineupSource, 350) },
-        { text: 'Cancel', style: 'cancel' },
-      ],
-    });
-  }
-
   const [order, setOrder] = useState<string[]>(REVIEW_SECTION_DEFAULT);
   const [scrollLocked, setScrollLocked] = useState(false);
   // Lets a carousel drag auto-scroll the page near the screen edges.
@@ -77,15 +64,20 @@ export default function ScanTab() {
 
       <View style={styles.titleRow}>
         <HelpTitle label="Review" title="How Review works" body={SCAN_HELP} textStyle={styles.appName} />
-        <TouchableOpacity style={styles.addTopRight} onPress={openAddReviewChooser} hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }} activeOpacity={0.7}>
-          <Text style={styles.addTopRightText}>+ Add</Text>
-        </TouchableOpacity>
       </View>
 
       <View style={styles.section}>
         <Text style={styles.topBlurb}>
           Your Wine & Restaurant Reviews live here along with Your Lineups: A record of your most epic wine exploits.
         </Text>
+      </View>
+
+      {/* Idea B, Option 2 (owner, 2026-12-17): three round icons in place of the
+          top-right "+ Add" — each goes straight to its flow, no chooser. */}
+      <View style={styles.addRow}>
+        <IconTool icon="wine-outline" label="Add Wine Review" width={104} onPress={() => router.push('/wines/chosen?addManual=1')} />
+        <IconTool icon="restaurant-outline" label="Add Restaurant Review" width={104} onPress={() => router.push('/restaurants/reviews?add=1')} />
+        <IconTool icon="camera-outline" label="Add a Lineup" width={104} onPress={chooseLineupSource} />
       </View>
 
       <View style={styles.headerDivider} />
@@ -132,8 +124,7 @@ const styles = StyleSheet.create({
   appName: { fontSize: 42, fontFamily: fonts.headingBold, color: '#FFFFFF', letterSpacing: 1.5, textAlign: 'center' },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, marginBottom: spacing.sm },
   // "+ Add" pinned to the top-right of the title row so the title stays centred.
-  addTopRight: { position: 'absolute', right: spacing.xl, top: 0, bottom: 0, justifyContent: 'center' },
-  addTopRightText: { fontFamily: fonts.headingSemibold, fontSize: 16, color: colors.gold },
+  addRow: { flexDirection: 'row', justifyContent: 'space-evenly', paddingHorizontal: spacing.lg, marginTop: spacing.sm, marginBottom: spacing.xs },
 
   // Header separator: 18pt from the header's last line and 18pt below, as on Home.
   // Under a carousel: 18pt from the last caption line.
