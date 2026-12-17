@@ -44,8 +44,14 @@ export function isMissingIntel(w: CellarWine): boolean {
   return !w.estimated_value_at || w.critic_score == null;
 }
 
+// An estimate saved while Wine-Searcher couldn't be asked (mig 181) is due
+// again after a day, so a short outage doesn't keep the real price away for a
+// month (owner, 2026-12-17).
+const WS_DOWN_STALE_MS = 1 * DAY_MS;
 export function isValueStale(w: CellarWine, now: number = Date.now()): boolean {
-  return !!w.estimated_value_at && now - new Date(w.estimated_value_at).getTime() > VALUE_STALE_MS;
+  if (!w.estimated_value_at) return false;
+  const age = now - new Date(w.estimated_value_at).getTime();
+  return age > (w.estimated_value_ws_down ? WS_DOWN_STALE_MS : VALUE_STALE_MS);
 }
 
 // ---- Wines a run couldn't value, remembered per user on this device ----
@@ -123,6 +129,8 @@ export function valueAndScorePatch(w: CellarWine, lookup: ValueLookup): { keepVa
         estimated_value_low: lookup.estimatedValueLow ?? null,
         estimated_value_high: lookup.estimatedValueHigh ?? null,
         estimated_value_scope: lookup.priceScope ?? null,
+        // A stand-in made while Wine-Searcher couldn't be asked: retried in a day.
+        estimated_value_ws_down: !!lookup.wsUnavailable && newSource !== 'wine-searcher',
       };
 
   const keepScore = w.critic_score != null && (lookup.criticScore == null || keepValue);

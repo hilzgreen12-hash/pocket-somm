@@ -19,8 +19,9 @@ interface CellarActivity {
 const COLS = 'id, actor_id, actor_name, action, wine_id, wine_label, count, detail, created_at, seen_at';
 
 async function myId(): Promise<string | null> {
-  const { data } = await supabase.auth.getUser();
-  return data.user?.id ?? null;
+  // Held session, no auth-server round trip (runs at launch).
+  const { data } = await supabase.auth.getSession();
+  return data.session?.user.id ?? null;
 }
 
 export async function fetchUnseenCellarActivity(): Promise<CellarActivity[]> {

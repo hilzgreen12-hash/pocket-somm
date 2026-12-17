@@ -1,3 +1,4 @@
+import { laterBigListsReady } from '../api/queryPersistence';
 import { useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from './useAuth';
@@ -20,7 +21,10 @@ export function useChosenWines() {
     queryKey: ['chosen-wines', userId],
     // Syncs the copy already held (restored from disk or loaded earlier), so
     // only changed reviews are downloaded.
-    queryFn: () => fetchChosenWines(userId!, qc.getQueryData<ChosenWine[]>(['chosen-wines', userId])),
+    queryFn: async () => {
+      await laterBigListsReady();
+      return fetchChosenWines(userId!, qc.getQueryData<ChosenWine[]>(['chosen-wines', userId]));
+    },
     enabled: !!userId,
   });
   // The Review tab's wine carousel tiles.

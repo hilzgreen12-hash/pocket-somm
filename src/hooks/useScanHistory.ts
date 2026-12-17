@@ -123,10 +123,11 @@ export function useScanHistory() {
   const { data: archive = [], isLoading: archiveLoading, error: archiveError, refetch: refetchArchive } = useQuery<RestaurantVisit[]>({
     queryKey: ['scan-archive', session?.user.id],
     enabled: !!session,
-    // Always refetch when the archive screen opens — invalidation alone
-    // can be skipped if React Query thinks the cache is fresh, leading
-    // to a just-saved scan failing to appear.
-    refetchOnMount: 'always',
+    // No refetch on every mount (owner speed sweep, 2026-12-17): it downloaded
+    // every visit's full wine list + recommendation each time a screen opened.
+    // Every write (results, restaurant review, photos, manual visits, deletes,
+    // linked reviews) invalidates 'scan-archive', and the 60s default staleTime
+    // refreshes anything older on open.
     queryFn: async () => {
       const userId = session?.user.id;
       if (!userId) return [];

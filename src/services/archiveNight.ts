@@ -116,8 +116,12 @@ export async function archiveBottles(
     // archive the row itself. Storage is cleared first so a failure part-way
     // leaves a live wine with loose bottles (visible, retryable) — never an
     // archived row still in a rack slot, which repairRackedWines would un-archive.
-    await clearWineFromRacks(wine.id);
-    await clearAppPlacementsForWine(wine.id, { keepExternal: false });
+    // The two clear different storage and run together (speed sweep,
+    // 2026-12-17); both still finish before the row is archived.
+    await Promise.all([
+      clearWineFromRacks(wine.id),
+      clearAppPlacementsForWine(wine.id, { keepExternal: false }),
+    ]);
     await updateCellarWine(wine.id, archived);
     archivedWineId = wine.id;
   } else {

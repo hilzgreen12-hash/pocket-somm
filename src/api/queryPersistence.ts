@@ -54,7 +54,10 @@ const MAX_ROWS = 2000;
 // reviews, ~12 MB). Each is kept in a file of its own, written only when that
 // list changes, so the main file stays small and quick to save.
 const BIG_KEYS = new Set<string>(['chosen-wines', 'cellar', 'cellar-archive']);
-const BIG_SAVE_DELAY_MS = 3000;
+// 20s (was 3s — owner speed sweep, 2026-12-17): writing a 12MB review history
+// stringifies it on the JS thread, so a burst of edits now costs one save, not
+// one every few seconds. Pending saves still flush when the app backgrounds.
+const BIG_SAVE_DELAY_MS = 20_000;
 
 function shouldPersist(query: Query): boolean {
   if (BIG_KEYS.has(String(query.queryKey[0]))) return false;
@@ -230,10 +233,29 @@ interface BigListFile { buster: string; savedAt: number; queryKey: unknown[]; da
 
 // Read this user's big-list files back into the cache. They are restored as
 // already-stale data, so the screen draws at once and then syncs.
+// Speed (owner sweep, 2026-12-17): queries wait for the restore, so only the
+// cellar list is restored before they start; the review history and archive
+// (a review file can be ~12MB to parse) follow in the background. The
+// "never over newer data" check below still guards them.
+let laterListsRestored: Promise<void> = Promise.resolve();
 async function restoreBigLists(qc: QueryClient): Promise<void> {
+  await restoreBigListKeys(qc, ['cellar']);
+  laterListsRestored = restoreBigListKeys(qc, [...BIG_KEYS].filter((k) => k !== 'cellar')).catch(() => {});
+}
+
+// The review history and archive sync against their saved copy, so their
+// first fetch waits (at most 3s) for that copy to be restored — otherwise a
+// launch-time fetch would download the whole list instead of the changes.
+export function laterBigListsReady(): Promise<void> {
+  return Promise.race([laterListsRestored, new Promise<void>((r) => setTimeout(r, RESTORE_TIMEOUT_MS))]);
+}
+
+async function restoreBigListKeys(qc: QueryClient, keys: string[]): Promise<void> {
   const userId = restoredUserId;
   if (!userId) return;
-  for (const key of BIG_KEYS) {
+  for (const key of keys) {
+    // Let the first screen draw between big parses.
+    if (key !== 'cellar') await new Promise((r) => setTimeout(r, 0));
     const f = bigFileFor(userId, key);
     try {
       if (!f.exists) continue;

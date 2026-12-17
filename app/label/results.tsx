@@ -1577,12 +1577,21 @@ export default function LabelResultsScreen() {
     }
   }
 
+  function attachLabelInBackground(userId: string, wine: Pick<CellarWine, 'id' | 'label_image_path'>, labelUri: string | null) {
+    if (!labelUri || wine.label_image_path) return;
+    void attachLabelIfMissing(userId, wine, labelUri)
+      .then(() => invalidateCellarViews(qc))
+      .catch(() => { /* non-fatal: attachLabelIfMissing already logs */ });
+  }
+
   async function performNewEntry(userId: string, payload: ReturnType<typeof buildWinePayload>) {
     const labelUri = useLabelStore.getState().imageUri;
     const saved = await addWine.mutateAsync({ ...payload, hasOwnPhoto: !!labelUri });
     savedWineIdRef.current = saved.id;
-    // The scanned label becomes the wine's framed thumbnail.
-    await attachLabelIfMissing(userId, saved, labelUri);
+    // The scanned label becomes the wine's framed thumbnail — uploaded in the
+    // background (owner speed sweep, 2026-12-17), so the add doesn't wait on the
+    // photo; the thumbnail appears a moment after the list shows.
+    attachLabelInBackground(userId, saved, labelUri);
     await performSaveFlow(saved.id, 'new', saved.quantity);
   }
 
@@ -1590,7 +1599,7 @@ export default function LabelResultsScreen() {
   // takes the price the user typed (when it has none of their own) and the
   // scanned label (when it has no photo).
   async function performMerge(userId: string, existing: CellarWine) {
-    await attachLabelIfMissing(userId, existing, useLabelStore.getState().imageUri);
+    attachLabelInBackground(userId, existing, useLabelStore.getState().imageUri);
     await performSaveFlow(existing.id, 'merge', existing.quantity ?? 0, purchaseOnMerge(existing, formPurchase()));
   }
 

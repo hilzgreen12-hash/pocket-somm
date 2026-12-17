@@ -429,6 +429,8 @@ export interface CellarWine {
   // (migration 082): 'vintage' | 'all-vintage'. Null on legacy/untouched rows;
   // the card treats null as 'vintage'.
   estimated_value_scope?: string | null;
+  // Mig 181: a Vinster estimate saved while Wine-Searcher couldn't be asked.
+  estimated_value_ws_down?: boolean | null;
   // Wine-Searcher canonical identity anchor (migration 081), null when unverified.
   ws_wine_id?: string | null;
   ws_wine_name?: string | null;

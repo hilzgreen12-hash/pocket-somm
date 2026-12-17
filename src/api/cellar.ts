@@ -44,7 +44,10 @@ interface CellarWineRemoval {
 }
 
 export async function addCellarWineRemoval(input: { cellarWineId: string; removedAt: string; count: number; note?: string | null }): Promise<CellarWineRemoval> {
-  const { data: { user } } = await supabase.auth.getUser();
+  // The session held on the phone, not a round trip to the auth server (owner
+  // speed sweep, 2026-12-17); the database's row rules still check the user.
+  const { data: { session } } = await supabase.auth.getSession();
+  const user = session?.user;
   if (!user) throw new Error('Sign in required');
   assertCanEditCellar();
   const { data, error } = await supabase

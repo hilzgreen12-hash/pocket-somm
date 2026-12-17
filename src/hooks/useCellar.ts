@@ -1,3 +1,4 @@
+import { laterBigListsReady } from '../api/queryPersistence';
 import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useAuth } from './useAuth';
 import { useWarmLabelThumbs } from './useLabelImageUrl';
@@ -133,7 +134,10 @@ export function useArchive(opts?: { enabled?: boolean }) {
 
   const { data: wines = [], isLoading, isError } = useQuery({
     queryKey: ['cellar-archive', userId],
-    queryFn: () => getArchivedWines(userId, qc.getQueryData<CellarWine[]>(['cellar-archive', userId])),
+    queryFn: async () => {
+      await laterBigListsReady();
+      return getArchivedWines(userId, qc.getQueryData<CellarWine[]>(['cellar-archive', userId]));
+    },
     enabled: !!userId && (opts?.enabled ?? true),
     // Always refetch on mount so a just-archived wine appears immediately
     // — invalidation alone can be skipped if the cache is still fresh.

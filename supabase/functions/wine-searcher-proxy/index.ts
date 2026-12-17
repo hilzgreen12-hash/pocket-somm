@@ -284,11 +284,13 @@ async function logApiCall(userId: string): Promise<void> {
 // return-code 7 (access suspended / limit reached), every lookup used to spend
 // up to four refused calls plus usage checks — 3s typical, 12s+ at worst —
 // before the app got its "unavailable" answer. One refusal now pauses lookups
-// for 15 minutes (shared across function instances via wine_intel_cache), so
-// the app falls straight back to its estimate. Saved prices are still served;
-// lookups resume by themselves once the pause ends.
+// for 5 minutes (shared across function instances via wine_intel_cache), so
+// the app falls straight back to its estimate. Saved prices are still served.
+// When the pause ends the next lookup goes through as a test: answered, and
+// lookups carry on; refused again, and the pause restarts. Only an explicit
+// return-code 7 pauses — timeouts, dropped connections and 5xx never do.
 const WS_PAUSE_KEY = 'wine-searcher-proxy|suspended';
-const WS_PAUSE_MS = 15 * 60_000;
+const WS_PAUSE_MS = 5 * 60_000;
 let wsPausedUntil = 0;
 async function wsPaused(): Promise<boolean> {
   if (Date.now() < wsPausedUntil) return true;

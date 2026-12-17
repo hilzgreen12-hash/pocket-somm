@@ -25,7 +25,8 @@ export function useChefLabelHistory() {
     queryKey: ['chef-label-sessions', userId],
     queryFn: () => listChefLabelSessions(userId),
     enabled: !!userId,
-    refetchOnMount: 'always',
+    // Not on every mount (speed sweep, 2026-12-17): saves, deletes, notes and
+    // folder changes all invalidate; 60s staleTime covers the rest.
   });
 
   const save = useMutation({
