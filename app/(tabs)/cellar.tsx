@@ -13,7 +13,7 @@ import { useStorageLocationNav, type StorageNavEntry } from '../../src/hooks/use
 import { fetchPlacementsForWines } from '../../src/api/placements';
 import { getBinCells } from '../../src/api/bins';
 import { shareCellarListPdf } from '../../src/utils/exportCellarList';
-import { showAlert } from '../../src/components/AppAlert';
+import { showAlert, showOptions } from '../../src/components/AppAlert';
 import { TabSwipeView } from '../../src/components/TabSwipeView';
 import { HelpTitle } from '../../src/components/HelpTitle';
 import { CellarSwitcher } from '../../src/components/CellarSwitcher';
@@ -66,15 +66,14 @@ export default function CellarTab() {
   // spreadsheet file (CSV/TSV). Reviews (Vivino etc.) are imported from Your
   // Wine Reviews, not here — they're not cellar stock.
   function openImportChooser() {
-    showAlert({
+    showOptions({
       title: 'Import Cellar Document',
       body: 'Bring in an existing cellar list.',
-      buttons: [
-        { text: 'Scan Photo', onPress: () => router.push('/cellar/import-cellar?source=camera' as any) },
-        { text: 'Upload Screenshot', onPress: () => router.push('/cellar/import-cellar?source=library' as any) },
-        { text: 'Upload File', onPress: () => router.push('/cellar/import-cellar?source=file' as any) },
-        { text: 'Cancel', style: 'cancel' },
-      ],
+      rows: [[
+        { icon: 'camera-outline', title: 'Scan Photo', subtitle: 'Photograph a printed list', onPress: () => router.push('/cellar/import-cellar?source=camera' as any) },
+        { icon: 'image-outline', title: 'Upload Screenshot', subtitle: 'A screenshot or photo you have', onPress: () => router.push('/cellar/import-cellar?source=library' as any) },
+        { icon: 'document-text-outline', title: 'Upload File', subtitle: 'A spreadsheet, CSV or PDF', onPress: () => router.push('/cellar/import-cellar?source=file' as any) },
+      ]],
     });
   }
 
@@ -82,14 +81,12 @@ export default function CellarTab() {
   // Exports in place (no navigation): builds the branded PDF and opens the share
   // sheet right here.
   function openExportMenu() {
-    showAlert({
+    showOptions({
       title: 'Export Cellar',
-      body: 'Choose what to export.',
-      buttons: [
-        { text: 'Export Full Cellar List', onPress: () => runExport(wines, cellarCtx.ownerId ? sharedCellarLabel(cellarCtx.ownerName) : 'Full Cellar List') },
-        { text: 'Export by Location', onPress: () => setExportPickerOpen(true) },
-        { text: 'Cancel', style: 'cancel' },
-      ],
+      rows: [[
+        { icon: 'list-outline', title: 'Export Full Cellar List', subtitle: 'Every wine, as a PDF', onPress: () => runExport(wines, cellarCtx.ownerId ? sharedCellarLabel(cellarCtx.ownerName) : 'Full Cellar List') },
+        { icon: 'location-outline', title: 'Export by Location', subtitle: 'One rack, fridge, bin or cellar', onPress: () => setExportPickerOpen(true) },
+      ]],
     });
   }
 

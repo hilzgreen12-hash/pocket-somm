@@ -1,3 +1,4 @@
+import { showOptions, type AppAlertOption } from '../../src/components/AppAlert';
 import { useLibraryFilters } from '../../src/hooks/useLibraryFilters';
 import type { LibraryFilter } from '../../src/api/libraryFilters';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -270,19 +271,23 @@ export default function CellarListScreen() {
   function openWineActions(w: CellarWine) {
     const externalPls = externalPlacementsOf(w);
     const live = !isArchiveView;
-    const buttons = [
-      ...(canEdit ? [{ text: 'Edit Label or Wine Info', onPress: () => router.push(`/cellar/edit-wine/${w.id}`) }] : []),
+    // Idea B (owner, 2026-12-17): open things first, then the archive step,
+    // Delete on its own in rose.
+    const main: AppAlertOption[] = [
+      ...(live ? [{ icon: 'location-outline' as const, title: 'View/Change Location', subtitle: 'See where it’s kept, or place it', onPress: () => viewWineLocation(w) }] : []),
+      ...(canEdit ? [{ icon: 'create-outline' as const, title: 'Edit Label or Wine Info', subtitle: 'Name, vintage, photo, details', onPress: () => router.push(`/cellar/edit-wine/${w.id}`) }] : []),
       // Only for bottles held in an external cellar — they can come home, never go back.
-      ...(canEdit && externalPls.length > 0 ? [{ text: 'Move to Home Storage', onPress: () => startMoveOneHome(w, externalPls) }] : []),
-      ...(live ? [{ text: 'View/Change Location', onPress: () => viewWineLocation(w) }] : []),
-      ...(canEdit && live ? [{ text: 'Archive Wine', onPress: () => setArchiveTarget(w) }] : []),
-      ...(canEdit && !live ? [{ text: 'Return to Cellar', onPress: () => returnToCellar.start(archiveRowsOf(w)) }] : []),
-      ...(canEdit ? [{ text: 'Delete Wine', style: 'destructive' as const, onPress: () => confirmDelete(w) }] : []),
+      ...(canEdit && externalPls.length > 0 ? [{ icon: 'home-outline' as const, title: 'Move to Home Storage', subtitle: 'Bring them in from external storage', onPress: () => startMoveOneHome(w, externalPls) }] : []),
     ];
-    if (buttons.length === 0) return;
-    showAlert({
+    const archive: AppAlertOption[] = [
+      ...(canEdit && live ? [{ icon: 'archive-outline' as const, title: 'Archive Wine', subtitle: 'Bottles you’ve drunk', onPress: () => setArchiveTarget(w) }] : []),
+      ...(canEdit && !live ? [{ icon: 'return-up-back-outline' as const, title: 'Return to Cellar', subtitle: 'Back into your Full Cellar List', onPress: () => returnToCellar.start(archiveRowsOf(w)) }] : []),
+    ];
+    const remove: AppAlertOption[] = canEdit ? [{ icon: 'trash-outline', title: 'Delete Wine', danger: true, onPress: () => confirmDelete(w) }] : [];
+    if (main.length + archive.length + remove.length === 0) return;
+    showOptions({
       title: wineHeaderLine(w.producer, w.wine_name, w.vintage) || w.wine_name,
-      buttons: [...buttons, { text: 'Cancel', style: 'cancel' }],
+      rows: [main, archive, remove],
     });
   }
 
@@ -324,9 +329,14 @@ export default function CellarListScreen() {
       return;
     }
     if (places.length === 1) { router.push(places[0][0]); return; }
-    showAlert({
+    showOptions({
       title: 'View location',
-      buttons: [...places.map(([route, label]) => ({ text: label, onPress: () => router.push(route) })), { text: 'Cancel', style: 'cancel' }],
+      body: wineHeaderLine(w.producer, w.wine_name, w.vintage) || w.wine_name,
+      rows: [places.map(([route, label]) => ({
+        icon: route.includes('/rack/') ? 'grid-outline' as const : route.includes('/bin/') ? 'apps-outline' as const : 'home-outline' as const,
+        title: label,
+        onPress: () => router.push(route as any),
+      }))],
     });
   }
 

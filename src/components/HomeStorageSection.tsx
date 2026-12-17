@@ -21,7 +21,7 @@ import { confirmDeleteAltCellar } from './altCellar/confirmDeleteAltCellar';
 import { WineCardThumb } from './WineCardThumb';
 import { LabelThumb } from './LabelThumb';
 import { placeholderLabelImages } from './ExamplePlaceholder';
-import { showAlert } from './AppAlert';
+import { showAlert, showOptions } from './AppAlert';
 import { HOME_TILE, colors, spacing } from '../constants/theme';
 import { fonts } from '../constants/fonts';
 import { fontsSpectral } from '../constants/fonts';
@@ -237,16 +237,15 @@ export function HomeStorageSection() {
   }
   // Top-level + carousel "+ Add" — offers every storage kind in one prompt.
   function handleAddAnyStorage() {
-    showAlert({
+    showOptions({
       title: 'Add storage',
       body: 'Which type of home storage would you like to add?',
-      buttons: [
-        { text: 'Add a Wine Rack', onPress: () => addRackOrFridge('rack') },
-        { text: 'Add a Wine Fridge', onPress: () => addRackOrFridge('fridge') },
-        { text: 'Add a Wine Bin (diamond shaped)', onPress: () => router.push('/cellar/bin/new') },
-        { text: 'Add an Alt Cellar', onPress: () => router.push('/cellar/storage-location/new') },
-        { text: 'Cancel', style: 'cancel' as const },
-      ],
+      rows: [[
+        { icon: 'grid-outline', title: 'Add a Wine Rack', subtitle: 'Slots in rows and columns', onPress: () => addRackOrFridge('rack') },
+        { icon: 'snow-outline', title: 'Add a Wine Fridge', subtitle: 'Shelves of slots', onPress: () => addRackOrFridge('fridge') },
+        { icon: 'apps-outline', title: 'Add a Wine Bin', subtitle: 'Diamond-shaped compartments', onPress: () => router.push('/cellar/bin/new') },
+        { icon: 'home-outline', title: 'Add an Alt Cellar', subtitle: 'A cupboard, garage or room — cases and loose bottles', onPress: () => router.push('/cellar/storage-location/new') },
+      ]],
     });
   }
 
@@ -254,13 +253,12 @@ export function HomeStorageSection() {
   function handleLongPressRack(rack: WineRack) {
     const noun = rack.storage_type === 'fridge' ? 'Fridge' : 'Rack';
     const onError = (err: unknown) => showAlert({ title: 'Could not delete', body: err instanceof Error ? err.message : 'Please try again.' });
-    showAlert({
+    showOptions({
       title: rack.name,
-      buttons: [
-        { text: `Delete ${noun}`, style: 'destructive', onPress: () => { removeRack.mutate(rack.id, { onError, onSuccess: contentsKeptNotice }); } },
-        { text: `Delete ${noun} & Contents`, style: 'destructive', onPress: () => void confirmDeleteRackContents(rack, noun) },
-        { text: 'Cancel', style: 'cancel' },
-      ],
+      rows: [[
+        { icon: 'trash-outline', danger: true, title: `Delete ${noun}`, subtitle: 'Its wines stay in your Full Cellar List', onPress: () => { removeRack.mutate(rack.id, { onError, onSuccess: contentsKeptNotice }); } },
+        { icon: 'trash-outline', danger: true, title: `Delete ${noun} & Contents`, subtitle: 'Removes its wines too', onPress: () => void confirmDeleteRackContents(rack, noun) },
+      ]],
     });
   }
   // "Delete Rack & Contents": count what goes first — bottles, wines and the
@@ -295,17 +293,16 @@ export function HomeStorageSection() {
   }
   function handleLongPressBin(bin: WineRack) {
     const onError = (err: unknown) => showAlert({ title: 'Could not delete', body: err instanceof Error ? err.message : 'Please try again.' });
-    showAlert({
+    showOptions({
       title: bin.name,
-      buttons: [
-        { text: 'Delete Bin', style: 'destructive', onPress: async () => {
+      rows: [[
+        { icon: 'trash-outline', danger: true, title: 'Delete Bin', subtitle: 'Its wines stay in your Full Cellar List', onPress: async () => {
             try { await deleteBin(bin.id); contentsKeptNotice(); }
             catch (err) { onError(err); }
             finally { invalidateCellarViews(qc); }
           } },
-        { text: 'Delete Bin & Contents', style: 'destructive', onPress: () => void confirmDeleteBinContents(bin) },
-        { text: 'Cancel', style: 'cancel' },
-      ],
+        { icon: 'trash-outline', danger: true, title: 'Delete Bin & Contents', subtitle: 'Removes its wines too', onPress: () => void confirmDeleteBinContents(bin) },
+      ]],
     });
   }
   // "Delete Bin & Contents": the bottles in the bin (not the wines' whole
@@ -337,17 +334,18 @@ export function HomeStorageSection() {
   }
   function handleLongPressLocation(loc: { id: string; name: string }) {
     const onError = (err: unknown) => showAlert({ title: 'Could not delete', body: err instanceof Error ? err.message : 'Please try again.' });
-    showAlert({
+    showOptions({
       title: loc.name,
-      buttons: [
-        { text: 'Rename Location', onPress: () => { setRenameLoc(loc); setRenameVal(loc.name); } },
-        { text: 'Delete Alt Cellar', style: 'destructive', onPress: async () => {
-            try { await deleteLocationKeepWines(loc.id); contentsKeptNotice(); }
-            catch (err) { onError(err); }
-            finally { invalidateCellarViews(qc); }
-          } },
-        { text: 'Delete Alt Cellar & Contents', style: 'destructive', onPress: () => void confirmDeleteAltCellar(loc, { qc }) },
-        { text: 'Cancel', style: 'cancel' },
+      rows: [
+        [{ icon: 'create-outline', title: 'Rename Location', onPress: () => { setRenameLoc(loc); setRenameVal(loc.name); } }],
+        [
+          { icon: 'trash-outline', danger: true, title: 'Delete Alt Cellar', subtitle: 'Its wines stay in your Full Cellar List', onPress: async () => {
+              try { await deleteLocationKeepWines(loc.id); contentsKeptNotice(); }
+              catch (err) { onError(err); }
+              finally { invalidateCellarViews(qc); }
+            } },
+          { icon: 'trash-outline', danger: true, title: 'Delete Alt Cellar & Contents', subtitle: 'Removes its wines too', onPress: () => void confirmDeleteAltCellar(loc, { qc }) },
+        ],
       ],
     });
   }

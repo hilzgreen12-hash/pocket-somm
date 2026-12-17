@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Modal, View, Text, TouchableOpacity, StyleSheet, Platform, Keyboard } from 'react-native';
+import { Modal, View, Text, TouchableOpacity, StyleSheet, Platform, Keyboard, ScrollView } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import type { ComponentProps } from 'react';
 import { FullWindowOverlay } from 'react-native-screens';
 import { colors, spacing } from '../constants/theme';
 import { fonts } from '../constants/fonts';
@@ -15,8 +17,21 @@ type AppAlertButton = {
   separator?: boolean;
 };
 
+// Idea B options (owner, 2026-12-17): an icon, a title, an optional help line.
+export type AppAlertOption = {
+  icon: ComponentProps<typeof Ionicons>['name'];
+  title: string;
+  subtitle?: string;
+  danger?: boolean;
+  onPress: () => void;
+};
+
 type AppAlertOptions = {
   title: string;
+  // Idea B pop-ups: up to two side-by-side tiles, then groups of icon rows.
+  // Buttons still render beneath (links, Cancel).
+  tiles?: AppAlertOption[];
+  rows?: AppAlertOption[][];
   body?: string;
   // An italicised note rendered below the body — for secondary asides (e.g.
   // "this can take a while") that shouldn't read with the same weight as the body.
@@ -67,6 +82,11 @@ function isOfflineText(s: string | null | undefined): boolean {
   return !!t && OFFLINE_PATTERNS.some((p) => t.includes(p));
 }
 
+// An Idea B options pop-up — the rack thumbnail menu's look, app-wide.
+export function showOptions(options: AppAlertOptions) {
+  showAlert({ buttons: [{ text: 'Cancel', style: 'cancel' }], ...options });
+}
+
 export function showAlert(options: AppAlertOptions) {
   // Collapse any raw connectivity error into the single offline popup.
   const opts = (isOfflineText(options.body) || isOfflineText(options.title)) ? OFFLINE_ALERT : options;
@@ -99,6 +119,12 @@ export function AppAlertHost() {
 
   // A button that opens another alert shows it straight away; otherwise the
   // next waiting alert (if any) follows.
+  function handleOption(o: AppAlertOption) {
+    current = null;
+    o.onPress();
+    if (!current) showNext();
+  }
+
   function handlePress(btn: AppAlertButton) {
     current = null;
     btn.onPress?.();
@@ -132,6 +158,36 @@ export function AppAlertHost() {
           {opts?.title ? <Text style={styles.title}>{opts.title}</Text> : null}
           {opts?.body ? <Text style={styles.body}>{opts.body}</Text> : null}
           {opts?.note ? <Text style={styles.note}>{opts.note}</Text> : null}
+
+          {opts?.tiles?.length || opts?.rows?.length ? (
+            <ScrollView style={styles.optScroll} bounces={false}>
+              {opts?.tiles?.length ? (
+                <View style={styles.tileRow}>
+                  {opts.tiles.map((o) => (
+                    <TouchableOpacity key={o.title} style={styles.optTile} onPress={() => handleOption(o)} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={o.title}>
+                      <View style={styles.badge}><Ionicons name={o.icon} size={17} color={colors.gold} /></View>
+                      <Text style={styles.optTileTitle}>{o.title}</Text>
+                      {o.subtitle ? <Text style={styles.optSub}>{o.subtitle}</Text> : null}
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              ) : null}
+              {(opts?.rows ?? []).filter((g) => g.length).map((g, gi) => (
+                <View key={gi} style={[styles.optGroup, g.every((o) => o.danger) && styles.optGroupDanger]}>
+                  {g.map((o, i) => (
+                    <TouchableOpacity key={o.title} style={[styles.optRow, i > 0 && styles.optRowRule]} onPress={() => handleOption(o)} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={o.title}>
+                      <View style={[styles.badge, o.danger && styles.badgeDanger]}><Ionicons name={o.icon} size={17} color={o.danger ? '#E8A0A0' : colors.gold} /></View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.optTitle, o.danger && { color: '#F2C2C2' }]}>{o.title}</Text>
+                        {o.subtitle ? <Text style={styles.optSub}>{o.subtitle}</Text> : null}
+                      </View>
+                      <Text style={[styles.optChev, o.danger && { color: '#E8A0A0' }]}>›</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              ))}
+            </ScrollView>
+          ) : null}
 
           <View style={styles.primaryStack}>
             {primary.map((btn, i) => {
@@ -182,6 +238,19 @@ export function AppAlertHost() {
 }
 
 const styles = StyleSheet.create({
+  optScroll: { maxHeight: 520, marginTop: spacing.xs },
+  tileRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
+  optTile: { flex: 1, borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.14)', borderWidth: 1, borderColor: 'rgba(224,184,74,0.45)', padding: spacing.sm, alignItems: 'center', gap: 6 },
+  optTileTitle: { fontFamily: fonts.headingBold, fontSize: 17, color: colors.text, textAlign: 'center' },
+  optGroup: { borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.14)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', overflow: 'hidden', marginTop: spacing.sm },
+  optGroupDanger: { borderColor: 'rgba(232,160,160,0.45)' },
+  optRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 9, paddingHorizontal: 12 },
+  optRowRule: { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.1)' },
+  badge: { width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: 'rgba(224,184,74,0.6)', backgroundColor: 'rgba(224,184,74,0.16)', alignItems: 'center', justifyContent: 'center' },
+  badgeDanger: { borderColor: 'rgba(232,160,160,0.7)', backgroundColor: 'rgba(232,160,160,0.14)' },
+  optTitle: { fontFamily: fonts.headingBold, fontSize: 17, color: colors.text, lineHeight: 20 },
+  optSub: { fontFamily: fonts.bodyRegular, fontSize: 12, color: 'rgba(255,255,255,0.75)', marginTop: 1 },
+  optChev: { fontSize: 22, color: colors.gold },
   overlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.65)',

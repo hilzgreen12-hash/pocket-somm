@@ -1,3 +1,5 @@
+import { showOptions } from '../../../src/components/AppAlert';
+import { DestinationPickerModal } from '../../../src/components/rack/modals/DestinationPickerModal';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Image, ActivityIndicator, FlatList, type ListRenderItem } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
@@ -98,6 +100,8 @@ export default function StorageLocationScreen() {
   // Bottles that just landed here, for "How is this wine packaged?".
   const [packaging, setPackaging] = useState<{ wineId: string; count: number | null } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<LocationWineRow | null>(null);
+  // "Move Bottles" → the Moving Wine pop-up (count, places, Hold in Full Cellar List).
+  const [movePicker, setMovePicker] = useState<LocationWineRow | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<LocationWineRow | null>(null);
 
   const here = location?.name ?? 'this cellar';
@@ -394,27 +398,31 @@ export default function StorageLocationScreen() {
   function openWineActions(row: LocationWineRow) {
     const title = wineHeaderLine(row.producer, row.wine_name, row.vintage);
     if (!canEdit) {
-      showAlert({
+      showOptions({
         title,
-        buttons: [
-          { text: 'View Wine Intel', onPress: () => router.push(`/cellar/${row.id}` as any) },
-          { text: 'Highlight All Bottles', onPress: () => showWineHere(row) },
-          { text: 'Cancel', style: 'cancel' },
-        ],
+        rows: [[
+          { icon: 'information-circle-outline', title: 'View Wine Intel', onPress: () => router.push(`/cellar/${row.id}` as any) },
+          { icon: 'sparkles-outline', title: 'Highlight All Bottles', onPress: () => showWineHere(row) },
+        ]],
       });
       return;
     }
     const qty = row.quantity ?? 1;
-    showAlert({
+    // Idea B (owner, 2026-12-17): grouped icon rows. Move Bottles opens the
+    // Moving Wine pop-up in one step; the case options sit in the main list.
+    showOptions({
       title,
       body: [(row.region ?? '').trim(), `${qty} x ${bottleSizeCl(row.bottle_size_ml ?? 750)}cl in ${here}`].filter(Boolean).join('\n'),
-      buttons: [
-        { text: 'Move Bottles', onPress: () => openMoveBottlesMenu(row) },
-        { text: 'Edit Wine Details', onPress: () => router.push(`/cellar/edit-wine/${row.id}` as any) },
-        { text: 'Highlight All Bottles', onPress: () => showWineHere(row) },
-        { text: 'Archive Wine', onPress: () => setArchiveTarget(row) },
-        { text: 'Delete Wine', style: 'destructive', onPress: () => (qty > 1 ? setDeleteTarget(row) : void deleteHere(row, 1)) },
-        { text: 'Cancel', style: 'cancel' },
+      rows: [
+        [
+          { icon: 'swap-horizontal-outline', title: 'Move Bottles', subtitle: 'To another rack, fridge or cellar', onPress: () => setMovePicker(row) },
+          { icon: 'cube-outline', title: 'Add/Move to Case', subtitle: `File them in a case in ${here}`, onPress: () => openMoveToCase(row) },
+          ...(row.case_id ? [{ icon: 'exit-outline' as const, title: 'Remove from Case', subtitle: 'Back to loose bottles here', onPress: () => removeFromCase(row) }] : []),
+          { icon: 'create-outline', title: 'Edit Wine Details', onPress: () => router.push(`/cellar/edit-wine/${row.id}` as any) },
+          { icon: 'sparkles-outline', title: 'Highlight All Bottles', onPress: () => showWineHere(row) },
+        ],
+        [{ icon: 'archive-outline', title: 'Archive Wine', subtitle: 'Bottles you’ve drunk', onPress: () => setArchiveTarget(row) }],
+        [{ icon: 'trash-outline', title: 'Delete Wine', danger: true, onPress: () => (qty > 1 ? setDeleteTarget(row) : void deleteHere(row, 1)) }],
       ],
     });
   }
@@ -437,17 +445,6 @@ export default function StorageLocationScreen() {
     });
   }
 
-  function openMoveBottlesMenu(row: LocationWineRow) {
-    showAlert({
-      title: wineHeaderLine(row.producer, row.wine_name, row.vintage),
-      buttons: [
-        { text: 'Add/Move to Case', onPress: () => openMoveToCase(row) },
-        { text: 'Remove from Case', onPress: () => removeFromCase(row) },
-        { text: 'Move Storage Locations', onPress: () => openMoveWine(row) },
-        { text: 'Cancel', style: 'cancel' },
-      ],
-    });
-  }
   function openMoveToCase(row: LocationWineRow) {
     const targets = cases.filter((c) => c.id !== row.case_id);
     if (targets.length === 0) {
@@ -470,69 +467,6 @@ export default function StorageLocationScreen() {
     void runWrite('update', () => fileRowIntoCase(row, id!, null));
   }
 
-  // "Move Storage Locations": how many of this row's bottles (skipped for one),
-  // then where.
-  function openMoveWine(row: LocationWineRow) {
-    const total = row.quantity ?? 1;
-    if (total <= 1) { promptMoveDestination(row, 1); return; }
-    const cap = Math.min(total, 12);
-    showAlert({
-      title: wineHeaderLine(row.producer, row.wine_name, row.vintage),
-      body: `How many of your ${total} bottles would you like to move?`,
-      buttons: [
-        ...Array.from({ length: cap }, (_, i) => i + 1).map((n) => ({
-          text: n === total ? `All ${n}` : bottles(n),
-          onPress: () => promptMoveDestination(row, n),
-        })),
-        ...(total > cap ? [{ text: `All ${total}`, onPress: () => promptMoveDestination(row, total) }] : []),
-        { text: 'Cancel', style: 'cancel' as const },
-      ],
-    });
-  }
-  function promptMoveDestination(row: LocationWineRow, count: number) {
-    const noun = count === (row.quantity ?? 1) ? 'this wine' : bottles(count);
-    showAlert({
-      title: wineHeaderLine(row.producer, row.wine_name, row.vintage),
-      body: `Where would you like to move ${noun}?`,
-      buttons: [
-        { text: 'Move to Cellar List', onPress: () => showAlert({
-          title: `Move out of ${here}?`,
-          body: `${count === 1 ? 'It goes' : 'They go'} back to your Full Cellar List as loose bottles. Nothing else changes.`,
-          buttons: [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Move to Cellar List', onPress: () => void runWrite('move', () => moveRowToCellarList(row, id!, count)) },
-          ],
-        }) },
-        { text: 'Move to Different Location', onPress: () => openMoveToDifferentLocation(row, count) },
-        { text: 'Cancel', style: 'cancel' },
-      ],
-    });
-  }
-
-  // Another place at home: a rack or fridge (whose own screen slots the
-  // bottles) or another home alt cellar. Never External Storage — bottles
-  // only ever move from it to home.
-  function openMoveToDifferentLocation(row: LocationWineRow, count: number) {
-    const otherCellars = allLocations.filter((l) => l.id !== id && !l.is_external);
-    if (racks.length === 0 && otherCellars.length === 0) {
-      showAlert({ title: 'No other locations', body: 'You have no other racks, fridges or home storage locations to move this into yet.' });
-      return;
-    }
-    showAlert({
-      title: 'Move to which location?',
-      buttons: [
-        ...racks.map((r) => ({
-          text: `${r.name} (${r.storage_type === 'fridge' ? 'fridge' : 'rack'})`,
-          onPress: () => void moveToRack(row, r.id, count),
-        })),
-        ...otherCellars.map((l) => ({
-          text: `${l.name} (home storage)`,
-          onPress: () => void runWrite('move', () => moveRowToAltCellar(row, id!, l.id, count)),
-        })),
-        { text: 'Cancel', style: 'cancel' as const },
-      ],
-    });
-  }
   // The bottles leave here first, loose on the same line, then the rack's
   // "place unplaced bottles" mode slots them (capped at what was freed). Any
   // the user doesn't place stay loose in the Full Cellar List.
@@ -796,6 +730,26 @@ export default function StorageLocationScreen() {
         initial={caseForm?.edit ? { name: caseForm.edit.name, note: caseForm.edit.note } : undefined}
         onSave={(name, note) => void saveCaseForm(name, note)}
         onClose={() => setCaseForm(null)}
+      />
+
+      <DestinationPickerModal
+        mode={movePicker ? 'move' : null}
+        wineName={movePicker ? wineHeaderLine(movePicker.producer, movePicker.wine_name, movePicker.vintage) : ''}
+        rackId=""
+        racks={racks}
+        bins={[]}
+        locations={allLocations.filter((l) => l.id !== id && !l.is_external)}
+        fromName={here}
+        maxCount={movePicker?.quantity ?? 1}
+        onPick={(dest, count) => {
+          const row = movePicker;
+          setMovePicker(null);
+          if (!row || !id) return;
+          if (dest.kind === 'rack') void moveToRack(row, dest.id, count);
+          else if (dest.kind === 'location') void runWrite('move', () => moveRowToAltCellar(row, id, dest.id, count));
+          else if (dest.kind === 'cellarList') void runWrite('move', () => moveRowToCellarList(row, id, count));
+        }}
+        onClose={() => setMovePicker(null)}
       />
 
       <CellarWinePicker visible={cellarPickerOpen} allowPlaced onClose={() => setCellarPickerOpen(false)} onSelect={onPickCellarWine} />
