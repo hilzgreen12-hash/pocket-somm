@@ -488,6 +488,9 @@ export default function CellarStatsScreen() {
     ? new Date(stats.lastEstimateAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
     : null;
   const openEditor = (mode: EditorMode) => () => setEditor(mode);
+  // Wines missing a purchase price and/or a current value — each wine counted
+  // once, however many it's missing (owner, 2026-12-17).
+  const missingValueCount = new Set([...editorWines.noPurchase, ...notYetValued, ...editorWines.unvaluable].map((w) => w.id)).size;
   const editorSpec = editor ? EDITORS[editor] : null;
 
   const header = (
@@ -520,7 +523,9 @@ export default function CellarStatsScreen() {
 
       {canEdit && (intelWines.length > 0 || importsMissing.length > 0 || showPriceDoc) ? (
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Wine Intelligence</Text>
+          <Text style={styles.sectionTitle}>
+            Wine Intelligence{intelNeeded.length > 0 ? ` · ${intelNeeded.length} ${intelNeeded.length === 1 ? 'Wine' : 'Wines'} Missing Intel` : ''}
+          </Text>
           <Text style={styles.sectionLine}>Producer & regional information, maturity, and critic scores</Text>
           <View style={styles.intelCard}>
             {/* Titled like Total Purchase Value (owner, 2026-12-17). */}
@@ -571,7 +576,9 @@ export default function CellarStatsScreen() {
       ) : null}
 
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Cellar Value</Text>
+        <Text style={styles.sectionTitle}>
+          Cellar Value{missingValueCount > 0 ? ` · ${missingValueCount} ${missingValueCount === 1 ? 'Wine' : 'Wines'} Missing Intel` : ''}
+        </Text>
         <Text style={styles.sectionLine}>Purchase vs. Estimated Value</Text>
 
         <View style={styles.headCard}>
