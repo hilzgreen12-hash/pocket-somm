@@ -27,6 +27,11 @@ interface CompareWineResult {
   producerNote?: string | null;
   productionNote?: string | null;
   rarityNote?: string | null;
+  // Producers mode (2026-12-17): no market figures — style and terroir instead.
+  reputation?: string | null;
+  houseStyle?: string | null;
+  quality?: string | null;
+  terroirNote?: string | null;
   styleImpact: string | null;
   regionNote?: string | null;
   grapeNote?: string | null;
@@ -47,6 +52,8 @@ export interface Comparison {
   bestValue: ComparePick | null;
   marketComparison: string | null;
   regionGrapeComparison: string | null;
+  producerComparison?: string | null;
+  appellationComparison?: string | null;
   insideLine: string | null;
   verdict: string | null;
 }
@@ -60,7 +67,8 @@ export function compareMode(wines: CompareWineInput[]): 'vintages' | 'wines' {
 export async function runComparison(wines: CompareWineInput[], currency: string, producers = false): Promise<Comparison> {
   const mode = producers ? 'producers' : compareMode(wines);
   const market = await Promise.all(wines.map(async (w) => {
-    // Producers mode: no vintage — Wine-Searcher's average across vintages.
+    // Producers mode: no vintage, so no market comparison — no price lookups.
+    if (producers) return { score: null, price: null, min: null, max: null, grape: null };
     const vintage = !producers && /^\d{4}$/.test(w.vintage) ? Number(w.vintage) : null;
     try {
       const { pricing } = await fetchPricingWithAlt(

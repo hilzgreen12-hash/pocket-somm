@@ -85,40 +85,42 @@ function describe(w: InWine, i: number, currency: string, producers = false): st
   return bits.join(' · ');
 }
 
-// Producers mode (owner, 2026-12-14): no specific vintage — compare the
-// producers' wines in general: market value, rarity, production levels and how
-// each sits in the market.
-function buildProducerPrompt(wines: InWine[], currency: string): string {
+// Producers mode (owner, 2026-12-14; refocused 2026-12-17): no specific
+// vintage, so NO market comparison — no scores, prices or value. Compare the
+// producers and wines on reputation, house style, quality, appellation and
+// terroir (and their impact on style and quality), with a note on rarity and
+// general market trends for each.
+function buildProducerPrompt(wines: InWine[]): string {
   const year = new Date().getFullYear();
-  const list = wines.map((w, i) => describe(w, i, currency, true)).join('\n');
-  return `You are Vinster, a world-class sommelier and fine-wine market analyst. The user wants to compare these producers' wines in general — NO specific vintage. The current year is ${year}. Currency: ${currency}.
+  const list = wines.map((w, i) => {
+    const name = [w.producer, w.wineName].filter(Boolean).join(' ');
+    return [`Wine ${i + 1}: ${name} (no specific vintage)`, w.region ? `Region: ${w.region}` : null, w.grape ? `Grape: ${w.grape}` : null].filter(Boolean).join(' · ');
+  }).join('\n');
+  return `You are Vinster, a world-class sommelier. The user wants to compare these producers and their wines in general — NO specific vintage, so make NO market comparison: no critic scores, prices, price-per-point or value judgements. The current year is ${year}.
 
 ${list}
 
-RECOGNITION GATE (per wine) — set "identified" true ONLY if you genuinely know this producer AND this specific wine. If not identified, set every other field for that wine to null; never describe it as if you know it and never substitute a similar wine. Leave unidentified wines out of bestValue.
+RECOGNITION GATE (per wine) — set "identified" true ONLY if you genuinely know this producer AND this specific wine. If not identified, set every other field for that wine to null; never describe it as if you know it and never substitute a similar wine.
 
-SCORES — where a Wine-Searcher score is given, use it as the criticScore (the wine's typical standing across recent vintages) unless you have a specific, well-founded reason to adjust it by a few points.
+FACTS — only state vineyard holdings, soils, classifications, production or allocation facts you genuinely know; when unsure, stay general. Never invent numbers or quotes.
 
-FACTS — only state production figures (cases/bottles), vineyard holdings or allocation practices you genuinely know; when unsure, describe scale qualitatively ("a small grower", "a large house") ONLY if you are confident, otherwise say little. Never invent numbers or quotes.
-
-VOICE — write as Vinster in the third person, never "I" or "we". In "marketComparison", call an estimated price "Vinster's estimate".
+VOICE — write as Vinster in the third person, never "I" or "we".
 
 Return ONLY valid JSON, no markdown:
 {
   "wines": [ one object per wine, in the order given:
     {
       "identified": <true|false>,
-      "criticScore": <integer 0-100: typical critic standing across recent vintages, or null>,
-      "estimatedValue": <number in ${currency}: ONLY when no Wine-Searcher price was given, your best estimate of a typical current bottle price; otherwise null>,
-      "reviews": "2 sentences: the wine's reputation with critics over recent vintages.",
-      "producerNote": "2 sentences: the producer — standing, style and what sets this wine apart.",
-      "productionNote": "1-2 sentences: production level and scale (only what you genuinely know).",
-      "rarityNote": "2 sentences: rarity and availability — allocation, how often it appears on the market, demand and price trend."
+      "reputation": "2 sentences: the producer's and this wine's general reputation and standing.",
+      "houseStyle": "2 sentences: the house style — winemaking approach and what the wines taste like.",
+      "quality": "1-2 sentences: the level and consistency of quality across vintages.",
+      "terroirNote": "2-3 sentences: the appellation, vineyards and terroir (soils, aspect, climate) and how they shape this wine's style and quality.",
+      "rarityNote": "1-2 sentences: rarity and availability, and the general market trend for this producer (rising, steady or softening demand) — no prices."
     }
   ],
-  "bestValue": { "wine": <1-based wine number offering the best value across vintages, or null>, "reason": "1 sentence" },
-  "marketComparison": "3-4 sentences comparing these producers in the market — typical prices, value for money, rarity and production levels, and how each relates to its market position.",
-  "insideLine": "2-4 sentences: Vinster's Inside Line — the nuances between these producers that prices and scores alone don't show.",
+  "producerComparison": "3-4 sentences comparing these producers side by side — reputation, house style and quality.",
+  "appellationComparison": "3-4 sentences on the appellation and terroir differences between these wines and their impact on style and quality.",
+  "insideLine": "2-4 sentences: Vinster's Inside Line — the nuances between these producers that labels and reputations alone don't show.",
   "verdict": "2 sentences: Vinster's overall verdict on the selection."
 }
 
@@ -230,7 +232,7 @@ Deno.serve(async (req) => {
         const response = await client.messages.create({
           model: 'claude-sonnet-5-5',
           max_tokens: 8000,
-          messages: [{ role: 'user', content: mode === 'producers' ? buildProducerPrompt(wines, currency) : buildPrompt(wines, mode, currency) }],
+          messages: [{ role: 'user', content: mode === 'producers' ? buildProducerPrompt(wines) : buildPrompt(wines, mode, currency) }],
         });
         const block = response.content.find((b) => b.type === 'text');
         const text = block?.type === 'text' ? block.text : '';
@@ -244,7 +246,14 @@ Deno.serve(async (req) => {
 
     // Keep one entry per input wine, in order, and drop picks that point at an
     // unidentified or missing wine.
-    const out = wines.map((_, i) => parsed.wines[i] ?? { identified: false });
+    const out = wines.map((_, i) => {
+      const r = parsed.wines[i] ?? { identified: false };
+      // Producers mode: no market figures at all; reputation also fills
+      // "reviews" so builds before 2026-12-17 still show it.
+      return mode === 'producers'
+        ? { ...r, criticScore: null, estimatedValue: null, reviews: r.reputation ?? null }
+        : r;
+    });
     const pick = (p: any) => {
       const n = Number(p?.wine);
       return Number.isInteger(n) && n >= 1 && n <= out.length && out[n - 1]?.identified ? { wine: n, reason: String(p.reason ?? '') } : null;
@@ -254,8 +263,12 @@ Deno.serve(async (req) => {
       wines: out,
       drinkNow: mode === 'producers' ? null : pick(parsed.drinkNow),
       layDown: mode === 'producers' ? null : pick(parsed.layDown),
-      bestValue: pick(parsed.bestValue),
-      marketComparison: parsed.marketComparison ?? null,
+      bestValue: mode === 'producers' ? null : pick(parsed.bestValue),
+      // Producers mode has no market comparison; older builds show this box,
+      // so it carries the producer comparison for them.
+      marketComparison: mode === 'producers' ? (parsed.producerComparison ?? null) : (parsed.marketComparison ?? null),
+      producerComparison: mode === 'producers' ? (parsed.producerComparison ?? null) : null,
+      appellationComparison: mode === 'producers' ? (parsed.appellationComparison ?? null) : null,
       regionGrapeComparison: mode === 'wines' ? (parsed.regionGrapeComparison ?? null) : null,
       insideLine: parsed.insideLine ?? null,
       verdict: parsed.verdict ?? null,

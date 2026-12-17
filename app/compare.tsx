@@ -186,7 +186,7 @@ export default function CompareScreen() {
         <View style={styles.body}>
           {/* Vintage & Market Comparison */}
           {/* Sits right under the header, with space before the wine list (owner, 2026-12-14). */}
-          <Text style={[styles.section, styles.firstSection]}>{producers ? 'Producer & Market Comparison' : 'Vintage & Market Comparison'}</Text>
+          <Text style={[styles.section, styles.firstSection]}>{producers ? 'Producer & Wine Comparison' : 'Vintage & Market Comparison'}</Text>
           {/* Whole wine names don't fit a table column, so each wine gets a
               number here and the table lists the numbers. (Vintages are short
               enough to sit in the table themselves.) */}
@@ -203,6 +203,24 @@ export default function CompareScreen() {
               ))}
             </View>
           ) : null}
+          {/* No vintages → no market comparison (owner, 2026-12-17): no score /
+              price / value table, no picks — reputation, style and terroir instead. */}
+          {producers ? (
+            <>
+              {data.producerComparison || data.marketComparison ? (
+                <View style={styles.box}>
+                  <Text style={styles.boxTitle}>Reputation, Style & Quality</Text>
+                  <Text style={styles.text}>{data.producerComparison ?? data.marketComparison}</Text>
+                </View>
+              ) : null}
+              {data.appellationComparison ? (
+                <>
+                  <Text style={styles.section}>Appellation & Terroir</Text>
+                  <Text style={styles.text}>{data.appellationComparison}</Text>
+                </>
+              ) : null}
+            </>
+          ) : (<>
           <View style={styles.table}>
             <View style={[styles.tr, styles.trHead]}>
               <Text style={[styles.td, numbered ? styles.tdNum : styles.tdWine, styles.th]}>{numbered ? '#' : 'Vintage'}</Text>
@@ -246,6 +264,7 @@ export default function CompareScreen() {
               </>
             ) : null}
           </View>
+          </>)}
 
           {data.regionGrapeComparison ? (
             <>
@@ -278,6 +297,15 @@ export default function CompareScreen() {
                   <>
                     {/* Tappable, as on the wine intel card: Critic Score and Market
                         Price explain themselves, Drinking Window opens the slider. */}
+                    {producers ? (
+                      <>
+                        {r.reputation || r.reviews ? <Para title="Reputation" text={(r.reputation ?? r.reviews)!} /> : null}
+                        {r.houseStyle ? <Para title="House Style" text={r.houseStyle} /> : null}
+                        {r.quality ? <Para title="Quality" text={r.quality} /> : null}
+                        {r.terroirNote ? <Para title="Appellation & Terroir" text={r.terroirNote} /> : null}
+                        {r.rarityNote ? <Para title="Rarity & Market Trends" text={r.rarityNote} /> : null}
+                      </>
+                    ) : (<>
                     <View style={styles.stats}>
                       <Stat label="Critic Score" value={score(i) != null ? String(score(i)) : '—'} onPress={score(i) != null ? openScoreInfo : undefined} />
                       {producers ? null : <Stat label="Drinking Window" value={r.drinkingWindowFrom && r.drinkingWindowTo ? `${r.drinkingWindowFrom}–${r.drinkingWindowTo}` : '—'} sub={stageText(r.drinkingWindowFrom, r.drinkingWindowTo, r.drinkingWindowStatus) || undefined}
@@ -293,6 +321,7 @@ export default function CompareScreen() {
                     {r.styleImpact ? <Para title="Impact on Style" text={r.styleImpact} /> : null}
                     {r.regionNote ? <Para title="Region" text={r.regionNote} /> : null}
                     {r.grapeNote ? <Para title="Grape" text={r.grapeNote} /> : null}
+                    </>)}
                   </>
                 )}
                 {r?.identified ? (
