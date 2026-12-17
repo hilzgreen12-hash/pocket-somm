@@ -110,7 +110,7 @@ export function RangeWineNoteSheet({
             </View>
           ) : wineName ? (
             <View style={styles.marketRow}>
-              <IconRow icon={finding ? 'hourglass-outline' : 'pricetag-outline'} title={finding ? 'Looking…' : 'Find In The Market'} subtitle="Vinster Partners or Wine-Searcher" onPress={() => void findInMarket()} disabled={finding} />
+              <IconRow icon={finding ? 'hourglass-outline' : 'pricetag-outline'} title={finding ? 'Looking…' : 'Where to Buy'} subtitle="Vinster Partners or Wine-Searcher" onPress={() => void findInMarket()} disabled={finding} />
             </View>
           ) : null}
           <TouchableOpacity style={styles.closeBtn} onPress={onClose} activeOpacity={0.7}>

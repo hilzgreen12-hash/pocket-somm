@@ -43,7 +43,7 @@ export function FindInMarketRow({ producer, wineName, vintage, region, bottleSiz
     <View style={style}>
       <IconRow
         icon={finding ? 'hourglass-outline' : 'pricetag-outline'}
-        title={finding ? 'Looking…' : 'Find In The Market'}
+        title={finding ? 'Looking…' : 'Where to Buy'}
         subtitle="Vinster Partners or Wine-Searcher"
         onPress={() => void find()}
         disabled={finding}
