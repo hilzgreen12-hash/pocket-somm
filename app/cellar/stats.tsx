@@ -16,6 +16,7 @@ import { isMissingIntel, isValueStale } from '../../src/services/bulkIntel';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { UpdateIntelSheet } from '../../src/components/cellarList/UpdateIntelSheet';
 import { IconBadge } from '../../src/components/OptionCards';
+import { showAlert } from '../../src/components/AppAlert';
 import { colors, spacing } from '../../src/constants/theme';
 import { fontsSpectral as fonts } from '../../src/constants/fonts';
 import { formatCurrency } from '../../src/constants/currency';
@@ -488,6 +489,21 @@ export default function CellarStatsScreen() {
     ? new Date(stats.lastEstimateAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
     : null;
   const openEditor = (mode: EditorMode) => () => setEditor(mode);
+  const pctText = (pct: number) => `${pct >= 0 ? '▲' : '▼'} ${Math.abs(pct).toFixed(1)}%`;
+  const changeCircles = [
+    ...stats.totalChange.map((e) => ({
+      key: `total-${e.code}`,
+      label: `Change Since Purchase${stats.totalChange.length > 1 ? ` ${e.code}` : ''}`,
+      figure: pctText(e.pct),
+      body: `Total Current Value ${fmt0(e.worth, e.code)} against Total Purchase Value ${fmt0(e.paid, e.code)}. Wines not yet valued count as nothing here, so this changes as they are valued.`,
+    })),
+    ...stats.change.map((e) => ({
+      key: `pair-${e.code}`,
+      label: `Like for Like${stats.change.length > 1 ? ` ${e.code}` : ''}`,
+      figure: pctText(e.pct),
+      body: `${fmt0(e.paid, e.code)} paid, now worth ${fmt0(e.worth, e.code)}, across the ${winesLabel(stats.pairedWines)} with both a purchase price and a current value.`,
+    })),
+  ];
   // Wines missing a purchase price and/or a current value — each wine counted
   // once, however many it's missing (owner, 2026-12-17).
   const missingValueCount = new Set([...editorWines.noPurchase, ...notYetValued, ...editorWines.unvaluable].map((w) => w.id)).size;
@@ -580,6 +596,20 @@ export default function CellarStatsScreen() {
           Cellar Value{missingValueCount > 0 ? ` · ${missingValueCount} ${missingValueCount === 1 ? 'Wine' : 'Wines'} Missing Intel` : ''}
         </Text>
         <Text style={styles.sectionLine}>Purchase vs. Estimated Value</Text>
+        {/* Change Since Purchase and Like for Like as circles, like the
+            Review tab's (owner, 2026-12-17); tap one for how it's worked out. */}
+        {changeCircles.length > 0 ? (
+          <View style={styles.circleRow}>
+            {changeCircles.map((c) => (
+              <TouchableOpacity key={c.key} style={styles.circleItem} onPress={() => showAlert({ title: c.label, body: c.body })} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={`${c.label} ${c.figure}`}>
+                <View style={styles.circle}>
+                  <Text style={styles.circleFigure} numberOfLines={1} adjustsFontSizeToFit>{c.figure}</Text>
+                </View>
+                <Text style={styles.circleLabel}>{c.label}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        ) : null}
 
         <View style={styles.headCard}>
           <Text style={styles.headLabel}>Total Purchase Value</Text>
@@ -658,52 +688,9 @@ export default function CellarStatsScreen() {
           </View>
         ) : null}
 
-        {stats.totalChange.length > 0 || stats.change.length > 0 ? (
-          <>
-            {/* The simple sum: the two totals above, compared. */}
-            <View style={styles.valueRow}>
-              <Text style={[styles.valueLabel, styles.valueLabelUnderlined]}>Change Since Purchase</Text>
-              <View style={styles.changeStack}>
-                {stats.totalChange.map((e) => (
-                  <Text key={e.code} style={styles.changePct}>
-                    {e.pct >= 0 ? '▲' : '▼'} {Math.abs(e.pct).toFixed(1)}%{stats.totalChange.length > 1 ? ` ${e.code}` : ''}
-                  </Text>
-                ))}
-              </View>
-            </View>
-            {stats.totalChange.map((e) => (
-              <MetaLine
-                key={`total-${e.code}`}
-                text={`Total Current Value ${fmt0(e.worth, e.code)} against Total Purchase Value ${fmt0(e.paid, e.code)}. Wines not yet valued count as nothing here, so this changes as they are valued.`}
-              />
-            ))}
-
-            {/* Like for like: only wines with both figures. */}
-            {stats.change.length > 0 ? (
-              <>
-                <View style={[styles.valueRow, styles.likeForLikeRow]}>
-                  <Text style={styles.valueLabel}>Like for Like</Text>
-                  <View style={styles.changeStack}>
-                    {stats.change.map((e) => (
-                      <Text key={e.code} style={styles.changePct}>
-                        {e.pct >= 0 ? '▲' : '▼'} {Math.abs(e.pct).toFixed(1)}%{stats.change.length > 1 ? ` ${e.code}` : ''}
-                      </Text>
-                    ))}
-                  </View>
-                </View>
-                {stats.change.map((e) => (
-                  <MetaLine
-                    key={`pair-${e.code}`}
-                    text={`${fmt0(e.paid, e.code)} paid, now worth ${fmt0(e.worth, e.code)}, across the ${winesLabel(stats.pairedWines)} with both a purchase price and a current value`}
-                  />
-                ))}
-              </>
-            ) : null}
-            {passRunning && passToGo > 0 ? (
+        {passRunning && passToGo > 0 ? (
               <MetaLine text={`Cellar Pass underway, ${passToGo} ${passToGo === 1 ? 'wine' : 'wines'} to go`} />
             ) : null}
-          </>
-        ) : null}
       </View>
 
       <View style={styles.windowHead}>
@@ -910,6 +897,11 @@ const styles = StyleSheet.create({
   // A line under a section title saying what it covers (owner, 2026-12-17).
   sectionLine: { fontFamily: fonts.bodyItalic, fontSize: 13, color: 'rgba(255,255,255,0.75)', marginTop: -6, marginBottom: spacing.sm },
   sectionTitle: { fontSize: 13, fontFamily: fonts.headingSemibold, color: colors.gold, textTransform: 'uppercase', letterSpacing: 1, marginBottom: spacing.md },
+  circleRow: { flexDirection: 'row', justifyContent: 'center', gap: spacing.xl, marginTop: spacing.xs, marginBottom: spacing.sm },
+  circleItem: { width: 110, alignItems: 'center', gap: 6 },
+  circle: { width: 78, height: 78, borderRadius: 39, borderWidth: 1, borderColor: 'rgba(224,184,74,0.6)', backgroundColor: 'rgba(224,184,74,0.16)', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  circleFigure: { fontFamily: fonts.headingBold, fontSize: 18, color: colors.gold },
+  circleLabel: { fontFamily: fonts.bodySemibold, fontSize: 12, color: colors.text, textAlign: 'center' },
   valueRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4 },
   valueLabel: { fontSize: 15, fontFamily: fonts.bodyRegular, color: colors.text, flexShrink: 1 },
   valueLabelUnderlined: { textDecorationLine: 'underline' },
