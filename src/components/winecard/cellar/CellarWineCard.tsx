@@ -1,3 +1,4 @@
+import { IconRow } from '../../OptionCards';
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { View, Text, TouchableOpacity, Share } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
@@ -431,9 +432,10 @@ export function CellarWineCard({ wine, intel, canEdit, cameFromReviews, tappedSl
 
             {/* Share Result → the Share pop-up: Share to Community (the review,
                 when opened from Your Wine Reviews) and Share externally. */}
-            <TouchableOpacity style={s.exportBtn} onPress={() => setShareSheetOpen(true)} disabled={sharing} activeOpacity={0.85}>
-              <Text style={s.exportBtnText}>{sharing ? 'Preparing…' : 'Share Result'}</Text>
-            </TouchableOpacity>
+            {/* A single Share row, matching Wine Intel's foot (Idea B, board 4). */}
+            <View style={{ alignSelf: 'stretch', marginTop: 8 }}>
+              <IconRow icon="share-social-outline" title={sharing ? 'Preparing…' : 'Share Result'} subtitle="Send this Wine Intel to a friend" onPress={() => setShareSheetOpen(true)} disabled={sharing} />
+            </View>
           </View>
         </>
       )}

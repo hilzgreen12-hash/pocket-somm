@@ -1,3 +1,4 @@
+import { IconRow } from '../../src/components/OptionCards';
 import { openWhereToBuy } from '../../src/api/merchantLinks';
 import { parsePriceText } from '../../src/utils/priceInput';
 import { useMemo, useState, useEffect, useRef, useCallback, type ComponentProps } from 'react';
@@ -2257,17 +2258,12 @@ export default function LabelResultsScreen() {
                 onClose={() => setRangeNoteWine(null)}
               />
 
-              <TouchableOpacity
-                style={wc.outlineBtn}
-                onPress={() => setAddingToCellar(true)}
-                activeOpacity={0.85}
-              >
-                <Text style={wc.outlineBtnText}>Save to Your Cellar</Text>
-              </TouchableOpacity>
+              {/* Idea B, board 4 (owner, 2026-12-17): icon rows at the foot. */}
+              <View style={{ gap: 8, alignSelf: 'stretch' }}>
+                <IconRow icon="file-tray-full-outline" title="Save to Your Cellar" subtitle="Add it to your home storage" onPress={() => setAddingToCellar(true)} />
+                <IconRow icon="share-social-outline" title={sharing ? 'Preparing…' : 'Share Result'} subtitle="Send this Wine Intel to a friend" onPress={() => setShareSheetOpen(true)} disabled={sharing} />
+              </View>
               <ShareSheet visible={shareSheetOpen} heading="Your Wine Intel" name={[wine?.producer, wine?.wineName, wine?.vintage].filter(Boolean).join(' ') || null} detail={null} onShareExternally={() => void handleShare()} onClose={() => setShareSheetOpen(false)} />
-              <TouchableOpacity style={wc.outlineBtn} onPress={() => setShareSheetOpen(true)} disabled={sharing} activeOpacity={0.85}>
-                <Text style={wc.outlineBtnText}>{sharing ? 'Preparing…' : 'Share Result'}</Text>
-              </TouchableOpacity>
               <Text style={[wc.Small, { textAlign: 'center' }]}>Community notes on this wine · coming soon</Text>
             </View>
           </>

@@ -1,3 +1,4 @@
+import { IconRow, IconTile } from './OptionCards';
 import { useEffect, useRef, useState, useMemo } from 'react';
 import {
   Modal, View, Text, TextInput, TouchableOpacity,
@@ -942,14 +943,13 @@ export function RestaurantReviewModal({
             <View style={styles.wineBlock}>
               {indexedWines.map(renderBottle)}
               {/* Bottles attach to the visit's row, so wait until it exists. */}
-              <TouchableOpacity style={[styles.addBottleBtn, !sessionId && styles.btnDisabled]} onPress={() => setBottleChooserOpen(true)} disabled={!sessionId} activeOpacity={0.8}>
-                <Text style={styles.addBottleText}>+ Add a bottle</Text>
-              </TouchableOpacity>
-              {onAddLineup ? (
-                <TouchableOpacity style={[styles.addBottleBtn, !sessionId && styles.btnDisabled]} onPress={chooseLineupSource} disabled={!sessionId} activeOpacity={0.8}>
-                  <Text style={styles.addBottleText}>+ Add a lineup</Text>
-                </TouchableOpacity>
-              ) : null}
+              {/* Idea B, board 4 (owner, 2026-12-17): icon tiles. */}
+              <View style={[{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm }, !sessionId && styles.btnDisabled]} pointerEvents={sessionId ? 'auto' : 'none'}>
+                <IconTile icon="add-circle-outline" title="+ Add a Bottle" subtitle="From your cellar, a review or a label" onPress={() => setBottleChooserOpen(true)} />
+                {onAddLineup ? (
+                  <IconTile icon="camera-outline" title="+ Add a Lineup" subtitle="Photograph or upload one" onPress={chooseLineupSource} />
+                ) : null}
+              </View>
             </View>
 
             {matchedLineups.length ? (
@@ -976,21 +976,17 @@ export function RestaurantReviewModal({
               <Text style={styles.draftNote}>Your unsaved changes are here — press Save to keep them.</Text>
             ) : null}
 
-            {!sessionId && sessionError ? (
-              <TouchableOpacity style={styles.saveButton} onPress={onRetrySession}>
-                <Text style={styles.saveButtonText}>Couldn't start this visit · Tap to Retry</Text>
-              </TouchableOpacity>
-            ) : !savedReview || noteEditing || draftRestored || dirtyRef.current ? (
-              <TouchableOpacity style={[styles.saveButton, (saving || !sessionId) && styles.btnDisabled]} onPress={handleSave} disabled={saving || !sessionId}>
-                <Text style={styles.saveButtonText}>{saving ? 'Saving…' : !sessionId ? 'Preparing…' : 'Save to Your Restaurant Reviews'}</Text>
-              </TouchableOpacity>
-            ) : null}
-
-            {/* Share Review → the Share pop-up: Share to Community (a saved
-                review) and Share externally. */}
-            <TouchableOpacity style={[styles.shareButton, sharing && styles.btnDisabled]} onPress={() => { Keyboard.dismiss(); setShareSheetOpen(true); }} disabled={sharing} activeOpacity={0.85}>
-              <Text style={styles.shareButtonText}>{sharing ? 'Preparing…' : 'Share Review'}</Text>
-            </TouchableOpacity>
+            {/* Save and Share as icon rows (Idea B, board 4). */}
+            <View style={{ gap: spacing.sm, marginTop: spacing.lg }}>
+              {!sessionId && sessionError ? (
+                <IconRow icon="refresh-outline" title="Couldn't start this visit" subtitle="Tap to retry" onPress={() => onRetrySession?.()} />
+              ) : !savedReview || noteEditing || draftRestored || dirtyRef.current ? (
+                <IconRow icon="bookmark-outline" title={saving ? 'Saving…' : !sessionId ? 'Preparing…' : 'Save to Your Restaurant Reviews'} subtitle="Keep this visit" onPress={handleSave} disabled={saving || !sessionId} />
+              ) : null}
+              {/* Share Review → the Share pop-up: Share to Community (a saved
+                  review) and Share externally. */}
+              <IconRow icon="share-social-outline" title={sharing ? 'Preparing…' : 'Share Review'} subtitle="Send it, or post to the Community" onPress={() => { Keyboard.dismiss(); setShareSheetOpen(true); }} disabled={sharing} />
+            </View>
           </KeyboardAwareScrollView>
 
           {/* Add-a-Bottle chooser. */}
@@ -1000,11 +996,15 @@ export function RestaurantReviewModal({
               <View style={styles.bottleSheet}>
                 <Text style={styles.bottleSheetTitle}>Add a bottle</Text>
                 <Text style={styles.bottleSheetBody}>Log a wine you drank at this visit — pick one from your cellar, or scan, upload, or type its label.</Text>
-                <TouchableOpacity style={styles.bottleOptBtn} onPress={chooseCellar} activeOpacity={0.85}><Text style={styles.bottleOptText}>Add Bottle From Cellar</Text></TouchableOpacity>
-                <TouchableOpacity style={[styles.bottleOptBtn, styles.bottleOptMt]} onPress={chooseLinkReview} activeOpacity={0.85}><Text style={styles.bottleOptText}>Link to a Wine Review</Text></TouchableOpacity>
-                <TouchableOpacity style={[styles.bottleOptBtn, styles.bottleOptMt]} onPress={() => chooseFromImage('library')} activeOpacity={0.85}><Text style={styles.bottleOptText}>Upload a Wine Label</Text></TouchableOpacity>
-                <TouchableOpacity style={[styles.bottleOptBtn, styles.bottleOptMt]} onPress={() => chooseFromImage('camera')} activeOpacity={0.85}><Text style={styles.bottleOptText}>Scan a Label</Text></TouchableOpacity>
-                <TouchableOpacity style={[styles.bottleOptBtn, styles.bottleOptMt]} onPress={chooseSearch} activeOpacity={0.85}><Text style={styles.bottleOptText}>Search/Manual Input</Text></TouchableOpacity>
+                <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+                  <IconTile icon="scan-outline" title="Scan Label" onPress={() => chooseFromImage('camera')} />
+                  <IconTile icon="image-outline" title="Upload Label" onPress={() => chooseFromImage('library')} />
+                </View>
+                <View style={{ gap: spacing.sm, marginTop: spacing.sm }}>
+                  <IconRow icon="file-tray-full-outline" title="Add Bottle From Cellar" subtitle="A bottle you brought along" onPress={chooseCellar} />
+                  <IconRow icon="link-outline" title="Link to a Wine Review" subtitle="Attach a review you've written" onPress={chooseLinkReview} />
+                  <IconRow icon="search-outline" title="Search / Manual Input" subtitle="Type a producer or wine" onPress={chooseSearch} />
+                </View>
                 <TouchableOpacity style={styles.bottleCancel} onPress={() => setBottleChooserOpen(false)}><Text style={styles.bottleCancelText}>Cancel</Text></TouchableOpacity>
               </View>
             </View>

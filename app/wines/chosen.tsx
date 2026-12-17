@@ -1,3 +1,4 @@
+import { IconRow, IconTile } from '../../src/components/OptionCards';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, ScrollView, FlatList, TouchableOpacity, StyleSheet, Modal, ActivityIndicator, Share, TextInput } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -1266,26 +1267,22 @@ export default function ChosenWinesScreen() {
       <Modal visible={chooserOpen} transparent animationType="fade" onRequestClose={cancelChooser}>
         <TouchableOpacity style={styles.chooserOverlay} activeOpacity={1} onPress={cancelChooser}>
           <TouchableOpacity activeOpacity={1} style={styles.chooserSheet} onPress={() => {}}>
+            {/* Idea B, board 4 (owner, 2026-12-17): Scan / Upload as tiles, the
+                rest as grouped icon rows, a close ✕. */}
+            <TouchableOpacity style={styles.chooserX} onPress={cancelChooser} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} accessibilityLabel="Close">
+              <Text style={styles.chooserXText}>✕</Text>
+            </TouchableOpacity>
             <Text style={styles.chooserTitle}>Add a wine review</Text>
             <Text style={styles.chooserBody}>Scan or upload a label and Vinster identifies the bottle, search for it, or pick a wine from your cellar — then straight to your review.</Text>
-            <TouchableOpacity style={styles.chooserBtn} onPress={() => void ocrThenReview('camera')} activeOpacity={0.85}>
-              <Text style={styles.chooserBtnText}>Scan Label</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.chooserBtn, { marginTop: spacing.sm }]} onPress={() => void ocrThenReview('library')} activeOpacity={0.85}>
-              <Text style={styles.chooserBtnText}>Upload A Wine Label</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.chooserBtn, { marginTop: spacing.sm }]} onPress={handleChooseManual} activeOpacity={0.85}>
-              <Text style={styles.chooserBtnText}>Search/Manual Input</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.chooserBtn, { marginTop: spacing.sm }]} onPress={handleChooseCellar} activeOpacity={0.85}>
-              <Text style={styles.chooserBtnText}>Select from Cellar</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.chooserBtn, { marginTop: spacing.sm }]} onPress={() => { setChooserOpen(false); openReviewImportMenu(); }} activeOpacity={0.85}>
-              <Text style={styles.chooserBtnText}>Import Review Files</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={cancelChooser} style={styles.chooserCancel}>
-              <Text style={styles.chooserCancelText}>Cancel</Text>
-            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+              <IconTile icon="scan-outline" title="Scan Label" onPress={() => void ocrThenReview('camera')} />
+              <IconTile icon="image-outline" title="Upload Label" onPress={() => void ocrThenReview('library')} />
+            </View>
+            <View style={{ gap: spacing.sm, marginTop: spacing.sm }}>
+              <IconRow icon="search-outline" title="Search / Manual Input" subtitle="Type a producer or wine" onPress={handleChooseManual} />
+              <IconRow icon="file-tray-full-outline" title="Select from Cellar" subtitle="Review a bottle you own" onPress={handleChooseCellar} />
+              <IconRow icon="document-text-outline" title="Import Review Files" subtitle="Notes or a spreadsheet of reviews" onPress={() => { setChooserOpen(false); openReviewImportMenu(); }} />
+            </View>
           </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
@@ -1616,6 +1613,8 @@ export default function ChosenWinesScreen() {
 }
 
 const styles = StyleSheet.create({
+  chooserX: { position: 'absolute', top: spacing.sm, right: spacing.sm, zIndex: 2, padding: 4 },
+  chooserXText: { fontSize: 18, color: colors.text },
   container: { flex: 1, backgroundColor: colors.background },
   header: {
     paddingTop: 70,
