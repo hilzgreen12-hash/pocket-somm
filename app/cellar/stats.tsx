@@ -10,6 +10,7 @@ import { usePreferences } from '../../src/hooks/usePreferences';
 import { useCellarContext } from '../../src/hooks/useCellarContext';
 import { useBulkIntel } from '../../src/hooks/useBulkIntel';
 import { DrinkingWindowEditorModal } from '../../src/components/DrinkingWindowEditorModal';
+import { RegionEditorModal } from '../../src/components/RegionEditorModal';
 import { repairRackedWines } from '../../src/api/cellar';
 import { isMissingIntel, isValueStale } from '../../src/services/bulkIntel';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -20,7 +21,7 @@ import { fontsSpectral as fonts } from '../../src/constants/fonts';
 import { formatCurrency } from '../../src/constants/currency';
 import { inferWineStyle } from '../../src/utils/wineStyle';
 import { wineDrinkingStage, DRINKING_STAGES, STAGE_LABEL } from '../../src/utils/maturity';
-import { mostRepresentedRegions, classifiedRegionBottles } from '../../src/utils/wineRegionGroup';
+import { mostRepresentedRegions, classifiedRegionBottles, baseRegionGroup } from '../../src/utils/wineRegionGroup';
 import { bottleSizeLabel } from '../../src/components/BottleSizePicker';
 import { WineValueEditorModal } from '../../src/components/WineValueEditorModal';
 import { BulkIntelProgress } from '../../src/components/BulkIntelProgress';
@@ -29,6 +30,9 @@ import type { CellarWine } from '../../src/types/wine';
 import { CellarPassRequestModal } from '../../src/components/cellarList/CellarPassModals';
 import { fetchMyCellarPass, CELLAR_PASS_MIN_WINES } from '../../src/api/cellarPass';
 import { wineNameParts } from '../../src/utils/wineHeader';
+import { fetchPlacementsForWines } from '../../src/api/placements';
+import { fetchStorageLocations } from '../../src/api/storageLocations';
+import { idsKey } from '../../src/api/paging';
 
 // Cellar Statistics: bottle and region summary, purchase vs current value (with
 // the bulk valuation and the sheets for filling in missing values), the
@@ -51,17 +55,24 @@ function pct(n: number, total: number): string {
   return `${Math.round((n / total) * 100)}%`;
 }
 
-// "23% Bordeaux · 21% Tuscany · 10% Piedmont · 46% Other Regions": the top
-// regions plus everything else, so the shares always add up to 100%. "Other"
-// is the remainder of the rounded figures shown, not rounded separately.
-function regionShareLine(top: [string, number][], total: number): string {
-  if (total === 0) return '';
-  const shares = top.map(([region, count]) => ({ region, share: Math.round((count / total) * 100) }));
-  const other = 100 - shares.reduce((sum, r) => sum + r.share, 0);
-  const parts = shares.map((r) => `${r.share}% ${r.region}`);
-  if (other > 0) parts.push(`${other}% Other Regions`);
-  return parts.join('  ·  ');
+// "23/11/26" — the day a wine was added.
+function dayLabel(iso: string): string {
+  return new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit' });
 }
+// How a wine came into the cellar (added_via, mig 136).
+function sourceLabel(w: CellarWine): string {
+  return w.added_via === 'import' ? 'Import Document' : w.added_via === 'receipt' ? 'Receipt' : 'Manually Added';
+}
+
+// Region of Origin rows: the most-represented regions, then the rest as
+// "Other Regions", so the rows add up to every bottle with a known region.
+function regionRows(top: [string, number][], total: number): { label: string; bottles: number }[] {
+  const rows = top.map(([label, bottles]) => ({ label, bottles }));
+  const other = total - rows.reduce((n, r) => n + r.bottles, 0);
+  if (other > 0) rows.push({ label: 'Other Regions', bottles: other });
+  return rows;
+}
+
 
 // The drinking-window stages (utils/maturity), youngest first.
 type WindowStatus = typeof DRINKING_STAGES[number];
@@ -204,8 +215,10 @@ function cellarStats(wines: CellarWine[]) {
     } satisfies Record<EditorWines, CellarWine[]>,
     // Regional shares are of bottles with a KNOWN region, so region-less wines
     // don't dilute every share.
-    topRegions: mostRepresentedRegions(wines, 3),
+    topRegions: mostRepresentedRegions(wines, 6),
     classifiedBottles: classifiedRegionBottles(wines),
+    // Wines Vinster can't place in a region (Region of Origin's "View Wines to Update").
+    unclassifiedWines: wines.filter((w) => !w.archived_at && !baseRegionGroup(w.region)),
     styleBottles,
     byWindow,
     awaitingWindow,
@@ -234,14 +247,18 @@ function metaIcon(label: string): ComponentProps<typeof Ionicons>['name'] {
   if (l.includes('precise')) return 'create-outline';
   return 'list-outline';
 }
-function MetaLine({ text, links = [], style }: { text?: string; links?: MetaLink[]; style?: StyleProp<ViewStyle> }) {
+// `heading`: a title inside the bubble, above its actions, styled like the
+// Total Purchase / Current Value labels (owner, 2026-12-17).
+function MetaLine({ text, heading, links = [], style }: { text?: string; heading?: string; links?: MetaLink[]; style?: StyleProp<ViewStyle> }) {
   return (
     <View style={[styles.metaRow, style]}>
       {text ? <Text style={styles.metaText}>{text}</Text> : null}
+      {heading && !links.length ? <Text style={styles.metaText}>{heading}</Text> : null}
       {links.length ? (
         <View style={styles.metaCard}>
+          {heading ? <Text style={[styles.headLabel, styles.metaHeading]}>{heading}</Text> : null}
           {links.map((l, i) => (
-            <TouchableOpacity key={l.label} style={[styles.metaAction, i > 0 && styles.metaActionRule]} onPress={l.onPress} activeOpacity={0.7} accessibilityRole="button">
+            <TouchableOpacity key={l.label} style={[styles.metaAction, (i > 0 || !!heading) && styles.metaActionRule]} onPress={l.onPress} activeOpacity={0.7} accessibilityRole="button">
               <IconBadge name={metaIcon(l.label)} size={28} />
               <Text style={styles.metaActionText}>{l.label}</Text>
               <Text style={styles.metaChev}>›</Text>
@@ -303,6 +320,7 @@ export default function CellarStatsScreen() {
   const [editor, setEditor] = useState<EditorMode | null>(null);
   const [expanded, setExpanded] = useState<WindowStatus | 'awaiting' | null>(null);
   const [windowEditorOpen, setWindowEditorOpen] = useState(false);
+  const [regionEditorOpen, setRegionEditorOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
@@ -354,7 +372,55 @@ export default function CellarStatsScreen() {
   // Import Purchase Price Document prompt.
   const intelWines = useMemo(() => eligible(wines.filter((w) => !w.archived_at && isMissingIntel(w))), [wines, eligible]);
   const importsMissing = useMemo(() => (ownCellar ? importedWines.filter(isMissingIntel) : []), [ownCellar, importedWines]);
-  const [intelSheet, setIntelSheet] = useState<'home' | 'imports' | null>(null);
+  const [intelSheet, setIntelSheet] = useState<{ wines: CellarWine[]; includeImports: boolean } | null>(null);
+
+  // Wines needing intel, broken down by when and how they were added and where
+  // they're kept (owner, 2026-12-17): "23/11/26 · 652 bottles · Import Document
+  // · External Cellar" with "4 wines require intelligence" beneath.
+  const intelNeeded = useMemo(() => {
+    const seen = new Set<string>();
+    return [...intelWines, ...importsMissing].filter((w) => (seen.has(w.id) ? false : (seen.add(w.id), true)));
+  }, [intelWines, importsMissing]);
+  const batchKey = (w: CellarWine) => `${dayLabel(w.created_at)}|${sourceLabel(w)}`;
+  // Every live wine added in the same go as a wine needing intel (for the
+  // batch's bottle count and where it's kept).
+  const batchWines = useMemo(() => {
+    const keys = new Set(intelNeeded.map(batchKey));
+    return keys.size ? wines.filter((w) => !w.archived_at && keys.has(batchKey(w))) : [];
+  }, [intelNeeded, wines]);
+  const placesQuery = useQuery({
+    queryKey: ['intel-batch-places', userId, idsKey(batchWines.map((w) => w.id))],
+    queryFn: async () => {
+      const [placements, locations] = await Promise.all([
+        fetchPlacementsForWines(batchWines.map((w) => w.id)),
+        fetchStorageLocations(userId!),
+      ]);
+      const external = new Set(locations.filter((l) => l.is_external).map((l) => l.id));
+      const where = new Map<string, string>();
+      for (const p of placements) {
+        const label = p.storage_location_id && external.has(p.storage_location_id) ? 'External Cellar' : 'Home Storage';
+        if (where.get(p.cellar_wine_id) !== 'External Cellar') where.set(p.cellar_wine_id, label);
+      }
+      return where;
+    },
+    enabled: !!userId && batchWines.length > 0,
+    staleTime: 60_000,
+  });
+  const intelBatches = useMemo(() => {
+    const where = placesQuery.data;
+    const placeOf = (w: CellarWine) => (where ? (where.get(w.id) ?? 'Full Cellar List') : null);
+    const needIds = new Set(intelNeeded.map((w) => w.id));
+    const groups = new Map<string, { key: string; at: string; date: string; source: string; place: string | null; bottles: number; need: CellarWine[]; imports: boolean }>();
+    for (const w of batchWines) {
+      const place = placeOf(w);
+      const key = `${batchKey(w)}|${place ?? ''}`;
+      const g = groups.get(key) ?? { key, at: w.created_at, date: dayLabel(w.created_at), source: sourceLabel(w), place, bottles: 0, need: [], imports: false };
+      g.bottles += w.quantity ?? 0;
+      if (needIds.has(w.id)) { g.need.push(w); if (w.added_via === 'import') g.imports = true; }
+      groups.set(key, g);
+    }
+    return [...groups.values()].filter((g) => g.need.length > 0).sort((a, b) => (a.at < b.at ? 1 : -1));
+  }, [batchWines, intelNeeded, placesQuery.data]);
   // Started once the list sheet has closed: iOS can't present the progress
   // pop-up while another modal is still dismissing (bug check, 2026-12-17).
   const runIntel = (ws: CellarWine[], includeImports = false) => {
@@ -444,60 +510,45 @@ export default function CellarStatsScreen() {
         </View>
       ) : null}
 
-      {/* Top summary — the app's gold stat bar: wines · bottles, then the top
-          three regions by share. */}
+      {/* Top summary — the app's gold stat bar: wines · bottles (regions are
+          in Region of Origin, above Style). */}
       <View style={styles.summaryBar}>
         <Text style={styles.summaryLine}>
           {totalWines} {totalWines === 1 ? 'Wine' : 'Wines'} · {totalBottles} {totalBottles === 1 ? 'Bottle' : 'Bottles'}
         </Text>
-        {topRegions.length > 0 ? (
-          <>
-            <View style={styles.summaryDivider} />
-            <Text style={styles.summarySub}>
-              {regionShareLine(topRegions, classifiedBottles)}
-            </Text>
-            {totalBottles - classifiedBottles > 0 ? (
-              <Text style={styles.summaryNote}>
-                Of {classifiedBottles} {classifiedBottles === 1 ? 'bottle' : 'bottles'} with a known region · {totalBottles - classifiedBottles} still unclassified
-              </Text>
-            ) : null}
-          </>
-        ) : null}
       </View>
 
       {canEdit && (intelWines.length > 0 || importsMissing.length > 0 || showPriceDoc) ? (
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Wine Intelligence</Text>
           <View style={styles.intelCard}>
-            {intelWines.length > 0 ? (
-              <TouchableOpacity style={styles.intelRow} onPress={() => setIntelSheet('home')} activeOpacity={0.7} accessibilityRole="button">
-                <IconBadge name="refresh-outline" size={32} />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.intelTitle}>{intelWines.length === 1 ? '1 Wine Needs Intel' : `${intelWines.length} Wines Need Intel`}</Text>
-                  <Text style={styles.intelSub}>In Home Storage · view and update</Text>
-                </View>
-                <Text style={styles.intelChev}>›</Text>
-              </TouchableOpacity>
-            ) : null}
-            {importsMissing.length > 0 ? (
+            {intelBatches.map((g, idx) => (
               <TouchableOpacity
-                style={[styles.intelRow, intelWines.length > 0 && styles.intelRule]}
-                // 10 or fewer: update them here in one batch; more: the Cellar Pass
-                // pop-up on Your Full Cellar List, where the Pass runs.
-                onPress={() => (importsMissing.length <= 10 ? setIntelSheet('imports') : router.push('/cellar/list?imports=1' as any))}
+                key={g.key}
+                style={[styles.intelRow, idx > 0 && styles.intelRule]}
+                // More than 10 imported wines: the Cellar Pass pop-up on Your
+                // Full Cellar List; otherwise update them here.
+                onPress={() => (g.imports && g.need.length > 10
+                  ? router.push('/cellar/list?imports=1' as any)
+                  : setIntelSheet({ wines: g.need, includeImports: g.imports }))}
                 activeOpacity={0.7}
                 accessibilityRole="button"
               >
-                <IconBadge name="download-outline" size={32} />
+                <IconBadge name={g.source === 'Import Document' ? 'download-outline' : g.source === 'Receipt' ? 'receipt-outline' : 'create-outline'} size={32} />
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.intelTitle}>{importedWines.length} {importedWines.length === 1 ? 'Wine' : 'Wines'} Imported</Text>
-                  <Text style={styles.intelSub}>{importsMissing.length} {importsMissing.length === 1 ? 'requires' : 'require'} intelligence · {importsMissing.length <= 10 ? 'Update' : 'Cellar Pass'}</Text>
+                  <Text style={styles.intelBatch}>
+                    {[g.date, `${g.bottles} ${g.bottles === 1 ? 'bottle' : 'bottles'}`, g.source, g.place].filter(Boolean).join(' · ')}
+                  </Text>
+                  <Text style={styles.intelSub}>
+                    {g.need.length === 1 ? '1 wine requires intelligence' : `${g.need.length} wines require intelligence`}
+                    {g.imports && g.need.length > 10 ? ' · Cellar Pass' : ''}
+                  </Text>
                 </View>
                 <Text style={styles.intelChev}>›</Text>
               </TouchableOpacity>
-            ) : null}
+            ))}
             {showPriceDoc ? (
-              <View style={[styles.intelRow, (intelWines.length > 0 || importsMissing.length > 0) && styles.intelRule]}>
+              <View style={[styles.intelRow, intelBatches.length > 0 && styles.intelRule]}>
                 <TouchableOpacity style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }} onPress={() => router.push('/cellar/import-cellar?source=prices' as any)} activeOpacity={0.7} accessibilityRole="button">
                   <IconBadge name="receipt-outline" size={32} />
                   <View style={{ flex: 1 }}>
@@ -523,7 +574,7 @@ export default function CellarStatsScreen() {
         </View>
         {editorWines.noPurchase.length > 0 ? (
           <MetaLine
-            text={`${editorWines.noPurchase.length} Missing Value${editorWines.noPurchase.length === 1 ? '' : 's'}`}
+            heading={editorWines.noPurchase.length === 1 ? '1 Wine Missing Purchase Value' : `${editorWines.noPurchase.length} Wines Missing Purchase Values`}
             links={canEdit ? [
               { label: 'View Wines to Update', onPress: openEditor('addPurchasePrices') },
               { label: 'Add Prices from a Document', onPress: () => router.push('/cellar/import-cellar?source=prices' as any) },
@@ -532,7 +583,7 @@ export default function CellarStatsScreen() {
         ) : null}
         {editorWines.estimatedPurchase.length > 0 ? (
           <MetaLine
-            text={`${editorWines.estimatedPurchase.length} Estimated value${editorWines.estimatedPurchase.length === 1 ? '' : 's'}`}
+            heading={editorWines.estimatedPurchase.length === 1 ? '1 Estimated Purchase Value' : `${editorWines.estimatedPurchase.length} Estimated Purchase Values`}
             links={canEdit ? [{ label: 'View Wines to Add Precise Purchase Value', onPress: openEditor('reviewEstimatedPurchases') }] : []}
           />
         ) : null}
@@ -543,20 +594,10 @@ export default function CellarStatsScreen() {
         </View>
         {totalWines > 0 ? (
           <View style={styles.estimateMetaStack}>
-            {notYetValued.length > 0 ? (
-              <View style={styles.metaRow}>
-                <Text style={styles.metaText}>
-                  {`${notYetValued.length} ${notYetValued.length === 1 ? 'Wine is' : 'Wines are'} not yet valued`}
-                  {stats.importedNotYetValued > 0 ? ' - Imported Cellar wines are valued when you open them' : ''}
-                  {stats.importedNotYetValued > 0 && canRequestPass ? (
-                    <> or <Text style={styles.metaLink} onPress={() => setPassFormOpen(true)}>Request a Cellar Pass</Text> to update large imports</>
-                  ) : null}
-                </Text>
-              </View>
-            ) : null}
-            {canEdit ? (
+            {canEdit || notYetValued.length > 0 ? (
               <MetaLine
-                links={[
+                heading={notYetValued.length > 0 ? (notYetValued.length === 1 ? '1 Missing Current Value' : `${notYetValued.length} Missing Current Values`) : undefined}
+                links={!canEdit ? [] : [
                   ...(notYetValued.length > 0 ? [{ label: 'View Wines to Update', onPress: openEditor('addValuesNotYetValued') }] : []),
                   { label: 'Add Prices from a Document', onPress: () => router.push('/cellar/import-cellar?source=values' as any) },
                 ]}
@@ -565,7 +606,7 @@ export default function CellarStatsScreen() {
             {/* Wines Vinster tried but couldn't value. */}
             {editorWines.unvaluable.length > 0 ? (
               <MetaLine
-                text={`${editorWines.unvaluable.length} Missing Value${editorWines.unvaluable.length === 1 ? '' : 's'}`}
+                heading={editorWines.unvaluable.length === 1 ? "1 Wine Vinster Couldn't Value" : `${editorWines.unvaluable.length} Wines Vinster Couldn't Value`}
                 links={canEdit ? [
                   ...(targets.unvaluable.length > 0 ? [{ label: 'Auto Update All', onPress: () => startBulk(targets.unvaluable, 'values', 'Auto Update All') }] : []),
                   { label: 'View Wines to Update', onPress: openEditor('addCurrentValues') },
@@ -649,6 +690,31 @@ export default function CellarStatsScreen() {
   const footer = (
     <>
       <View style={styles.windowEnd} />
+      {topRegions.length > 0 ? (
+        // Region of Origin (owner, 2026-12-17): moved from the summary bar,
+        // laid out like Style. Shares are of bottles with a known region.
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Region of Origin</Text>
+          {regionRows(topRegions, classifiedBottles).map((r) => (
+            <View key={r.label} style={styles.breakdownRow}>
+              <Text style={styles.breakdownLabel}>{r.label}</Text>
+              <ShareBar n={r.bottles} total={classifiedBottles} />
+              <Text style={styles.breakdownCount}>{r.bottles}</Text>
+              <Text style={styles.breakdownPct}>{pct(r.bottles, classifiedBottles)}</Text>
+            </View>
+          ))}
+          {totalBottles - classifiedBottles > 0 ? (
+            // As Drinking Window's "awaiting" row: the note, then the bubble.
+            <MetaLine
+              style={{ marginTop: 4 }}
+              text={`Of ${classifiedBottles} ${classifiedBottles === 1 ? 'bottle' : 'bottles'} with a known region · ${totalBottles - classifiedBottles} still unclassified`}
+              links={canEdit && stats.unclassifiedWines.length > 0
+                ? [{ label: 'View Wines to Update', onPress: () => setRegionEditorOpen(true) }]
+                : []}
+            />
+          ) : null}
+        </View>
+      ) : null}
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Style</Text>
         {STYLE_BUCKETS.map((bucket) => (
@@ -748,8 +814,15 @@ export default function CellarStatsScreen() {
         />
       ) : null}
 
-      <UpdateIntelSheet visible={intelSheet === 'home'} wines={intelWines} onClose={() => setIntelSheet(null)} onUpdate={runIntel} />
-      <UpdateIntelSheet visible={intelSheet === 'imports'} wines={importsMissing} onClose={() => setIntelSheet(null)} onUpdate={(ws) => runIntel(ws, true)} />
+      {regionEditorOpen ? (
+        <RegionEditorModal
+          visible={regionEditorOpen}
+          wines={stats.unclassifiedWines}
+          onClose={() => setRegionEditorOpen(false)}
+          onSaved={() => { setRegionEditorOpen(false); onEditorSaved(); }}
+        />
+      ) : null}
+      <UpdateIntelSheet visible={!!intelSheet} wines={intelSheet?.wines ?? []} onClose={() => setIntelSheet(null)} onUpdate={(ws) => runIntel(ws, !!intelSheet?.includeImports)} />
       <BulkIntelProgress
         progress={bulk.progress}
         title={bulkWhat === 'intel' ? 'Updating drinking windows…' : 'Valuing your cellar…'}
@@ -780,6 +853,7 @@ const styles = StyleSheet.create({
   // Left-aligned, borderless note lines under the value rows.
   metaRow: { paddingTop: 2, paddingBottom: spacing.xs, alignItems: 'flex-start' },
   metaText: { fontFamily: fonts.bodyItalic, fontSize: 13, color: colors.textMuted },
+  metaHeading: { paddingTop: 9, paddingBottom: 7, paddingHorizontal: 12 },
   metaCard: { alignSelf: 'stretch', borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.16)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', overflow: 'hidden', marginTop: 6, marginBottom: 4 },
   metaAction: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 7, paddingHorizontal: 10 },
   metaActionRule: { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.1)' },
@@ -798,6 +872,7 @@ const styles = StyleSheet.create({
   intelCard: { borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.16)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', overflow: 'hidden' },
   intelRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 12 },
   intelRule: { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.1)' },
+  intelBatch: { fontFamily: fonts.headingSemibold, fontSize: 15, color: colors.text, lineHeight: 20 },
   intelTitle: { fontFamily: fonts.headingSemibold, fontSize: 17, color: colors.text },
   intelSub: { fontFamily: fonts.bodyRegular, fontSize: 12, color: 'rgba(255,255,255,0.75)', marginTop: 1 },
   intelChev: { fontSize: 22, color: colors.gold },
