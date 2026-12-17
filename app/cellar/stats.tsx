@@ -522,10 +522,12 @@ export default function CellarStatsScreen() {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Wine Intelligence</Text>
           <View style={styles.intelCard}>
-            {intelBatches.map((g, idx) => (
+            {/* Titled like Total Purchase Value (owner, 2026-12-17). */}
+            {intelBatches.length > 0 ? <Text style={[styles.headLabel, styles.intelHeading]}>Cellar Imports</Text> : null}
+            {intelBatches.map((g) => (
               <TouchableOpacity
                 key={g.key}
-                style={[styles.intelRow, idx > 0 && styles.intelRule]}
+                style={[styles.intelRow, styles.intelRule]}
                 // More than 10 imported wines: the Cellar Pass pop-up on Your
                 // Full Cellar List; otherwise update them here.
                 onPress={() => (g.imports && g.need.length > 10
@@ -536,8 +538,10 @@ export default function CellarStatsScreen() {
               >
                 <IconBadge name={g.source === 'Import Document' ? 'download-outline' : g.source === 'Receipt' ? 'receipt-outline' : 'create-outline'} size={32} />
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.intelBatch}>
-                    {[g.date, `${g.bottles} ${g.bottles === 1 ? 'bottle' : 'bottles'}`, g.source, g.place].filter(Boolean).join(' · ')}
+                  {/* The date on its own line, then the stats, then what needs intel. */}
+                  <Text style={styles.intelBatch}>{g.date}</Text>
+                  <Text style={styles.intelStats}>
+                    {[`${g.bottles} ${g.bottles === 1 ? 'bottle' : 'bottles'}`, g.source, g.place].filter(Boolean).join(' · ')}
                   </Text>
                   <Text style={styles.intelSub}>
                     {g.need.length === 1 ? '1 wine requires intelligence' : `${g.need.length} wines require intelligence`}
@@ -884,7 +888,9 @@ const styles = StyleSheet.create({
   intelCard: { borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.16)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', overflow: 'hidden' },
   intelRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 12 },
   intelRule: { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.1)' },
-  intelBatch: { fontFamily: fonts.headingSemibold, fontSize: 15, color: colors.text, lineHeight: 20 },
+  intelHeading: { paddingTop: 10, paddingBottom: 8, paddingHorizontal: 14 },
+  intelStats: { fontFamily: fonts.bodyRegular, fontSize: 13, color: colors.text, marginTop: 1 },
+  intelBatch: { fontFamily: fonts.headingSemibold, fontSize: 17, color: colors.text, lineHeight: 21 },
   intelTitle: { fontFamily: fonts.headingSemibold, fontSize: 17, color: colors.text },
   intelSub: { fontFamily: fonts.bodyRegular, fontSize: 12, color: 'rgba(255,255,255,0.75)', marginTop: 1 },
   intelChev: { fontSize: 22, color: colors.gold },
