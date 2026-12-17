@@ -44,7 +44,6 @@ import { useChosenWines } from '../../src/hooks/useChosenWines';
 import { patchChosenWine } from '../../src/api/chosenWines';
 import { findExistingReview } from '../../src/utils/reviewDedup';
 import { chosenHasReview } from '../../src/utils/reviewModel';
-import { fetchCellarLocations, addWinesToFilter } from '../../src/api/customFilters';
 import { createStorageCase, fetchStorageLocationCases, fetchStorageLocation, fetchStorageLocations } from '../../src/api/storageLocations';
 import { addLocationPlacement, fetchPlacementsForWine, fetchPlacementsForWines, type CellarPlacement } from '../../src/api/placements';
 import { MicButton } from '../../src/components/MicButton';
@@ -53,7 +52,7 @@ import { useAuth } from '../../src/hooks/useAuth';
 import { usePreferences } from '../../src/hooks/usePreferences';
 import { useRackStore } from '../../src/stores/rackStore';
 import { useRacks } from '../../src/hooks/useRacks';
-import { getBinCell } from '../../src/api/bins';
+import { getBinCell, getBins } from '../../src/api/bins';
 import { getRackSlots, getSlotAssignments } from '../../src/api/racks';
 import { generateWineIntel, fetchVintageComparison, isWineNotFound, isWineSearcherUnavailable, withCanonicalName, VINTAGES_INCOMPLETE_NOTE, type VintageComparisonRow, type EarlyStats } from '../../src/services/pricing';
 import { generateServingSuggestion, generateRarity, generateVintageVerdict, generateMarketVintage, generatePairingIngredients, type VintageVerdictAI, type PairingIngredient } from '../../src/api/wineExtras';
@@ -931,9 +930,17 @@ export default function LabelResultsScreen() {
 
   const [addingToCellar, setAddingToCellar] = useState(false);
   const [selectedRackId, setSelectedRackId] = useState<string | null>(null);
-  // Bespoke cellar Location (rack_id NULL custom filter) chosen as the
-  // destination — mutually exclusive with a rack/fridge selection.
+  // Destination in the Add form (owner, 2026-12-17: one drop-down of every
+  // home and external storage location). At most one of these is set; none =
+  // Full Cellar List. selectedRackId = rack/fridge (or '__new__'),
+  // selectedBinId = bin, selectedLocationId = alt cellar or external storage.
   const [selectedLocationId, setSelectedLocationId] = useState<string | null>(null);
+  const [selectedBinId, setSelectedBinId] = useState<string | null>(null);
+  function pickDestination(kind: 'list' | 'rack' | 'bin' | 'location' | 'new', id: string | null = null) {
+    setSelectedRackId(kind === 'rack' ? id : kind === 'new' ? '__new__' : null);
+    setSelectedBinId(kind === 'bin' ? id : null);
+    setSelectedLocationId(kind === 'location' ? id : null);
+  }
   const [purchasePrice, setPurchasePrice] = useState('');
   // True once the user types in the price field — so an untouched auto-filled
   // estimate is saved as an estimate, and a hand-entered price is not.
@@ -968,7 +975,7 @@ export default function LabelResultsScreen() {
   const [bottleCount, setBottleCount] = useState(() =>
     Math.max(1, useLabelStore.getState().wineDetailsConfirmed?.quantity ?? 1)
   );
-  const [openField, setOpenField] = useState<null | 'bottle' | 'count'>(null);
+  const [openField, setOpenField] = useState<null | 'bottle' | 'count' | 'dest'>(null);
   // How a wine is packaged in an Other Home Storage location. 'loose' files the
   // wine straight in; 'existing' drops it into an already-created case (picked
   // below); 'new' creates a fresh named case (name + note) for it. Cases no
@@ -980,12 +987,16 @@ export default function LabelResultsScreen() {
   const [customSizeMode, setCustomSizeMode] = useState(false);
   const [customSizeCl, setCustomSizeCl] = useState('');
 
-  // Bespoke cellar-wide Locations (rack_id NULL) — offered as destinations in
-  // the Add flow alongside Cellar List and the racks/fridges. Per-rack filters
-  // are deliberately excluded.
-  const { data: cellarLocations = [] } = useQuery({
-    queryKey: ['cellar-locations', session?.user.id],
-    queryFn: () => fetchCellarLocations(session!.user.id),
+  // Every bin, alt cellar and external storage location, offered with the
+  // racks and fridges in the Add form's destination drop-down.
+  const { data: storageLocations = [] } = useQuery({
+    queryKey: ['storage-locations', session?.user.id],
+    queryFn: () => fetchStorageLocations(session!.user.id),
+    enabled: !!session?.user.id,
+  });
+  const { data: bins = [] } = useQuery({
+    queryKey: ['bins', session?.user.id],
+    queryFn: () => getBins(session!.user.id),
     enabled: !!session?.user.id,
   });
 
@@ -1113,12 +1124,8 @@ export default function LabelResultsScreen() {
     openWhereToBuy({ producer: wine.producer, wine_name: wine.wineName ?? '', vintage: String(v) }, session?.user.id, 'intel-card');
   };
   // All alt cellars (Other Home Storage) — to resolve a 'location' placement's
-  // storage_location_id to its name (cellarLocations are bespoke filters, not these).
-  const { data: allStorageLocations = [] } = useQuery({
-    queryKey: ['storage-locations', session?.user.id],
-    queryFn: () => fetchStorageLocations(session!.user.id),
-    enabled: !!session?.user.id,
-  });
+  // storage_location_id to its name.
+  const allStorageLocations = storageLocations;
 
   // "in {Location}", "across {A} and {B}", or "in your Full Cellar List" — where
   // a cellar line's bottles already live (racks, alt cellars, bins).
@@ -1487,13 +1494,21 @@ export default function LabelResultsScreen() {
       return;
     }
 
-    // Bespoke cellar Location: tag the wine to that location and leave it
-    // unplaced (locations aren't grid racks — no slots).
+    // Alt cellar or external storage: file the bottles there (merging into a
+    // matching placement) and open it with the wine highlighted.
     if (selectedLocationId) {
-      try { await addWinesToFilter(selectedLocationId, [savedWineId]); } catch { /* tag is best-effort */ }
-      qc.invalidateQueries({ queryKey: ['cellar-locations', session?.user.id] });
+      await addLocationPlacement(savedWineId, selectedLocationId, null, qty);
       setAddingToCellar(false);
-      goToCellarList();
+      router.replace(`/cellar/storage-location/${selectedLocationId}?highlight=${savedWineId}` as any);
+      return;
+    }
+
+    // Bin: the bottles wait in the bin to be placed in a diamond (as a move to
+    // a bin does) — open the bin, where they show as awaiting placement.
+    if (selectedBinId) {
+      await updateWine.mutateAsync({ id: savedWineId, updates: { awaiting_placement: true, awaiting_placement_unit_id: selectedBinId } });
+      setAddingToCellar(false);
+      router.replace(`/cellar/bin/${selectedBinId}` as any);
       return;
     }
 
@@ -1671,8 +1686,36 @@ export default function LabelResultsScreen() {
     });
   }
 
+  // Add form destination drop-down: Full Cellar List, then every home storage
+  // location by type, then external storage, then + New Location. Group
+  // headings are rows with a `heading` and no action.
+  const homeLocations = storageLocations.filter((l) => !l.is_external);
+  const externalLocations = storageLocations.filter((l) => l.is_external);
+  const destGroup = (heading: string, rows: { id: string; name: string }[], kind: 'rack' | 'bin' | 'location') =>
+    rows.length
+      ? [
+          { label: heading, value: `h-${heading}`, heading: true, onSelect: () => {} },
+          ...rows.map((r) => ({ label: r.name, value: `${kind}-${r.id}`, onSelect: () => pickDestination(kind, r.id) })),
+        ]
+      : [];
+  const destinationOptions: { label: string; value: string | number; heading?: boolean; onSelect: () => void }[] = [
+    { label: 'Full Cellar List', value: 'list', onSelect: () => pickDestination('list') },
+    ...destGroup('Racks', racks.filter((r) => r.storage_type !== 'fridge'), 'rack'),
+    ...destGroup('Fridges', racks.filter((r) => r.storage_type === 'fridge'), 'rack'),
+    ...destGroup('Bins', bins, 'bin'),
+    ...destGroup('Alt Cellars', homeLocations, 'location'),
+    ...destGroup('External Storage', externalLocations, 'location'),
+    { label: '+ New Location', value: 'new', onSelect: () => pickDestination('new') },
+  ];
+  const destinationLabel =
+    selectedRackId === '__new__' ? '+ New Location'
+      : selectedRackId ? (racks.find((r) => r.id === selectedRackId)?.name ?? 'Rack')
+        : selectedBinId ? (bins.find((b) => b.id === selectedBinId)?.name ?? 'Bin')
+          : selectedLocationId ? (storageLocations.find((l) => l.id === selectedLocationId)?.name ?? 'Location')
+            : 'Full Cellar List';
+
   // Options for the Add form's Bottle size / Number of bottles dropdowns.
-  const fieldOptions: { label: string; value: string | number; onSelect: () => void }[] =
+  const fieldOptions: { label: string; value: string | number; heading?: boolean; onSelect: () => void }[] =
     openField === 'bottle'
       ? [
           ...COMMON_BOTTLE_SIZES.map((s) => ({ label: s.label, value: s.ml, onSelect: () => { setBottleSizeMl(s.ml); setCustomSizeMode(false); } })),
@@ -1680,7 +1723,9 @@ export default function LabelResultsScreen() {
         ]
       : openField === 'count'
         ? Array.from({ length: 48 }, (_, i) => ({ label: String(i + 1), value: i + 1, onSelect: () => setBottleCount(i + 1) }))
-        : [];
+        : openField === 'dest'
+          ? destinationOptions
+          : [];
 
   // The three headline stats are tappable — each opens a short "why" popup.
   // Critic Score → where this number comes from. Crucially, says when it is NOT
@@ -2921,7 +2966,7 @@ export default function LabelResultsScreen() {
             <Text style={styles.modalWine}>{formatWineTitle({ producer: wine.producer, wineName: wine.wineName, region: regionWithCountry(wine.region), vintage: wine.vintage })}</Text>
             <AddingToCellarLine
               fixed={context === 'add-location'}
-              onSwitch={() => { setSelectedRackId(null); setSelectedLocationId(null); }}
+              onSwitch={() => pickDestination('list')}
             />
 
             {/* Destination picker: hidden only when we're actually filing into a
@@ -2930,42 +2975,10 @@ export default function LabelResultsScreen() {
             {context !== 'add-location' && (
               <>
                 <Text style={styles.modalLabel}>Where should this live?</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.storageChipsScroll} contentContainerStyle={styles.storageChips} keyboardShouldPersistTaps="handled">
-                  <TouchableOpacity
-                    style={[styles.storageChip, !selectedRackId && !selectedLocationId && styles.storageChipActive]}
-                    onPress={() => { setSelectedRackId(null); setSelectedLocationId(null); }}
-                    activeOpacity={0.8}
-                  >
-                    <Text style={[styles.storageChipText, !selectedRackId && !selectedLocationId && styles.storageChipTextActive]}>Cellar List</Text>
-                  </TouchableOpacity>
-                  {racks.map((r) => (
-                    <TouchableOpacity
-                      key={r.id}
-                      style={[styles.storageChip, selectedRackId === r.id && styles.storageChipActive]}
-                      onPress={() => { setSelectedRackId(r.id); setSelectedLocationId(null); }}
-                      activeOpacity={0.8}
-                    >
-                      <Text style={[styles.storageChipText, selectedRackId === r.id && styles.storageChipTextActive]} numberOfLines={1}>{r.name}</Text>
-                    </TouchableOpacity>
-                  ))}
-                  {cellarLocations.map((l) => (
-                    <TouchableOpacity
-                      key={l.id}
-                      style={[styles.storageChip, selectedLocationId === l.id && styles.storageChipActive]}
-                      onPress={() => { setSelectedLocationId(l.id); setSelectedRackId(null); }}
-                      activeOpacity={0.8}
-                    >
-                      <Text style={[styles.storageChipText, selectedLocationId === l.id && styles.storageChipTextActive]} numberOfLines={1}>{l.name}</Text>
-                    </TouchableOpacity>
-                  ))}
-                  <TouchableOpacity
-                    style={[styles.storageChip, styles.storageChipNew, selectedRackId === '__new__' && styles.storageChipActive]}
-                    onPress={() => { setSelectedRackId('__new__'); setSelectedLocationId(null); }}
-                    activeOpacity={0.8}
-                  >
-                    <Text style={[styles.storageChipText, styles.storageChipNewText, selectedRackId === '__new__' && styles.storageChipTextActive]}>+ New Location</Text>
-                  </TouchableOpacity>
-                </ScrollView>
+                <TouchableOpacity style={styles.fieldSelect} onPress={() => setOpenField('dest')} activeOpacity={0.7}>
+                  <Text style={styles.fieldSelectValue} numberOfLines={1}>{destinationLabel}</Text>
+                  <Text style={styles.fieldSelectArrow}>▾</Text>
+                </TouchableOpacity>
 
                 <Text style={styles.modalLabel}>Bottle size</Text>
                 <TouchableOpacity style={styles.fieldSelect} onPress={() => setOpenField('bottle')} activeOpacity={0.7}>
@@ -3132,7 +3145,9 @@ export default function LabelResultsScreen() {
                     : selectedRackId
                       ? `Save & Place in ${racks.find((r) => r.id === selectedRackId)?.name ?? 'Rack'}`
                       : selectedLocationId
-                        ? `Save to ${cellarLocations.find((l) => l.id === selectedLocationId)?.name ?? 'Location'}`
+                        ? `Save to ${storageLocations.find((l) => l.id === selectedLocationId)?.name ?? 'Location'}`
+                        : selectedBinId
+                          ? `Save to ${bins.find((b) => b.id === selectedBinId)?.name ?? 'Bin'}`
                         : context === 'add-location'
                           ? 'Save to Location'
                           : 'Save to Cellar List'}
@@ -3150,10 +3165,12 @@ export default function LabelResultsScreen() {
         <TouchableOpacity style={styles.fieldModalOverlay} activeOpacity={1} onPress={() => setOpenField(null)}>
           <TouchableOpacity activeOpacity={1} style={styles.fieldModalSheet} onPress={() => {}}>
             <Text style={styles.fieldModalTitle}>
-              {openField === 'bottle' ? 'Bottle size' : 'Number of bottles'}
+              {openField === 'bottle' ? 'Bottle size' : openField === 'dest' ? 'Where should this live?' : 'Number of bottles'}
             </Text>
-            <ScrollView style={{ maxHeight: 320 }}>
-              {fieldOptions.map((opt) => (
+            <ScrollView style={{ maxHeight: openField === 'dest' ? 420 : 320 }}>
+              {fieldOptions.map((opt) => opt.heading ? (
+                <Text key={String(opt.value)} style={styles.fieldOptionHeading}>{opt.label}</Text>
+              ) : (
                 <TouchableOpacity
                   key={String(opt.value)}
                   style={styles.fieldOption}
@@ -3379,14 +3396,6 @@ const styles = StyleSheet.create({
 
   fieldSelect: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 1, borderColor: colors.border, borderRadius: 8, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, backgroundColor: colors.surface, marginBottom: spacing.md },
   // "Where should this live?" destination chips — a visible one-tap choice.
-  storageChipsScroll: { flexGrow: 0, marginBottom: spacing.md },
-  storageChips: { flexDirection: 'row', gap: spacing.xs, paddingVertical: 2, paddingRight: spacing.sm },
-  storageChip: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: spacing.md, paddingVertical: 7, backgroundColor: colors.surface, maxWidth: 190 },
-  storageChipActive: { borderColor: colors.gold, backgroundColor: 'rgba(224,184,74,0.15)' },
-  storageChipText: { fontFamily: fonts.bodySemibold, fontSize: 14, color: colors.text },
-  storageChipTextActive: { color: colors.gold },
-  storageChipNew: { borderStyle: 'dashed', borderColor: colors.gold },
-  storageChipNewText: { color: colors.gold },
   fieldSelectValue: { flex: 1, fontFamily: fonts.bodySemibold, fontSize: 15, color: colors.text },
   fieldSelectArrow: { fontFamily: fonts.bodyRegular, fontSize: 14, color: colors.gold, marginLeft: spacing.sm },
   customSizeRow: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 8, paddingHorizontal: spacing.md, backgroundColor: colors.surface, marginTop: -spacing.xs, marginBottom: spacing.md },
@@ -3397,6 +3406,7 @@ const styles = StyleSheet.create({
   fieldModalTitle: { fontFamily: fonts.headingBold, fontSize: 20, color: colors.text, textAlign: 'center', marginBottom: spacing.md },
   fieldOption: { paddingVertical: spacing.md, paddingHorizontal: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border },
   fieldOptionText: { fontFamily: fonts.bodyRegular, fontSize: 16, color: colors.text, textAlign: 'center' },
+  fieldOptionHeading: { fontFamily: fonts.bodySemibold, fontSize: 12, letterSpacing: 1, textTransform: 'uppercase', color: colors.gold, textAlign: 'center', paddingTop: spacing.md, paddingBottom: spacing.xs },
   fieldModalCancel: { alignItems: 'center', paddingTop: spacing.md, paddingBottom: spacing.xs },
   fieldModalCancelText: { fontFamily: fonts.bodyRegular, fontSize: 15, color: colors.textMuted },
   discardButton: { margin: spacing.xl, alignItems: 'center', paddingVertical: spacing.sm },
