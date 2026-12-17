@@ -936,7 +936,7 @@ export default function CellarListScreen() {
       />
       <UpdateIntelSheet visible={updateSheetOpen} wines={intelTargets} onClose={() => setUpdateSheetOpen(false)} onUpdate={(ws) => bulkIntel.runNow(ws)} />
       {/* A handful of imported wines: updated in one batch, no Cellar Pass. */}
-      <UpdateIntelSheet visible={importUpdateOpen} wines={passTargets} onClose={() => setImportUpdateOpen(false)} onUpdate={(ws) => bulkIntel.runNow(ws)} />
+      <UpdateIntelSheet visible={importUpdateOpen} wines={passTargets} onClose={() => setImportUpdateOpen(false)} onUpdate={(ws) => bulkIntel.runNow(ws, { includeImports: true })} />
 
       {/* Deleting a location's wines. Back is blocked mid-delete. */}
       <Modal visible={deleting} animationType="fade" onRequestClose={() => {}}>

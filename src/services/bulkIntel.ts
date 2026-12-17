@@ -177,7 +177,7 @@ async function findLabelPhoto(w: CellarWine): Promise<Partial<CellarWine>> {
 }
 
 // `filled`: the wine has a critic score or a value after the lookup.
-type Outcome = { result: 'updated' | 'not-valued' | 'failed'; filled: boolean };
+type Outcome = { result: 'updated' | 'not-valued' | 'failed'; filled: boolean; wsDown?: boolean };
 
 // A Cellar Pass fills the whole card, not just score and value — blanks only,
 // as the wine card would on open.
@@ -244,7 +244,7 @@ async function updateOne(w0: CellarWine, currency: string, findLabels: boolean, 
   const score = patch.critic_score ?? w.critic_score;
   const filled = score != null || (patch.estimated_value ?? w.estimated_value) != null;
   // A Wine-Searcher outage isn't the wine's fault — it can be tried again soon.
-  if (intel.wsUnavailable) return { result: 'updated', filled };
+  if (intel.wsUnavailable) return { result: 'updated', filled, wsDown: true };
   // No new value (none found, or the stored one was kept) or still no score:
   // another run soon would pay for the same answer.
   return { result: patch.estimated_value == null || score == null ? 'not-valued' : 'updated', filled };
@@ -271,10 +271,17 @@ export async function updateCellarIntelBatch(
     // not answered, so worth another go. Wines Vinster answered "not found"
     // are stamped as tried and NOT listed here.
     failedIds?: string[];
+    // Imported wines the person picked by hand (Cellar Statistics' imports
+    // list, 10 or fewer) are updated like any other wine; otherwise bulk runs
+    // never include imports.
+    includeImports?: boolean;
+    // Filled with the ids of wines valued while Wine-Searcher couldn't be asked
+    // (Vinster's own estimate saved, due again in a day).
+    wsDownIds?: string[];
   },
 ): Promise<CellarWine[]> {
   if (!canEditCellar()) return [];
-  const todo = opts.cellarPass ? wines.filter((w) => !w.archived_at) : wines.filter((w) => !isImported(w));
+  const todo = opts.cellarPass || opts.includeImports ? wines.filter((w) => !w.archived_at) : wines.filter((w) => !isImported(w));
   const notValued: string[] = [];
   const unfilled: CellarWine[] = [];
   let done = 0;
@@ -284,7 +291,8 @@ export async function updateCellarIntelBatch(
     while (cursor < todo.length && !opts.signal?.aborted) {
       const w = todo[cursor++];
       try {
-        const { result, filled } = await updateOne(w, opts.currency, !!opts.findLabels, !!opts.cellarPass);
+        const { result, filled, wsDown } = await updateOne(w, opts.currency, !!opts.findLabels, !!opts.cellarPass);
+        if (wsDown) opts.wsDownIds?.push(w.id);
         if (result === 'not-valued') notValued.push(w.id);
         if (result === 'failed') opts.failedIds?.push(w.id);
         if (!filled) unfilled.push(w);

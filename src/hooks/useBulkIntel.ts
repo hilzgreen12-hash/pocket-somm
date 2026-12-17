@@ -72,22 +72,29 @@ export function useBulkIntel(onFinished: () => void, opts?: { findLabels?: boole
     [canRun, tried],
   );
 
-  async function run(batch: CellarWine[]) {
+  async function run(batch: CellarWine[], runOpts?: { includeImports?: boolean; what?: 'values' | 'intel' }) {
     if (!userId) return;
     const controller = new AbortController();
     abortRef.current = controller;
     inFlightRef.current = true;
     setProgress({ done: 0, total: batch.length });
     let unfilled: CellarWine[] = [];
+    const wsDownIds: string[] = [];
+    const failedIds: string[] = [];
+    let crashed = false;
     try {
       unfilled = await updateCellarIntelBatch(batch, {
         userId,
         currency: preferences?.defaultCurrency ?? 'GBP',
         findLabels: opts?.findLabels,
+        includeImports: runOpts?.includeImports,
         onProgress: (done, total) => { if (!controller.signal.aborted) setProgress({ done, total }); },
         signal: controller.signal,
+        wsDownIds,
+        failedIds,
       });
     } catch {
+      crashed = true;
       showAlert({ title: 'Could not finish', body: 'Some wines could not be updated. Please try again.' });
     } finally {
       inFlightRef.current = false;
@@ -96,7 +103,23 @@ export function useBulkIntel(onFinished: () => void, opts?: { findLabels?: boole
       void qc.invalidateQueries({ queryKey: ['bulk-intel-tried', userId] });
       onFinished();
     }
-    if (unfilled.length > 0) showAlert({ title: unfilledText(unfilled) });
+    if (crashed || controller.signal.aborted) return;
+    // Always say how it went (owner, 2026-12-17): what was updated, what
+    // couldn't be, and when Wine-Searcher wasn't answering.
+    const updated = Math.max(0, batch.length - unfilled.length);
+    const lines: string[] = [];
+    if (unfilled.length > 0) lines.push(unfilledText(unfilled));
+    if (failedIds.length > 0) lines.push("Vinster couldn't be reached for some of them — check your connection and try again.");
+    if (wsDownIds.length > 0) {
+      const n = wsDownIds.length;
+      lines.push(`Wine-Searcher isn't answering just now, so the ${n === 1 ? 'value for one wine is' : `values for ${NUMBER_WORDS[n - 1] ?? n} wines are`} Vinster's own estimate. Vinster will ask Wine-Searcher again for ${n === 1 ? 'it' : 'them'} tomorrow.`);
+    }
+    showAlert({
+      title: updated > 0
+        ? `${runOpts?.what === 'values' ? 'Values' : 'Wine Intelligence'} updated for ${updated} ${updated === 1 ? 'wine' : 'wines'}`
+        : `${runOpts?.what === 'values' ? 'Values' : 'Wine Intelligence'} not updated`,
+      body: lines.join('\n\n') || undefined,
+    });
   }
 
   // Confirm, then update the next bunch of `targets`. `action` names the
@@ -114,7 +137,7 @@ export function useBulkIntel(onFinished: () => void, opts?: { findLabels?: boole
       }`,
       buttons: [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Go', onPress: () => void run(batch) },
+        { text: 'Go', onPress: () => void run(batch, { what }) },
       ],
     });
   }
@@ -122,11 +145,15 @@ export function useBulkIntel(onFinished: () => void, opts?: { findLabels?: boole
   // Update these wines now, no confirmation: the screen has already shown the
   // person exactly which wines (the Cellar List's "View and update" list).
   // At most one bunch of BULK_BATCH_SIZE per run.
-  async function runNow(targets: CellarWine[]) {
+  // `includeImports`: the person picked imported wines by hand (Cellar
+  // Statistics' imports list), so they're updated too.
+  async function runNow(targets: CellarWine[], runOpts?: { includeImports?: boolean }) {
     if (!canRun || inFlightRef.current || targets.length === 0) return;
+    // The progress screen shows at once — not only after the allowance check.
+    setProgress({ done: 0, total: Math.min(BULK_BATCH_SIZE, targets.length) });
     const allowance = await bulkAllowance();
-    if (allowance <= 0) { showAllowanceUsed(); return; }
-    void run(targets.slice(0, Math.min(BULK_BATCH_SIZE, allowance)));
+    if (allowance <= 0) { setProgress(null); showAllowanceUsed(); return; }
+    void run(targets.slice(0, Math.min(BULK_BATCH_SIZE, allowance)), runOpts);
   }
 
   // "Save Progress and Exit Update": no further wines start; each wine already

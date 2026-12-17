@@ -357,9 +357,9 @@ export default function CellarStatsScreen() {
   const [intelSheet, setIntelSheet] = useState<'home' | 'imports' | null>(null);
   // Started once the list sheet has closed: iOS can't present the progress
   // pop-up while another modal is still dismissing (bug check, 2026-12-17).
-  const runIntel = (ws: CellarWine[]) => {
+  const runIntel = (ws: CellarWine[], includeImports = false) => {
     setBulkWhat('intel');
-    setTimeout(() => { void bulk.runNow(ws); }, Platform.OS === 'ios' ? 400 : 0);
+    setTimeout(() => { void bulk.runNow(ws, { includeImports }); }, Platform.OS === 'ios' ? 400 : 0);
   };
   const newestUnpricedAt = useMemo(() => wines.reduce<string>((latest, w) => (
     (w.purchase_price == null || w.purchase_price_estimated) && w.created_at > latest ? w.created_at : latest
@@ -749,7 +749,7 @@ export default function CellarStatsScreen() {
       ) : null}
 
       <UpdateIntelSheet visible={intelSheet === 'home'} wines={intelWines} onClose={() => setIntelSheet(null)} onUpdate={runIntel} />
-      <UpdateIntelSheet visible={intelSheet === 'imports'} wines={importsMissing} onClose={() => setIntelSheet(null)} onUpdate={runIntel} />
+      <UpdateIntelSheet visible={intelSheet === 'imports'} wines={importsMissing} onClose={() => setIntelSheet(null)} onUpdate={(ws) => runIntel(ws, true)} />
       <BulkIntelProgress
         progress={bulk.progress}
         title={bulkWhat === 'intel' ? 'Updating drinking windows…' : 'Valuing your cellar…'}
