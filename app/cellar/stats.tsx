@@ -590,7 +590,6 @@ export default function CellarStatsScreen() {
             heading={editorWines.noPurchase.length === 1 ? '1 Wine Missing Purchase Value' : `${editorWines.noPurchase.length} Wines Missing Purchase Values`}
             links={canEdit ? [
               { label: 'View Wines to Update', onPress: openEditor('addPurchasePrices') },
-              { label: 'Add Prices from a Document', onPress: () => router.push('/cellar/import-cellar?source=prices' as any) },
             ] : []}
           />
         ) : null}
@@ -599,6 +598,10 @@ export default function CellarStatsScreen() {
             heading={editorWines.estimatedPurchase.length === 1 ? '1 Estimated Purchase Value' : `${editorWines.estimatedPurchase.length} Estimated Purchase Values`}
             links={canEdit ? [{ label: 'View Wines to Add Precise Purchase Value', onPress: openEditor('reviewEstimatedPurchases') }] : []}
           />
+        ) : null}
+        {/* Its own button, below the purchase bubbles (owner, 2026-12-17). */}
+        {canEdit ? (
+          <MetaLine links={[{ label: 'Add Prices from a Document', onPress: () => router.push('/cellar/import-cellar?source=prices' as any) }]} />
         ) : null}
 
         <View style={styles.headCard}>
