@@ -639,7 +639,7 @@ export default function CellarStatsScreen() {
               <MetaLine
                 heading={editorWines.unvaluable.length === 1 ? "1 Wine Vinster Couldn't Value" : `${editorWines.unvaluable.length} Wines Vinster Couldn't Value`}
                 links={canEdit ? [
-                  ...(targets.unvaluable.length > 0 ? [{ label: 'Auto Update All', onPress: () => startBulk(targets.unvaluable, 'values', 'Auto Update All') }] : []),
+                  // No Auto Update: Vinster already tried — these are filled by hand (owner, 2026-12-17).
                   { label: 'View Wines to Update', onPress: openEditor('addCurrentValues') },
                 ] : []}
               />
