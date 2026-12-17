@@ -714,20 +714,20 @@ export default function ChosenWinesScreen() {
   }
 
   // ---- Folders -------------------------------------------------------------------------
+  // Straight into Edit Folder — no options pop-up first. Delete Folder (and,
+  // for an "Import — <date>" folder, Delete Import & Its Reviews) are in the
+  // editor beneath Save Folder (owner, 2026-12-16).
   function openFilterOptions(f: LibraryFilter) {
-    // An "Import — <date>" folder can also delete every review it brought in —
-    // the clean way to undo an import before re-importing a corrected file.
-    const isImport = /^import\b/i.test(f.name.trim());
-    showAlert({
-      title: f.name,
-      body: 'Edit this folder’s name and wines, or delete it. Deleting the folder keeps your reviews in the list.',
-      buttons: [
-        { text: 'Edit', onPress: () => { setEditingFilter(f); setFilterModalOpen(true); } },
-        { text: 'Delete Folder Only', style: 'destructive', onPress: () => { if (activeCustomId === f.id) setActiveCustomId(null); removeFilter.mutate(f.id); } },
-        ...(isImport ? [{ text: 'Delete Import & Its Reviews', style: 'destructive' as const, onPress: () => confirmDeleteImport(f) }] : []),
-        { text: 'Cancel', style: 'cancel' },
-      ],
-    });
+    setEditingFilter(f);
+    setFilterModalOpen(true);
+  }
+  function deleteEditingFolder() {
+    const f = editingFilter;
+    if (!f) return;
+    if (activeCustomId === f.id) setActiveCustomId(null);
+    removeFilter.mutate(f.id);
+    setFilterModalOpen(false);
+    setEditingFilter(null);
   }
   // The chosen rows an "Import" folder brought in — and ONLY those. A tasting
   // the user later added to an imported card ("+ Add Review" joins its group)
@@ -1197,9 +1197,16 @@ export default function ChosenWinesScreen() {
 
       <LibraryFilterModal
         visible={filterModalOpen}
-        title={editingFilter ? 'Edit folder' : 'New folder'}
+        title={editingFilter ? 'Edit Folder' : 'New Folder'}
         itemNoun="wines"
         nounLabel="folder"
+        nameLabel="Folder Title"
+        goldLabels
+        onDelete={editingFilter ? deleteEditingFolder : undefined}
+        deleteBody="The folder is removed; its reviews stay in Your Wine Reviews, by date."
+        extraDelete={editingFilter && /^import\b/i.test(editingFilter.name.trim())
+          ? { label: 'Delete Import & Its Reviews', onPress: () => { const f = editingFilter; setFilterModalOpen(false); setEditingFilter(null); setTimeout(() => confirmDeleteImport(f), 400); } }
+          : undefined}
         items={filterItems}
         searchPlaceholder="Search by name, region, grape, place or venue"
         initialName={editingFilter?.name}

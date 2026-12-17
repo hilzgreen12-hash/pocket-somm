@@ -34,12 +34,14 @@ interface Props {
   nameLabel?: string;
   goldLabels?: boolean;
   onDelete?: () => void;
+  deleteBody?: string;                                  // the delete confirmation's text
+  extraDelete?: { label: string; onPress: () => void }; // a second destructive option (e.g. an import's reviews)
   searchPlaceholder?: string;
 }
 
 // Shared create/edit sheet for a bespoke library filter: name it, tick the
 // items that belong to it. Used by the Label + Lineup libraries.
-export function LibraryFilterModal({ visible, title, itemNoun, nounLabel = 'filter', items, initialName, initialSelected, saving, onSave, onClose, searchPlaceholder, nameLabel, goldLabels, onDelete }: Props) {
+export function LibraryFilterModal({ visible, title, itemNoun, nounLabel = 'filter', items, initialName, initialSelected, saving, onSave, onClose, searchPlaceholder, nameLabel, goldLabels, onDelete, deleteBody, extraDelete }: Props) {
   const [name, setName] = useState(initialName ?? '');
   const [selected, setSelected] = useState<Set<string>>(new Set(initialSelected ?? []));
   const [search, setSearch] = useState('');
@@ -150,16 +152,14 @@ export function LibraryFilterModal({ visible, title, itemNoun, nounLabel = 'filt
           <TouchableOpacity style={[styles.saveBtn, !canSave && styles.saveBtnDisabled]} disabled={!canSave} onPress={() => onSave(name.trim(), Array.from(selected))} activeOpacity={0.85}>
             <Text style={styles.saveBtnText}>{saving ? 'Saving…' : `Save ${nounLabel}`}</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.cancelBtn} onPress={onClose}>
-            <Text style={styles.cancelText}>Cancel</Text>
-          </TouchableOpacity>
-          {/* Editing an existing one: delete it from here (the old options pop-up is gone). */}
+          {/* Editing an existing one: Delete sits beneath Save and above Cancel
+              (owner, 2026-12-16); it removes only the folder — its contents stay. */}
           {onDelete ? (
             <TouchableOpacity
-              style={styles.cancelBtn}
+              style={styles.deleteBtn}
               onPress={() => showAlert({
                 title: `Delete this ${nounLabel}?`,
-                body: `The ${nounLabel} is removed; everything in it stays in your list.`,
+                body: deleteBody ?? `The ${nounLabel} is removed; everything in it stays in your list.`,
                 buttons: [
                   { text: `Delete ${nounLabel[0].toUpperCase()}${nounLabel.slice(1)}`, style: 'destructive', onPress: onDelete },
                   { text: 'Cancel', style: 'cancel' },
@@ -169,6 +169,14 @@ export function LibraryFilterModal({ visible, title, itemNoun, nounLabel = 'filt
               <Text style={styles.deleteText}>Delete {nounLabel[0].toUpperCase()}{nounLabel.slice(1)}</Text>
             </TouchableOpacity>
           ) : null}
+          {extraDelete ? (
+            <TouchableOpacity style={styles.deleteBtn} onPress={extraDelete.onPress}>
+              <Text style={styles.deleteText}>{extraDelete.label}</Text>
+            </TouchableOpacity>
+          ) : null}
+          <TouchableOpacity style={styles.cancelBtn} onPress={onClose}>
+            <Text style={styles.cancelText}>Cancel</Text>
+          </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -186,7 +194,8 @@ const styles = StyleSheet.create({
   searchInput: { borderWidth: 1, borderColor: colors.border, borderRadius: 8, paddingHorizontal: spacing.md, paddingVertical: 8, fontSize: 15, fontFamily: fonts.bodyRegular, color: colors.text, backgroundColor: colors.surface, marginBottom: spacing.sm },
   pickHint: { fontFamily: fonts.bodySemibold, fontSize: 12, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: spacing.xs },
   goldHint: { color: colors.gold },
-  deleteText: { fontFamily: fonts.bodyRegular, fontSize: 14, color: colors.textMuted, textDecorationLine: 'underline' },
+  deleteBtn: { alignItems: 'center', paddingVertical: spacing.sm, marginTop: spacing.xs },
+  deleteText: { fontFamily: fonts.bodySemibold, fontSize: 15, color: '#E8A0A0', textDecorationLine: 'underline' },
   empty: { fontFamily: fonts.bodyItalic, fontSize: 14, color: colors.textMuted, paddingVertical: spacing.md, textAlign: 'center' },
   list: { maxHeight: 320, marginBottom: spacing.md },
   itemRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border },
