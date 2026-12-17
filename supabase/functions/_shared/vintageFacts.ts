@@ -339,3 +339,39 @@ export async function recordIdentifiedWine(w: {
     console.error('vintageFacts: vintage upsert failed', e instanceof Error ? e.message : e);
   }
 }
+
+// Vinster's OWN evidence that a wine is real (owner, 2026-12-17: when
+// Wine-Searcher is down, Wine Intel must fall back on Vinster's database rather
+// than give up). Only trustworthy evidence counts — never an AI-added
+// "plausible" catalogue row on its own, so an earlier mistaken identification
+// can't confirm itself:
+//   • a catalogue entry that is verified, hand-curated (seed) or confirmed by a
+//     web page Vinster's research cited;
+//   • a vintage record whose score came from Wine-Searcher;
+//   • an earlier Wine Intel card that Wine-Searcher had verified.
+// Returns grounding text for the prompt, or null when there's no such evidence.
+export async function databaseEvidence(key: string, vintage: string | null): Promise<string | null> {
+  if (!key) return null;
+  const lines: string[] = [];
+  try {
+    const { data: row } = await admin.from('wines_catalog')
+      .select('producer, wine_name, region, grape, style, verification_status, verified_source, source')
+      .eq('search_key', key).neq('verification_status', 'implausible').maybeSingle();
+    const r = row as { producer: string; wine_name: string | null; region: string | null; grape: string | null; style: string | null; verification_status: string; verified_source: string | null; source: string | null } | null;
+    if (r && (r.verification_status === 'verified' || r.source === 'seed' || ['web-search', 'web-page'].includes(r.verified_source ?? ''))) {
+      lines.push(`Vinster's catalogue lists it as a real wine: ${[r.producer, r.wine_name].filter(Boolean).join(' ')}${r.region ? `, ${r.region}` : ''}${r.grape ? ` (${r.grape})` : ''}${r.style ? `, ${r.style}` : ''}.`);
+    }
+    if (vintage) {
+      const { data: f } = await admin.from('wine_vintage_facts')
+        .select('critic_score, score_source, drink_from, drink_to').eq('search_key', key).eq('vintage', vintage).maybeSingle();
+      const facts = f as { critic_score: number | null; score_source: string | null; drink_from: number | null; drink_to: number | null } | null;
+      if (facts?.score_source === 'wine-searcher') {
+        lines.push(`Wine-Searcher previously recorded this vintage${facts.critic_score != null ? ` at ${facts.critic_score}/100` : ''}${facts.drink_from != null ? `, drinking window ${facts.drink_from}–${facts.drink_to ?? '?'}` : ''}.`);
+      }
+    }
+    const { data: cards } = await admin.from('wine_intel_cache')
+      .select('cache_key').like('cache_key', `${key}|%`).eq('result->>verified', 'true').limit(1);
+    if ((cards ?? []).length) lines.push('Wine-Searcher has listed this wine before (an earlier Vinster card was verified against it).');
+  } catch { /* no evidence */ }
+  return lines.length ? lines.join(' ') : null;
+}

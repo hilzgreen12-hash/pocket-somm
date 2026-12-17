@@ -1,5 +1,5 @@
 import Anthropic from 'npm:@anthropic-ai/sdk';
-import { resolveCatalogKey, vintageKey, readVintageFacts, recordIdentifiedWine, verifiedProducerWines, verifiedBrandWines, webLookupConfirmed, webResearchGuidance } from '../_shared/vintageFacts.ts';
+import { resolveCatalogKey, vintageKey, readVintageFacts, recordIdentifiedWine, verifiedProducerWines, verifiedBrandWines, webLookupConfirmed, webResearchGuidance, databaseEvidence } from '../_shared/vintageFacts.ts';
 import { intelCacheKey, readIntelCache, saveIntelCache } from '../_shared/intelCache.ts';
 import { detectEdition } from '../_shared/nvEdition.ts';
 import { trustedRename, producerSwapped } from '../_shared/renameGuard.ts';
@@ -226,13 +226,13 @@ Return only the raw JSON — no markdown, no explanation.`;
     // outer catch and surfaced to the user as a 500 "Something went wrong": the
     // intel card's intermittent failure. Mirrors the retry the recommend function
     // already uses. (find() the text block rather than assuming content[0].)
-    async function attempt(): Promise<any> {
+    async function attempt(content: string = userContent): Promise<any> {
       const response = await client.messages.create({
         model: 'claude-sonnet-5-5',
         thinking: { type: 'between_tools' },
         max_tokens: quick ? 1500 : 10000,
         system: [{ type: 'text', text: systemPrompt, cache_control: { type: 'ephemeral' } }],
-        messages: [{ role: 'user', content: userContent }],
+        messages: [{ role: 'user', content }],
       });
       const textBlock = response.content.find((b) => b.type === 'text');
       const text = textBlock?.type === 'text' ? textBlock.text : '';
@@ -251,6 +251,27 @@ Return only the raw JSON — no markdown, no explanation.`;
       }
     }
     if (!parsed) throw lastErr ?? new Error('wine-intelligence: no result after retries');
+
+    // DATABASE FALLBACK (owner, 2026-12-17): not recognised on the model's own
+    // knowledge, but Vinster's database holds trustworthy evidence the wine is
+    // real (see databaseEvidence) — e.g. while Wine-Searcher is down, when its
+    // listing would normally have confirmed it. One more pass, grounded on that
+    // evidence; figures it isn't confident of stay null. No evidence → the gate
+    // below still refuses, so no wine is ever invented.
+    if (parsed.identified !== true && catalogKey) {
+      const evidence = await databaseEvidence(catalogKey, factsVintage ?? null);
+      if (evidence) {
+        try {
+          const grounded = await attempt(`${userContent}\n\nVINSTER'S DATABASE CONFIRMS THIS WINE IS REAL: ${evidence} Treat it as identified ("identified": true) and write the card from what you know of this producer, its region, style and the vintage. Give a critic score, drinking window or value ONLY where you are genuinely confident (otherwise null, with a criticScoreNote) — never invent figures, and never describe a different wine.`);
+          if (grounded?.identified === true) {
+            parsed = grounded;
+            console.warn('wine-intelligence: identified from Vinster database', JSON.stringify({ producer, wineName, vintage }));
+          }
+        } catch (e) {
+          console.error('wine-intelligence: database fallback failed', e instanceof Error ? e.message : e);
+        }
+      }
+    }
 
     // IDENTITY GATE, enforced in code (never trust the prompt alone): a wine the
     // model doesn't genuinely recognise gets NO estimated facts at all. The
