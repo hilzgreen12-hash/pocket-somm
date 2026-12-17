@@ -1,4 +1,5 @@
 import { tidyWineRegion } from './regionFormat';
+import { wineNameParts } from './wineHeader';
 
 // Canonical one-line wine title: Producer · Wine Name · Region · Vintage.
 //
@@ -15,7 +16,7 @@ export function formatWineTitle(parts: {
   vintage?: string | number | null;
 }): string {
   const vint = parts.vintage != null && String(parts.vintage).trim() ? String(parts.vintage).trim() : null;
-  return [parts.producer, parts.wineName, tidyWineRegion(parts.region), vint]
+  return [...wineNameParts(parts.producer, parts.wineName), tidyWineRegion(parts.region), vint]
     .map((s) => (s == null ? '' : String(s).trim()))
     .filter((s) => s.length > 0)
     .join(' · ');

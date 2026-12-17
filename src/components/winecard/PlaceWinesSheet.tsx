@@ -11,6 +11,7 @@ import { showAlert } from '../AppAlert';
 import type { CellarWine, WineRack, StorageLocation } from '../../types/wine';
 import { colors, spacing } from '../../constants/theme';
 import { fonts } from '../../constants/fonts';
+import { wineNameParts } from '../../utils/wineHeader';
 
 // "Placing Wines": spread a wine's not-yet-placed bottles across home storage
 // with +/- counters. Vinster picks the free slots (racks/fridges: first empty
@@ -139,7 +140,7 @@ export function PlaceWinesSheet({ visible, onClose, wine, available, racks, bins
     void loadDests();
   }
 
-  const wineName = [wine.producer, wine.wine_name !== wine.producer ? wine.wine_name : null, wine.vintage].filter(Boolean).join(' ');
+  const wineName = [...wineNameParts(wine.producer, wine.wine_name), wine.vintage].filter(Boolean).join(' ');
 
   return (
     <Modal visible={visible && focused} transparent animationType="fade" onRequestClose={onClose}>

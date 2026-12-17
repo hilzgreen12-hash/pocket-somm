@@ -36,7 +36,7 @@ import { colors, spacing } from '../constants/theme';
 import { fonts } from '../constants/fonts';
 import { isoToYmd, todayYmd, ymdToIso } from '../utils/reviewDate';
 import { noteHappyMoment } from '../services/ratingPrompt';
-import { wineHeaderLine } from '../utils/wineHeader';
+import { wineHeaderLine, wineNameParts } from '../utils/wineHeader';
 import { formatVisitDate } from '../utils/restaurantReview';
 import { matchesWineSearch } from '../utils/wineIdentity';
 import { launchCamera, launchImageLibrary } from '../utils/imagePicker';
@@ -690,7 +690,7 @@ export function RestaurantReviewModal({
     note,
     ratings: { overall, food, service, wineList, value, atmosphere, glassware },
     photoPath: restaurantPhotoPath ?? null,
-    wines: (wines ?? []).map((w) => [w.producer, w.wineName, w.vintage].filter(Boolean).join(' ')),
+    wines: (wines ?? []).map((w) => [...wineNameParts(w.producer, w.wineName), w.vintage].filter(Boolean).join(' ')),
   });
   function handleCommunity() {
     const title = restaurantName.trim() || 'This restaurant';

@@ -19,6 +19,7 @@ import { generatePairings, prepareImageBase64, scanLabel } from '../../src/api/l
 import type { CellarWine } from '../../src/types/wine';
 import { colors, spacing } from '../../src/constants/theme';
 import { fonts } from '../../src/constants/fonts';
+import { wineNameParts } from '../../src/utils/wineHeader';
 
 const DIETARY_OPTIONS = ['None', 'Vegetarian', 'Vegan', 'Pescatarian', 'Other'];
 const ALLERGY_OPTIONS = ['None', 'Nut Free', 'Dairy Free', 'Gluten Free', 'Other'];
@@ -345,7 +346,7 @@ export default function ReviewRequirementsScreen() {
                   <ScrollView style={{ maxHeight: 360 }} keyboardShouldPersistTaps="handled">
                     {cellarResults.map((cw) => (
                       <TouchableOpacity key={cw.id} style={styles.pickerRow} onPress={() => handleSelectCellarWine(cw)} activeOpacity={0.7}>
-                        <Text style={styles.pickerWine} numberOfLines={2}>{[cw.producer, cw.wine_name, cw.vintage].filter(Boolean).join(' · ')}</Text>
+                        <Text style={styles.pickerWine} numberOfLines={2}>{[...wineNameParts(cw.producer, cw.wine_name), cw.vintage].filter(Boolean).join(' · ')}</Text>
                         {cw.region ? <Text style={styles.pickerRegion} numberOfLines={1}>{cw.region}</Text> : null}
                       </TouchableOpacity>
                     ))}
@@ -408,7 +409,7 @@ export default function ReviewRequirementsScreen() {
   }
 
   const chosenWineLine = wineDetailsConfirmed
-    ? [wineDetailsConfirmed.producer, wineDetailsConfirmed.wineName, wineDetailsConfirmed.vintage].filter(Boolean).join(' ')
+    ? [...wineNameParts(wineDetailsConfirmed.producer, wineDetailsConfirmed.wineName), wineDetailsConfirmed.vintage].filter(Boolean).join(' ')
     : '';
 
   return (

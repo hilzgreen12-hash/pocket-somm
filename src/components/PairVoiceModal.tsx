@@ -22,6 +22,7 @@ import {
 import { colors } from '../constants/theme';
 import { fonts } from '../constants/fonts';
 import { perBottle } from '../utils/bottleValue';
+import { wineNameParts } from '../utils/wineHeader';
 
 // "Ask Vinster" on the Pair tab — a guided chat (design: the Voice Command Pair
 // canvas, locked 2026-11-04). Three conversations:
@@ -34,7 +35,7 @@ const RANKS = ['Top pick', 'Runner up', 'Wildcard'];
 const COST_Q = 'Lastly, do you have a cost per bottle in mind? I will use Wine Searcher to compare market values';
 
 function cellarName(w: CellarWine): string {
-  return [w.producer, w.wine_name, w.vintage].filter(Boolean).join(' · ') || w.wine_name || 'Wine';
+  return [...wineNameParts(w.producer, w.wine_name), w.vintage].filter(Boolean).join(' · ') || w.wine_name || 'Wine';
 }
 function cellarPrice(w: CellarWine): string | null {
   if (w.estimated_value == null) return null;
@@ -193,7 +194,7 @@ export function PairVoiceModal({ visible, onClose, startWith, presetWine }: { vi
   const runDishForWine = () => start(async () => {
     chat.hear('A dish for my wine');
     const preset = presetWine?.producer ? presetWine : null;
-    const presetLabel = preset ? [preset.producer, preset.wineName, preset.vintage && preset.vintage !== 'NV' ? preset.vintage : null].filter(Boolean).join(' ') : '';
+    const presetLabel = preset ? [...wineNameParts(preset.producer, preset.wineName), preset.vintage && preset.vintage !== 'NV' ? preset.vintage : null].filter(Boolean).join(' ') : '';
     if (preset) chat.say(`We're pairing ${presetLabel}.`);
     const wineSaid = preset ? presetLabel : await chat.ask('Which wine are we pairing?', 'ie. Domaine Jamet Côte-Rôtie 2015', 'wine', [
       ...(wines.length ? [{ label: 'Or choose from my cellar', onPress: () => setCellarPickerOpen(true) }] : []),
@@ -265,7 +266,7 @@ export function PairVoiceModal({ visible, onClose, startWith, presetWine }: { vi
               <ResultRow key={s.id} first={i === 0}
                 rank={`Saved ${new Date(s.saved_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`}
                 name={s.pairings?.[0]?.dishName ?? 'Recipe'}
-                why={`Paired with ${[s.wine?.producer, s.wine?.wineName, s.wine?.vintage].filter(Boolean).join(' ')}`}
+                why={`Paired with ${[...wineNameParts(s.wine?.producer, s.wine?.wineName), s.wine?.vintage].filter(Boolean).join(' ')}`}
                 onPress={() => { onClose(); router.push(`/chef/recipe-full?sessionId=${s.id}` as any); }} />
             ))}
           </View>,

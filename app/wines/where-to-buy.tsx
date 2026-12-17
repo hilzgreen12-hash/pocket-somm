@@ -8,6 +8,7 @@ import {
 import { WineCardThumb } from '../../src/components/WineCardThumb';
 import { colors, spacing } from '../../src/constants/theme';
 import { fonts } from '../../src/constants/fonts';
+import { wineNameParts } from '../../src/utils/wineHeader';
 
 const fmtDay = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -28,7 +29,7 @@ export default function WhereToBuyListScreen() {
     <View style={styles.row}>
       <WineCardThumb producer={w.producer} wineName={w.wine_name} fallbackText={w.wine_name ?? w.producer ?? ''} style={styles.thumb} />
       <View style={styles.rowMain}>
-        <Text style={styles.name} numberOfLines={2}>{[w.producer, w.wine_name].filter(Boolean).join(' ') || w.wine_name}</Text>
+        <Text style={styles.name} numberOfLines={2}>{[...wineNameParts(w.producer, w.wine_name)].filter(Boolean).join(' ') || w.wine_name}</Text>
         <Text style={styles.meta} numberOfLines={1}>{[w.vintage, `Searched ${fmtDay(w.tappedAt)}`].filter(Boolean).join(' · ')}</Text>
         <TouchableOpacity onPress={() => openWhereToBuy(w, userId, 'search-list', refreshList)} activeOpacity={0.7}>
           <Text style={styles.link}>Find Merchants →</Text>

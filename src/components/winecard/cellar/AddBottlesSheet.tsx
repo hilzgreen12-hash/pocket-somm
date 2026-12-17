@@ -5,6 +5,7 @@ import { StoragePickerSheet, DestinationRow, DestinationSeparator, BottleCountPr
 import type { CellarWine } from '../../../types/wine';
 import type { MoveDestination, WineCardData } from './useWineCardData';
 import type { BottleActions } from './useBottleActions';
+import { wineNameParts } from '../../../utils/wineHeader';
 
 type AddTarget = { kind: 'list' | 'bin' | 'location'; id: string | null; name: string };
 
@@ -20,7 +21,7 @@ export function AddBottlesSheet({ visible, wine, data, actions, onClose }: {
 }) {
   const [target, setTarget] = useState<AddTarget | null>(null);
   const [adding, setAdding] = useState(false);
-  const title = [wine.producer, wine.wine_name !== wine.producer ? wine.wine_name : null, wine.vintage].filter(Boolean).join(' ');
+  const title = [...wineNameParts(wine.producer, wine.wine_name), wine.vintage].filter(Boolean).join(' ');
 
   function pick(dest: MoveDestination) {
     onClose();

@@ -17,7 +17,7 @@ import { PlaceWinesSheet } from '../PlaceWinesSheet';
 import { showAlert } from '../../AppAlert';
 import { WineIntelShareCard } from '../../WineIntelShareCard';
 import { ShareSheet } from '../../ShareSheet';
-import { wineHeaderLine } from '../../../utils/wineHeader';
+import { wineHeaderLine, wineNameParts } from '../../../utils/wineHeader';
 import { NoIntelPrompt } from '../../NoIntelPrompt';
 import { SpiritBadge } from '../../SpiritBadge';
 import { LabelPhotoViewer } from '../../LabelPhotoViewer';
@@ -130,8 +130,7 @@ export function CellarWineCard({ wine, intel, canEdit, cameFromReviews, tappedSl
     { id: 'somm', label: 'Serve' },
   ];
   // A wine named after its producer (e.g. Château Grand-Puy-Lacoste) shows the name once.
-  const nameRepeatsProducer = (wine.wine_name ?? '').trim().toLowerCase() === (wine.producer ?? '').trim().toLowerCase();
-  const wineTitle = [wine.producer, nameRepeatsProducer ? null : wine.wine_name, wine.vintage].filter(Boolean).join(' ');
+  const wineTitle = [...wineNameParts(wine.producer, wine.wine_name), wine.vintage].filter(Boolean).join(' ');
 
   function openEdit() {
     router.push(`/cellar/edit-wine/${wine.id}`);
@@ -308,8 +307,7 @@ export function CellarWineCard({ wine, intel, canEdit, cameFromReviews, tappedSl
         await shareResult(uri, { sharerName: sharerNameFrom(session), message: vinsterSharedLead(sharerNameFrom(session), 'Wine Intelligence') });
         return;
       }
-      const sameName = wine.wine_name?.trim().toLowerCase() === wine.producer?.trim().toLowerCase();
-      const header = (sameName ? [wine.producer, wine.vintage] : [wine.producer, wine.wine_name, wine.vintage]).filter(Boolean).join(' ');
+      const header = [...wineNameParts(wine.producer, wine.wine_name), wine.vintage].filter(Boolean).join(' ');
       const stats = [
         wine.critic_score != null ? `Critic score: ${wine.critic_score} pts` : null,
         drinkingWindow ? `Drinking window: ${drinkingWindow}` : null,
@@ -382,6 +380,8 @@ export function CellarWineCard({ wine, intel, canEdit, cameFromReviews, tappedSl
               onRangeWine={(name, tier) => setRangeNote({ name, tier })}
               afterHistory={<ArchiveBottlesCard data={data} canEdit={canEdit} returning={returnToCellar.returning} onReturn={() => returnToCellar.start(data.archiveLine)} />}
             />
+            {/* Archived (drunk) bottles: buy it again (owner, 2026-12-17). */}
+            <FindInMarketRow producer={wine.producer} wineName={wine.wine_name} vintage={wine.vintage} region={wine.region} bottleSizeMl={wine.bottle_size_ml} source="wine-card" style={{ alignSelf: 'stretch', marginTop: 8 }} />
             {canEdit ? (
               <TouchableOpacity style={[s.exportBtn, s.archivedDeleteBtn, { borderColor: ARCHIVED.espresso }, actions.working && s.buttonDisabled]} onPress={() => confirmDelete(wine.quantity)} disabled={actions.working}>
                 <Text style={[s.exportBtnText, { color: ARCHIVED.espresso }]}>Delete Wine From Your Records</Text>
@@ -436,10 +436,6 @@ export function CellarWineCard({ wine, intel, canEdit, cameFromReviews, tappedSl
             {/* Share Result → the Share pop-up: Share to Community (the review,
                 when opened from Your Wine Reviews) and Share externally. */}
             {/* A single Share row, matching Wine Intel's foot (Idea B, board 4). */}
-            {/* Archived (drunk) bottles: buy it again (owner, 2026-12-17). */}
-            {isArchived ? (
-              <FindInMarketRow producer={wine.producer} wineName={wine.wine_name} vintage={wine.vintage} region={wine.region} bottleSizeMl={wine.bottle_size_ml} source="wine-card" style={{ alignSelf: 'stretch', marginTop: 8 }} />
-            ) : null}
             <View style={{ alignSelf: 'stretch', marginTop: 8 }}>
               <IconRow icon="share-social-outline" title={sharing ? 'Preparing…' : 'Share Result'} subtitle="Send this Wine Intel to a friend" onPress={() => setShareSheetOpen(true)} disabled={sharing} />
             </View>
@@ -475,7 +471,7 @@ export function CellarWineCard({ wine, intel, canEdit, cameFromReviews, tappedSl
       <DrinkingWindowSheet
         visible={windowSheetOpen}
         onClose={() => setWindowSheetOpen(false)}
-        wineName={[wine.producer, wine.wine_name !== wine.producer ? wine.wine_name : null, wine.vintage].filter(Boolean).join(' ')}
+        wineName={[...wineNameParts(wine.producer, wine.wine_name), wine.vintage].filter(Boolean).join(' ')}
         from={wine.drinking_window_from}
         to={wine.drinking_window_to}
         fallbackStatus={wine.drinking_window_status}

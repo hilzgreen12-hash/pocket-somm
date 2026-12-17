@@ -33,6 +33,7 @@ import type { CellarWine } from '../types/wine';
 import { colors } from '../constants/theme';
 import { fonts } from '../constants/fonts';
 import { DictationSwirl } from './DictationSwirl';
+import { wineNameParts } from '../utils/wineHeader';
 
 const MARK = require('../../assets/vinster-mark.png');
 
@@ -51,11 +52,11 @@ type Place = { key: string; name: string; label: string; route: string; count: n
 // "Producer · Wine · 1999" for lists and cards.
 function wineLabel(w: CellarWine | undefined): string {
   if (!w) return 'this wine';
-  return [w.producer, w.wine_name, w.vintage].filter(Boolean).join(' · ');
+  return [...wineNameParts(w.producer, w.wine_name), w.vintage].filter(Boolean).join(' · ');
 }
 // "Producer Wine 1999" for sentences.
 function wineName(w: CellarWine): string {
-  return [w.producer, w.wine_name, w.vintage].filter(Boolean).join(' ');
+  return [...wineNameParts(w.producer, w.wine_name), w.vintage].filter(Boolean).join(' ');
 }
 
 // "Two bottles" in done lines (numbers above twelve stay as digits).
@@ -631,7 +632,7 @@ export function CellarCommandModal({ visible, onClose, locationName, hereWineIds
     if (home < 1) throw new Error(`Every bottle of ${wineName(wine)} is in external storage.`);
     const count = Math.min(home, result?.quantity ?? home);
     const before = await placesFor(wine);
-    const title = [wine.producer, wine.wine_name].filter(Boolean).join(' ');
+    const title = [...wineNameParts(wine.producer, wine.wine_name)].filter(Boolean).join(' ');
 
     // To the Full Cellar List: UNPLACE the bottles. The quantity is unchanged —
     // they don't leave the cellar, just their spot.
@@ -690,7 +691,7 @@ export function CellarCommandModal({ visible, onClose, locationName, hereWineIds
     if (archived < 1) throw new Error('That wine is no longer in your cellar. Pull to refresh and try again.');
     finish({
       action: 'archive',
-      wine: [wine.producer, wine.wine_name].filter(Boolean).join(' '),
+      wine: [...wineNameParts(wine.producer, wine.wine_name)].filter(Boolean).join(' '),
       line: `Wine Archived. ${bottlesOf(archived, wineName(wine))} moved to Your Cellar Archive.`,
       viewLabel: 'View in Your Cellar Archive',
       viewRoute: '/cellar/list?archived=1',
@@ -712,7 +713,7 @@ export function CellarCommandModal({ visible, onClose, locationName, hereWineIds
     }
     finish({
       action: 'delete',
-      wine: [wine.producer, wine.wine_name].filter(Boolean).join(' '),
+      wine: [...wineNameParts(wine.producer, wine.wine_name)].filter(Boolean).join(' '),
       line: `Deleted. ${bottlesOf(count, wineName(wine))} removed from your records.`,
       viewLabel: 'View your Cellar List',
       viewRoute: '/cellar/list',
@@ -797,8 +798,8 @@ export function CellarCommandModal({ visible, onClose, locationName, hereWineIds
       if (!addCaseId) await updateCellarWine(addedId, { awaiting_placement: true, awaiting_placement_unit_id: locationId });
     }
 
-    const label = [a.producer, a.wineName, a.vintage].filter(Boolean).join(' ') || name;
-    const title = [a.producer, a.wineName].filter(Boolean).join(' ') || name;
+    const label = [...wineNameParts(a.producer, a.wineName), a.vintage].filter(Boolean).join(' ') || name;
+    const title = [...wineNameParts(a.producer, a.wineName)].filter(Boolean).join(' ') || name;
     if (!unitId && !locationId) {
       // Added to the cellar list; now ask where to place them (or leave them).
       invalidateCellarViews(qc);
@@ -974,7 +975,7 @@ export function CellarCommandModal({ visible, onClose, locationName, hereWineIds
       return (
         <View style={qs.card}>
           <Text style={qs.cardAction}>Add</Text>
-          <Text style={qs.cardWine}>{[a?.producer, a?.wineName, a?.vintage].filter(Boolean).join(' · ') || 'This wine'}</Text>
+          <Text style={qs.cardWine}>{[...wineNameParts(a?.producer, a?.wineName), a?.vintage].filter(Boolean).join(' · ') || 'This wine'}</Text>
           <Text style={qs.cardLine}>{`${n} ${n === 1 ? 'bottle' : 'bottles'} · ${targetUnit?.name ?? targetLocation?.name ?? 'Your Full Cellar List'}${addCaseId ? ` · ${scopeCases.find((c) => c.id === addCaseId)?.name ?? ''}` : ''}`}</Text>
         </View>
       );

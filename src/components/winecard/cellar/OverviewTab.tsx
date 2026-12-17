@@ -22,6 +22,7 @@ import { useWineCardData, type WineCardData } from './useWineCardData';
 import { bottleSizeCl } from '../../BottleSizePicker';
 import type { WineIntel } from './useWineIntel';
 import type { ProducerRangeState } from './useProducerRange';
+import { wineNameParts } from '../../../utils/wineHeader';
 
 // Where the market value came from (tapped from the facts bar).
 function showValueSource(wine: CellarWine) {
@@ -46,7 +47,7 @@ function showValueSource(wine: CellarWine) {
 // the bottle line whose reviews to open, when it isn't the card's own (an
 // archived bottle's reviews live on its cellar line).
 export function reviewHrefs(wine: CellarWine, reviewRow: CellarWine = wine) {
-  const title = [wine.producer, wine.wine_name, wine.vintage].filter(Boolean).join(' ') || wine.wine_name || 'this wine';
+  const title = [...wineNameParts(wine.producer, wine.wine_name), wine.vintage].filter(Boolean).join(' ') || wine.wine_name || 'this wine';
   const back = `&backTo=${encodeURIComponent(`/cellar/${wine.id}`)}${wine.archived_at ? `&savedToast=${encodeURIComponent(title)}` : ''}`;
   return {
     open: `/wines/chosen?openCellarReview=${reviewRow.id}${back}`,

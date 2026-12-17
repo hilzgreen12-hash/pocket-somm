@@ -20,6 +20,7 @@ import { RecipeNotesModal } from '../../src/components/RecipeNotesModal';
 import { latestRecipeNote } from '../../src/utils/recipeNotes';
 import { uploadSharedPdf } from '../../src/api/sharedFiles';
 import { captureRef } from 'react-native-view-shot';
+import { wineNameParts } from '../../src/utils/wineHeader';
 
 // Full-screen "artifact" view of a single pairing — the surface users
 // hand to friends as a PDF (Export). Designed to feel like a recipe
@@ -184,7 +185,7 @@ export default function RecipeFullScreen() {
               <Text style={styles.actionLink}>{userNotes ? '+ VIEW NOTES' : '+ ADD NOTES'}</Text>
             </TouchableOpacity>
           ) : null}
-          <ShareSheet visible={shareSheetOpen} heading="Your Recipe" name={pairing?.dishName ?? null} detail={[wine?.producer, wine?.wineName, wine?.vintage].filter(Boolean).join(' ') || null} onShareExternally={askPairingNote} onClose={() => setShareSheetOpen(false)} />
+          <ShareSheet visible={shareSheetOpen} heading="Your Recipe" name={pairing?.dishName ?? null} detail={[...wineNameParts(wine?.producer, wine?.wineName), wine?.vintage].filter(Boolean).join(' ') || null} onShareExternally={askPairingNote} onClose={() => setShareSheetOpen(false)} />
           <TouchableOpacity onPress={() => setShareSheetOpen(true)} disabled={sharing} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
             <Text style={[styles.actionLink, sharing && { opacity: 0.4 }]}>
               {sharing ? 'PREPARING…' : '+ EXPORT'}

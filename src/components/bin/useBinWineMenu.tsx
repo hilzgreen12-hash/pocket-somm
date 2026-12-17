@@ -17,8 +17,9 @@ import { colors, spacing } from '../../constants/theme';
 import { fonts } from '../../constants/fonts';
 import type { CellarWine } from '../../types/wine';
 import type { BinEntry } from '../../hooks/useBinFilters';
+import { wineNameParts } from '../../utils/wineHeader';
 
-const wineTitle = (w: CellarWine) => [w.producer, w.wine_name, w.vintage].filter(Boolean).join(' ');
+const wineTitle = (w: CellarWine) => [...wineNameParts(w.producer, w.wine_name), w.vintage].filter(Boolean).join(' ');
 
 // The long-press menu for a wine in a bin's list — the same verbs as a rack
 // slot, scoped to the cell the bottles are in — plus the pop-ups it opens

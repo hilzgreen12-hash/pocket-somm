@@ -42,7 +42,7 @@ import { ensureConnectionForUpload } from '../../src/utils/connectionGuard';
 import { ensureMediaPermission } from '../../src/utils/mediaPermissions';
 import { isMonthFirstCurrency } from '../../src/utils/vivinoCsv';
 import { regionWithCountry } from '../../src/utils/wineOrigin';
-import { wineHeaderLine } from '../../src/utils/wineHeader';
+import { wineHeaderLine, wineNameParts } from '../../src/utils/wineHeader';
 import { isoToYmd } from '../../src/utils/reviewDate';
 import { normaliseCity } from '../../src/utils/city';
 import { foldAccents } from '../../src/utils/wineIdentity';
@@ -917,7 +917,7 @@ export default function ChosenWinesScreen() {
   async function handleShareReview(card: UnifiedReview) {
     if (reviewShareBusy.current) return;
     // The optional note for the card first; backing out shares nothing.
-    const userNote = await askShareNote({ title: 'Review Note', name: [card.producer, card.wineName, card.vintage].filter(Boolean).join(' ') || 'Your review' });
+    const userNote = await askShareNote({ title: 'Review Note', name: [...wineNameParts(card.producer, card.wineName), card.vintage].filter(Boolean).join(' ') || 'Your review' });
     if (userNote === undefined) return;
     reviewShareBusy.current = true;
     const latest = card.entries[0];

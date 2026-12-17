@@ -7,6 +7,7 @@ import { suggestMarketStyles } from '../../src/api/wineExtras';
 import type { CellarWine } from '../../src/types/wine';
 import { colors, spacing } from '../../src/constants/theme';
 import { fonts } from '../../src/constants/fonts';
+import { wineNameParts } from '../../src/utils/wineHeader';
 
 // Wine card → Serve → Drink Before / After, when nothing suitable is in the
 // cellar: three wine styles to buy from the wider market, each justified and
@@ -21,7 +22,7 @@ export default function ServeMarketScreen() {
     ?? (sp || sw ? ({ id: 'intel', producer: sp ?? null, wine_name: sw ?? sp ?? '', region: sr ?? null, vintage: sv ?? null, grape_variety: sg ?? null, style: null } as unknown as CellarWine) : null);
   const when: 'before' | 'after' = slot === 'after' ? 'after' : 'before';
   const currency = (preferences?.defaultCurrency ?? 'GBP').toUpperCase();
-  const wineLabel = wine ? [wine.producer, wine.wine_name !== wine.producer ? wine.wine_name : null, wine.vintage].filter(Boolean).join(' ') : '';
+  const wineLabel = wine ? [...wineNameParts(wine.producer, wine.wine_name), wine.vintage].filter(Boolean).join(' ') : '';
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['serve-market', wineId ?? null, sp ?? null, sw ?? null, sv ?? null, when, suggested, currency],

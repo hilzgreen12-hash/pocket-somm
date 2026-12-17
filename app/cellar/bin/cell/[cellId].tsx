@@ -34,6 +34,7 @@ import { showAlert } from '../../../../src/components/AppAlert';
 import { colors, spacing } from '../../../../src/constants/theme';
 import { fonts } from '../../../../src/constants/fonts';
 import type { CellarWine } from '../../../../src/types/wine';
+import { wineNameParts } from '../../../../src/utils/wineHeader';
 
 // Editing a wine already in this cell. `quantity` is the bottles in this cell.
 type Draft = {
@@ -46,7 +47,7 @@ type Draft = {
   quantity: number;
 };
 
-const wineTitle = (w: CellarWine) => [w.producer, w.wine_name, w.vintage].filter(Boolean).join(' ');
+const wineTitle = (w: CellarWine) => [...wineNameParts(w.producer, w.wine_name), w.vintage].filter(Boolean).join(' ');
 
 export default function BinCellScreen() {
   const { cellId, add } = useLocalSearchParams<{ cellId: string; add?: string }>();
@@ -217,7 +218,7 @@ export default function BinCellScreen() {
   // Long-press a label → view or change its photo (as on the wine card).
   function openImageMenu(w: CellarWine) {
     showAlert({
-      title: [w.producer, w.wine_name, w.vintage].filter(Boolean).join(' · ') || w.wine_name || 'This wine',
+      title: [...wineNameParts(w.producer, w.wine_name), w.vintage].filter(Boolean).join(' · ') || w.wine_name || 'This wine',
       buttons: [
         ...(w.label_image_path ? [{ text: 'View Image', onPress: () => setViewerWine(w) }] : []),
         ...(canEdit ? [{ text: 'Change Image', onPress: () => void changeWinePhoto(w) }] : []),

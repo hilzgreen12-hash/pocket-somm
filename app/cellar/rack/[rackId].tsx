@@ -27,7 +27,7 @@ import {
 } from '../../../src/services/rackMoves';
 import { todayYmd } from '../../../src/utils/reviewDate';
 import { confirmWineDelete, reviewsOn } from '../../../src/utils/confirmWineDelete';
-import { wineHeaderLine } from '../../../src/utils/wineHeader';
+import { wineHeaderLine, wineNameParts } from '../../../src/utils/wineHeader';
 import { slotKey } from '../../../src/utils/rackSlots';
 import { CellarWinePicker } from '../../../src/components/CellarWinePicker';
 import { ArchiveNoteModal } from '../../../src/components/ArchiveNoteModal';
@@ -877,7 +877,7 @@ export default function RackGridScreen() {
         {pendingWineId && canEdit && (
           <View style={styles.banner}>
             <Text style={styles.bannerText}>
-              Tap an empty slot to place {pendingWine ? [pendingWine.producer, pendingWine.wine_name, pendingWine.vintage].filter(Boolean).join(' · ') : 'this wine'}
+              Tap an empty slot to place {pendingWine ? [...wineNameParts(pendingWine.producer, pendingWine.wine_name), pendingWine.vintage].filter(Boolean).join(' · ') : 'this wine'}
             </Text>
           </View>
         )}

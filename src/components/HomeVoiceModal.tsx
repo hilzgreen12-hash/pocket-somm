@@ -22,6 +22,7 @@ import {
   useChat, ChatSheet, ChatCancelled, Greeting, Starters, Starter, Card, CardLabel, CardBody, Tag,
   ResultRow, GoldLink, DoneButton, ServingSuggestions, chatErrorText, ALT_ANSWER,
 } from './chat/ChatKit';
+import { wineNameParts } from '../utils/wineHeader';
 
 // "Ask Vinster" on Home — a guided chat (design: the Voice Command Mockups
 // canvas, 2026-11-04). Vinster asks one thing at a time; the user speaks or
@@ -35,7 +36,7 @@ const CTX = "Give me some context — what you're eating, the mood, the company 
 const ORDINAL = ['first', 'second', 'third', 'fourth'];
 
 function cellarName(w: CellarWine): string {
-  return [w.producer, w.wine_name, w.vintage].filter(Boolean).join(' · ') || w.wine_name || 'Wine';
+  return [...wineNameParts(w.producer, w.wine_name), w.vintage].filter(Boolean).join(' · ') || w.wine_name || 'Wine';
 }
 // "£48 · Range £40–£55 · Wine-Searcher" from the value stored on the wine.
 function cellarPrice(w: CellarWine): string | null {
@@ -248,7 +249,7 @@ export function HomeVoiceModal({ visible, onClose, startWith, prompt }: { visibl
         const t = chat.token();
         const identity = await chat.working('Looking up that wine…', () => resolveWine(said));
         if (identity) {
-          const label = [identity.producer, identity.wineName, identity.region, identity.vintage].filter(Boolean).join(' · ');
+          const label = [...wineNameParts(identity.producer, identity.wineName), identity.region, identity.vintage].filter(Boolean).join(' · ');
           await chat.working(`Building Wine Intel on ${label}…`, () => openIntel(identity, t),
             'Producer and vintage information, market data, and critic scores', 'This could take a moment, please keep this page open');
           return;

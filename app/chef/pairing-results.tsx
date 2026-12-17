@@ -23,6 +23,7 @@ import { colors, spacing } from '../../src/constants/theme';
 import { fonts } from '../../src/constants/fonts';
 import type { CellarWine } from '../../src/types/wine';
 import { cellarWinesForStyle } from '../../src/utils/cellarStyleMatch';
+import { wineNameParts } from '../../src/utils/wineHeader';
 
 function isPriceBandExample(ex: PriceBandExample | string): ex is PriceBandExample {
   return typeof ex === 'object' && ex !== null && 'priceBand' in ex;
@@ -223,7 +224,7 @@ function GeneralResults({ results, summary, currency, wines }: { results: Genera
             return (
               <View style={styles.cellarFound}>
                 {found.slice(0, 8).map((w) => {
-                  const name = [w.producer, w.wine_name].filter(Boolean).join(' ');
+                  const name = [...wineNameParts(w.producer, w.wine_name)].filter(Boolean).join(' ');
                   return (
                     <TouchableOpacity key={w.id} onPress={() => router.push(`/cellar/${w.id}` as any)} activeOpacity={0.7} style={styles.cellarFoundRow}>
                       <Text style={styles.cellarFoundName} numberOfLines={2}>{name}{w.vintage ? ` ${w.vintage}` : ''}</Text>

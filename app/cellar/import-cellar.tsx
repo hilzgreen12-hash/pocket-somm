@@ -37,6 +37,7 @@ import { confirmBulkShare } from '../../src/services/communityShare';
 import { GATHER_LOCKED, GATHER_LOCKED_OPACITY } from '../../src/constants/features';
 import { CellarPassRequestModal } from '../../src/components/cellarList/CellarPassModals';
 import { CELLAR_PASS_MIN_WINES } from '../../src/api/cellarPass';
+import { wineNameParts } from '../../src/utils/wineHeader';
 
 type Stage = 'capture' | 'sheets' | 'analyzing' | 'review' | 'location' | 'adding' | 'done' | 'reviews-done' | 'prices-review' | 'prices-done' | 'delivery';
 
@@ -1033,7 +1034,7 @@ export default function ImportCellarScreen() {
         }
         const info = mergedInfo.get(live.id);
         mergedInfo.set(live.id, {
-          name: [live.producer, live.wine_name, live.vintage].filter(Boolean).join(' '),
+          name: [...wineNameParts(live.producer, live.wine_name), live.vintage].filter(Boolean).join(' '),
           added: (info?.added ?? 0) + qty,
           base: info?.base ?? (live.quantity ?? 0),
         });
@@ -1540,7 +1541,7 @@ export default function ImportCellarScreen() {
             <TouchableOpacity style={styles.priceRow} onPress={() => setPriceKeep((k) => k.map((v, j) => (j === i ? !v : v)))} activeOpacity={0.7}>
               <Text style={[styles.priceTick, !priceKeep[i] && { opacity: 0.25 }]}>✓</Text>
               <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={[styles.priceName, !priceKeep[i] && { opacity: 0.5 }]}>{[m.wine.producer, m.wine.wine_name, m.wine.vintage].filter(Boolean).join(' ')}</Text>
+                <Text style={[styles.priceName, !priceKeep[i] && { opacity: 0.5 }]}>{[...wineNameParts(m.wine.producer, m.wine.wine_name), m.wine.vintage].filter(Boolean).join(' ')}</Text>
                 <Text style={styles.priceMeta}>{[`${bottleSizeCl(m.wine.bottle_size_ml ?? 750)}cl`, m.replaces].filter(Boolean).join(' · ')}</Text>
                 {m.docName ? <Text style={styles.priceMeta}>On your document: {m.docName}</Text> : null}
               </View>

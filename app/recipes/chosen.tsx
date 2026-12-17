@@ -9,6 +9,7 @@ import { colors, spacing } from '../../src/constants/theme';
 import { fonts } from '../../src/constants/fonts';
 import type { ChosenRecipe } from '../../src/api/chosenRecipes';
 import type { RecipeCollection } from '../../src/api/recipeCollections';
+import { wineNameParts } from '../../src/utils/wineHeader';
 
 const FILTER_ALL = 'ALL';
 const FILTER_UNFILED = 'UNFILED';
@@ -141,7 +142,7 @@ export default function ChosenRecipesScreen() {
           {filteredRecipes.map((r) => {
             const winePairing = r.wine_pairing;
             const wineLine = winePairing
-              ? [winePairing.producer, winePairing.wineName, winePairing.vintage].filter(Boolean).join(' · ')
+              ? [...wineNameParts(winePairing.producer, winePairing.wineName), winePairing.vintage].filter(Boolean).join(' · ')
               : null;
             const locationLine = [r.cooked_at_location, r.city].filter(Boolean).join(' · ');
             const memberCollectionIds = Array.from(membershipMap.get(r.id) ?? []);

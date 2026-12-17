@@ -2,6 +2,7 @@ import { View, Text, TouchableOpacity, Modal } from 'react-native';
 import { s } from './styles';
 import type { CellarWine } from '../../../types/wine';
 import type { WineIntel } from './useWineIntel';
+import { wineNameParts } from '../../../utils/wineHeader';
 
 // "Confirm this wine": the same producer and name is sold as more than one wine
 // (e.g. a Mullineux single-vineyard as both a Syrah and a Chenin Blanc), so
@@ -13,7 +14,7 @@ export function GrapeConfirmModal({ wine, grape }: { wine: CellarWine | undefine
         <View style={s.candSheet}>
           <Text style={s.candTitle}>Confirm this wine</Text>
           <Text style={s.candBody}>
-            {[wine?.producer, wine?.wine_name].filter(Boolean).join(' ')} is made as more than one wine under this name. Which is this? Vinster needs the grape to get the score, value and notes right.
+            {[...wineNameParts(wine?.producer, wine?.wine_name)].filter(Boolean).join(' ')} is made as more than one wine under this name. Which is this? Vinster needs the grape to get the score, value and notes right.
           </Text>
           <View>
             {(grape.variants ?? []).map((gv, i) => {

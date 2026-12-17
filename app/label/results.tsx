@@ -82,6 +82,7 @@ import { colors, spacing } from '../../src/constants/theme';
 import { fonts } from '../../src/constants/fonts';
 import { hasRealInsiderNote } from '../../src/constants/insiderNote';
 import { ShareSheet } from '../../src/components/ShareSheet';
+import { wineNameParts } from '../../src/utils/wineHeader';
 
 // Compact label + colour for the drinking-window stat cell — mirrors the badge
 // above and the cellar wine card, with shorter labels for the tight cell.
@@ -823,7 +824,7 @@ export default function LabelResultsScreen() {
   async function handleShare() {
     if (sharing) return;
     const w = wineDetailsConfirmed;
-    const header = [w?.producer, w?.wineName, w?.vintage].filter((s) => s && String(s).trim()).join(' ');
+    const header = [...wineNameParts(w?.producer, w?.wineName), w?.vintage].filter((s) => s && String(s).trim()).join(' ');
     // The optional note for the card first; backing out shares nothing.
     const userNote = await askShareNote({ title: 'Note', name: header || 'This wine' });
     if (userNote === undefined) return;
@@ -1142,7 +1143,7 @@ export default function LabelResultsScreen() {
   // has none yet; a skeleton arrival (intelLoading) is generating and falls
   // through to the card shell; every other flow needs intel.
   if (notFound && !intelligence) {
-    const asked = [wineDetailsConfirmed?.producer, wineDetailsConfirmed?.wineName, wineDetailsConfirmed?.vintage].filter(Boolean).join(' ');
+    const asked = [...wineNameParts(wineDetailsConfirmed?.producer, wineDetailsConfirmed?.wineName), wineDetailsConfirmed?.vintage].filter(Boolean).join(' ');
     return (
       <MessageScreen
         title="Vinster couldn't find this wine"
@@ -1657,7 +1658,7 @@ export default function LabelResultsScreen() {
       }
       // Named differently (e.g. "Pavillon Rouge 2009" vs "Château Margaux
       // Pavillon Rouge 2009"): show the cellar's name for it and let the user say.
-      const label = [existing.producer, existing.wine_name, existing.vintage].filter(Boolean).join(' ');
+      const label = [...wineNameParts(existing.producer, existing.wine_name), existing.vintage].filter(Boolean).join(' ');
       showAlert({
         title: 'Similar wine in your cellar',
         body: `There is a similar wine in your cellar — is this the same as ${label}? You currently have ${have} bottle${have === 1 ? '' : 's'} of it.`,
@@ -1818,7 +1819,7 @@ export default function LabelResultsScreen() {
       openExisting(existingReview.id);
       return;
     }
-    const label = [wine.producer, wine.wineName, wine.vintage].filter(Boolean).join(' ');
+    const label = [...wineNameParts(wine.producer, wine.wineName), wine.vintage].filter(Boolean).join(' ');
     // Saved to review later but not reviewed yet → ask again; "later" just
     // closes, as it's already waiting in Your Wine Reviews.
     if (existingReview) {
@@ -2273,7 +2274,7 @@ export default function LabelResultsScreen() {
                 <IconRow icon="file-tray-full-outline" title="Save to Your Cellar" subtitle="Add it to your home storage" onPress={() => setAddingToCellar(true)} />
                 <IconRow icon="share-social-outline" title={sharing ? 'Preparing…' : 'Share Result'} subtitle="Send this Wine Intel to a friend" onPress={() => setShareSheetOpen(true)} disabled={sharing} />
               </View>
-              <ShareSheet visible={shareSheetOpen} heading="Your Wine Intel" name={[wine?.producer, wine?.wineName, wine?.vintage].filter(Boolean).join(' ') || null} detail={null} onShareExternally={() => void handleShare()} onClose={() => setShareSheetOpen(false)} />
+              <ShareSheet visible={shareSheetOpen} heading="Your Wine Intel" name={[...wineNameParts(wine?.producer, wine?.wineName), wine?.vintage].filter(Boolean).join(' ') || null} detail={null} onShareExternally={() => void handleShare()} onClose={() => setShareSheetOpen(false)} />
               <Text style={[wc.Small, { textAlign: 'center' }]}>Community notes on this wine · coming soon</Text>
             </View>
           </>
@@ -2446,7 +2447,7 @@ export default function LabelResultsScreen() {
         <WineCardHero
           path={null}
           uri={heroUri}
-          title={[wine.producer, wine.wineName !== wine.producer ? wine.wineName : null, vintageShown].filter(Boolean).join(' ')}
+          title={[...wineNameParts(wine.producer, wine.wineName), vintageShown].filter(Boolean).join(' ')}
           subtitle={[wine.region, (wine.grape ?? '').trim() || intel.grapeVariety].filter(Boolean).join(' · ')}
           chip=""
           onBack={intelGoBack}
@@ -2558,7 +2559,7 @@ export default function LabelResultsScreen() {
       <DrinkingWindowSheet
         visible={windowSheetOpen}
         onClose={() => setWindowSheetOpen(false)}
-        wineName={[wine?.producer, wine?.wineName && wine.wineName !== wine.producer ? wine.wineName : null, wine?.vintage].filter(Boolean).join(' ')}
+        wineName={[...wineNameParts(wine?.producer, wine?.wineName), wine?.vintage].filter(Boolean).join(' ')}
         from={intel.drinkingWindowFrom}
         to={intel.drinkingWindowTo}
         fallbackStatus={intel.drinkingWindowStatus}

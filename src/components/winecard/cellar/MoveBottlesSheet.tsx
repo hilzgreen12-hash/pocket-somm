@@ -8,6 +8,7 @@ import { colors, spacing } from '../../../constants/theme';
 import type { CellarWine } from '../../../types/wine';
 import type { MoveDestination, WineCardData } from './useWineCardData';
 import type { BottleActions } from './useBottleActions';
+import { wineNameParts } from '../../../utils/wineHeader';
 
 // Cellar tab → "Move Bottles": "Moving Wine", the wine, where it is now, how
 // many bottles (only when there's more than one to move), then the home places
@@ -22,7 +23,7 @@ export function MoveBottlesSheet({ visible, wine, data, actions, onClose }: {
   onClose: () => void;
 }) {
   const [hold, setHold] = useState(false);
-  const title = [wine.producer, wine.wine_name !== wine.producer ? wine.wine_name : null, wine.vintage].filter(Boolean).join(' · ');
+  const title = [...wineNameParts(wine.producer, wine.wine_name), wine.vintage].filter(Boolean).join(' · ');
   const maxCount = data.homeBottles;
   const [count, setCount] = useState(maxCount);
   useEffect(() => { if (visible) { setHold(false); setCount(maxCount); } }, [visible, maxCount]);

@@ -23,7 +23,7 @@ import { rackRoomFor } from '../../src/services/rackMoves';
 import { wineNameKey } from '../../src/utils/wineIdentity';
 import { findSameCellarWine } from '../../src/utils/wineMatch';
 import { BottleSizePicker, bottleSizeCl } from '../../src/components/BottleSizePicker';
-import { wineHeaderLine } from '../../src/utils/wineHeader';
+import { wineHeaderLine, wineNameParts } from '../../src/utils/wineHeader';
 import type { CellarWine } from '../../src/types/wine';
 import { showAlert } from '../../src/components/AppAlert';
 import { colors, spacing } from '../../src/constants/theme';
@@ -575,7 +575,7 @@ export default function ScanLineupScreen() {
               {lineupWines.map((b, i) => {
                 const isOn = confirmed.has(i);
                 const isSaved = savedRows.has(i);
-                const name = [b.producer, b.wineName].filter(Boolean).join(' ') || 'Unreadable bottle';
+                const name = [...wineNameParts(b.producer, b.wineName)].filter(Boolean).join(' ') || 'Unreadable bottle';
                 const qty = b.quantity ?? 1;
                 return (
                   <View key={i} style={styles.lineupRow}>

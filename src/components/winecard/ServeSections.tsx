@@ -3,6 +3,7 @@ import type { CellarPick } from '../../utils/wineCardInsights';
 import type { WineServingSuggestion } from '../../types/wine';
 import { colors, spacing } from '../../constants/theme';
 import { fonts } from '../../constants/fonts';
+import { wineNameParts } from '../../utils/wineHeader';
 
 // Serve tab (wine card and Wine Intel), top to bottom: Generate Recipes ·
 // Serving at a Glance · Classic Ingredient Pairings · Complementary Wine Pairings.
@@ -72,7 +73,7 @@ export function CellarPickRow({ found, onOpen, onMarket }: { found: CellarPick |
     <TouchableOpacity style={[s.pickWrap, s.pickRow]} onPress={() => onOpen(w.id)} activeOpacity={0.7}>
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={s.label}>Top Cellar Pick</Text>
-        <Text style={s.pickName} numberOfLines={2}>{[w.producer, w.wine_name, w.vintage].filter(Boolean).join(' ')}</Text>
+        <Text style={s.pickName} numberOfLines={2}>{[...wineNameParts(w.producer, w.wine_name), w.vintage].filter(Boolean).join(' ')}</Text>
         <Text style={s.small}>{[w.region, `${q} ${q === 1 ? 'bottle' : 'bottles'}`].filter(Boolean).join(' · ')}</Text>
       </View>
       <Text style={s.chevron}>›</Text>

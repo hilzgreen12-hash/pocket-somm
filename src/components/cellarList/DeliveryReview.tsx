@@ -12,7 +12,7 @@ import { fetchPlacementsForWines, moveBottlesToLocation, type CellarPlacement } 
 import { moveExternalBottlesHome, type HomeDestination } from '../../services/moveBottles';
 import { looseDocMatch } from '../../utils/docWineMatch';
 import { wineNameKey } from '../../utils/wineIdentity';
-import { wineHeaderLine } from '../../utils/wineHeader';
+import { wineHeaderLine, wineNameParts } from '../../utils/wineHeader';
 import { MoveHomeModal } from './MoveHomeModal';
 import { showAlert } from '../AppAlert';
 import type { CellarImportWine } from '../../api/label';
@@ -93,7 +93,7 @@ export function DeliveryReview({ rows, warning, onChooseAnother }: {
           let lines = byKey.get(k) ?? [];
           let loose = false;
           if (!lines.length) { lines = looseDocMatch({ ...row, bottleSizeMl: row.bottleSizeMl ?? 750 }, cellar); loose = lines.length > 0; }
-          const name = [row.producer, row.wineName].filter(Boolean).join(' ') + (row.vintage ? ` ${row.vintage}` : '');
+          const name = [...wineNameParts(row.producer, row.wineName)].filter(Boolean).join(' ') + (row.vintage ? ` ${row.vintage}` : '');
           if (!lines.length) { missing.push(name.trim() || 'A wine with no name'); continue; }
           const id = lines.map((l) => l.id).sort().join(',');
           const had = found.get(id);

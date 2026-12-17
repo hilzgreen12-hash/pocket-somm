@@ -28,6 +28,7 @@ import { holdingValue } from '../../src/utils/bottleValue';
 import type { CellarWine } from '../../src/types/wine';
 import { CellarPassRequestModal } from '../../src/components/cellarList/CellarPassModals';
 import { fetchMyCellarPass, CELLAR_PASS_MIN_WINES } from '../../src/api/cellarPass';
+import { wineNameParts } from '../../src/utils/wineHeader';
 
 // Cellar Statistics: bottle and region summary, purchase vs current value (with
 // the bulk valuation and the sheets for filling in missing values), the
@@ -261,7 +262,7 @@ function ShareBar({ n, total }: { n: number; total: number }) {
 function WineLine({ wine: w, last }: { wine: CellarWine; last: boolean }) {
   return (
     <TouchableOpacity style={[styles.wineRow, last && styles.wineRowLast]} onPress={() => router.push(`/cellar/${w.id}`)} activeOpacity={0.7}>
-      <Text style={styles.wineName} numberOfLines={1}>{[w.producer, w.wine_name, w.vintage].filter(Boolean).join(' ')}</Text>
+      <Text style={styles.wineName} numberOfLines={1}>{[...wineNameParts(w.producer, w.wine_name), w.vintage].filter(Boolean).join(' ')}</Text>
       <Text style={styles.wineMeta} numberOfLines={1}>
         {[w.region, `${qty(w)} × ${bottleSizeLabel(w.bottle_size_ml ?? 750)}`].filter(Boolean).join(' · ')}
       </Text>

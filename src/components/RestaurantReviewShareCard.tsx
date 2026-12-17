@@ -3,6 +3,7 @@ import { ShareNoteBlock } from './ShareNoteBlock';
 import { View, Text, Image, StyleSheet } from 'react-native';
 import { share } from '../constants/theme';
 import { ShareCardHeader } from './ShareCardHeader';
+import { wineNameParts } from '../utils/wineHeader';
 
 // Branded card for sharing a restaurant visit out of Your Restaurants
 // Reviews. Mirrors WineListShareCard / WineReviewShareCard so the share
@@ -52,7 +53,7 @@ function StarRow({ label, value }: { label: string; value: number | null }) {
 
 function wineRowLine(w: WineRow): string {
   const vintage = w.vintage ? `${w.vintage} ` : '';
-  const parts = [w.producer, w.wineName].filter(Boolean);
+  const parts = [...wineNameParts(w.producer, w.wineName)].filter(Boolean);
   return `${vintage}${parts.join(' · ')}`;
 }
 

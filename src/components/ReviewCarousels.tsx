@@ -13,6 +13,7 @@ import { reviewTotals, type UnifiedReview } from '../utils/reviewModel';
 import { drinkingDateTime } from '../utils/cellarReview';
 import { HOME_TILE, colors, spacing } from '../constants/theme';
 import { fonts } from '../constants/fonts';
+import { wineNameParts } from '../utils/wineHeader';
 
 // Review tab carousels: the latest Wine Reviews and Restaurant Reviews (up to 8
 // each), newest first. Read-only views of the same records the full pages list;
@@ -84,7 +85,7 @@ export function WineReviewsCarousel({ onViewAll }: { onViewAll: () => void }) {
               : <WineCardThumb producer={card.producer} wineName={card.wineName} fallbackText={card.wineName ?? card.producer ?? ''} style={styles.image} />}
           </View>
           <Text style={styles.name} numberOfLines={2} allowFontScaling={false}>
-            {[card.producer, card.wineName && card.wineName !== card.producer ? card.wineName : null, card.vintage].filter(Boolean).join(' ')}
+            {[...wineNameParts(card.producer, card.wineName), card.vintage].filter(Boolean).join(' ')}
           </Text>
           {/* Same average score as the card on Your Wine Reviews. */}
           <Text style={styles.stamp} numberOfLines={1} allowFontScaling={false}>{[fmtDay(card.latestDate), card.averageScore != null ? `${card.averageScore} pts` : null].filter(Boolean).join(' · ')}</Text>

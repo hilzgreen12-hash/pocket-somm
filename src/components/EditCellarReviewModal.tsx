@@ -23,6 +23,7 @@ import { colors, spacing } from '../constants/theme';
 import { fonts } from '../constants/fonts';
 import type { CellarWine } from '../types/wine';
 import { ShareSheet } from './ShareSheet';
+import { wineNameParts } from '../utils/wineHeader';
 
 // What a NEW entry starts with instead of today and a blank place (a review of
 // an archived bottle: the day it was archived, at its Archive Note's place).
@@ -220,7 +221,7 @@ export function EditCellarReviewModal({ wine, visible, onClose, onSaved, editEnt
   async function handleShare() {
     if (!wine || shareBusy.current) return;
     Keyboard.dismiss();
-    const userNote = await askShareNote({ title: 'Review Note', name: [wine.producer, wine.wine_name, wine.vintage].filter(Boolean).join(' ') || 'Your review' });
+    const userNote = await askShareNote({ title: 'Review Note', name: [...wineNameParts(wine.producer, wine.wine_name), wine.vintage].filter(Boolean).join(' ') || 'Your review' });
     if (userNote === undefined) return;
     setShareUserNote(userNote);
     await afterNoteRedraw();
@@ -242,7 +243,7 @@ export function EditCellarReviewModal({ wine, visible, onClose, onSaved, editEnt
         await shareResult(uri, { sharerName: sharerNameFrom(session), message: vinsterSharedLead(sharerNameFrom(session), 'a wine review') });
         return;
       }
-      const header = [wine.producer, wine.wine_name, wine.vintage].filter(Boolean).join(' ');
+      const header = [...wineNameParts(wine.producer, wine.wine_name), wine.vintage].filter(Boolean).join(' ');
       const scoreText = score.trim() ? `\nMy score: ${Math.round(Number(score.trim()))}/100` : '';
       const noteFormatted = reviewNote.trim() ? `\n\n"${reviewNote.trim()}"` : '';
       await Share.share({ message: `${header}${scoreText}${noteFormatted}${VINSTER_TEXT_SHARE_FOOTER}`, title: header });
@@ -296,7 +297,7 @@ export function EditCellarReviewModal({ wine, visible, onClose, onSaved, editEnt
                 {/* No "Edit" here — a cellar wine's identity is already confirmed
                     (edit it from the wine card). Date + location are editable
                     inline in the stamp below. */}
-                <ShareSheet visible={shareSheetOpen} heading="Your Wine Review" name={[wine.producer, wine.wine_name, wine.vintage].filter(Boolean).join(' ') || null} detail={null} onShareExternally={() => void handleShare()} onClose={() => setShareSheetOpen(false)} />
+                <ShareSheet visible={shareSheetOpen} heading="Your Wine Review" name={[...wineNameParts(wine.producer, wine.wine_name), wine.vintage].filter(Boolean).join(' ') || null} detail={null} onShareExternally={() => void handleShare()} onClose={() => setShareSheetOpen(false)} />
                 <TouchableOpacity onPress={() => setShareSheetOpen(true)} disabled={sharing} hitSlop={{ top: 8, bottom: 6, left: 12, right: 12 }} activeOpacity={0.7}>
                   <Text style={[styles.topShareText, sharing && styles.btnDisabled]}>{sharing ? 'Preparing…' : 'Share Review'}</Text>
                 </TouchableOpacity>

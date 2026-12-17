@@ -31,6 +31,7 @@ import { currencySymbol } from '../../src/constants/currency';
 import { colors, spacing } from '../../src/constants/theme';
 import { fonts } from '../../src/constants/fonts';
 import type { CellarWine, WineDetailsComplete } from '../../src/types/wine';
+import { wineNameParts } from '../../src/utils/wineHeader';
 
 export default function LabelConfirmScreen() {
   useKeepAwake();
@@ -388,7 +389,7 @@ export default function LabelConfirmScreen() {
   // "Already in your cellar": add these bottles to that line, keep them as a
   // separate line, or cancel. Same question for the rack and bin adds.
   function askAddToExisting(existing: CellarWine): Promise<'merge' | 'separate' | 'cancel'> {
-    const name = [existing.producer, existing.wine_name !== existing.producer ? existing.wine_name : '', existing.vintage].filter(Boolean).join(' ');
+    const name = [...wineNameParts(existing.producer, existing.wine_name), existing.vintage].filter(Boolean).join(' ');
     const have = existing.quantity ?? 0;
     return new Promise((resolve) => {
       showAlert({

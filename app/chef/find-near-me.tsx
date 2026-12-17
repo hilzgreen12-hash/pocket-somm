@@ -7,6 +7,7 @@ import { openWhereToBuy } from '../../src/api/merchantLinks';
 import { currencySymbol } from '../../src/constants/currency';
 import { colors, spacing } from '../../src/constants/theme';
 import { fonts } from '../../src/constants/fonts';
+import { wineNameParts } from '../../src/utils/wineHeader';
 
 // Find Wine Near Me (Pair → Suggest a Style results, owner 2026-12-07):
 // Vinster Partners' bottles that fit the suggested style first, then
@@ -58,7 +59,7 @@ export default function FindWineNearMeScreen() {
           <>
             {offers.map((o) => (
               <View key={o.stockId} style={styles.offer}>
-                <Text style={styles.offerWine}>{[o.producer, o.wineName].filter(Boolean).join(' ')}</Text>
+                <Text style={styles.offerWine}>{[...wineNameParts(o.producer, o.wineName)].filter(Boolean).join(' ')}</Text>
                 <Text style={styles.offerMeta}>{offerLine(o)}</Text>
                 <Text style={styles.offerMerchant}>{o.merchantName}{o.deliveryNote ? ` · ${o.deliveryNote}` : ''}</Text>
                 <TouchableOpacity style={styles.buyBtn} activeOpacity={0.8} onPress={() => void openPartnerOffer(o, userId, 'pair-style')}>
