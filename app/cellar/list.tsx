@@ -2,7 +2,6 @@ import { showOptions, type AppAlertOption } from '../../src/components/AppAlert'
 import { useLibraryFilters } from '../../src/hooks/useLibraryFilters';
 import type { LibraryFilter } from '../../src/api/libraryFilters';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { canEditCellar } from '../../src/api/cellarContext';
 import { View, Text, ScrollView, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, Modal, TextInput, type ListRenderItem } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -95,7 +94,7 @@ export default function CellarListScreen() {
   const { role, ownerId } = useCellarContext();
   const canEdit = role !== 'view';
   const cellarId = ownerId ?? userId;
-  const { archived, added, add, region, wine } = useLocalSearchParams<{ archived?: string; added?: string; add?: string; region?: string; wine?: string }>();
+  const { archived, added, add, region, wine, imports } = useLocalSearchParams<{ archived?: string; added?: string; add?: string; region?: string; wine?: string; imports?: string }>();
   const isArchiveView = archived === '1';
 
   const { wines, isLoading, isError } = useCellar();
@@ -676,6 +675,9 @@ export default function CellarListScreen() {
     [isArchiveView, filters.missingIntel],
   );
   const [importInfoOpen, setImportInfoOpen] = useState(false);
+  // Cellar Statistics → "Imported wines" with more than 10 to update: the
+  // Cellar Pass pop-up opens here, where the Pass runs.
+  useEffect(() => { if (imports === '1') setImportInfoOpen(true); }, [imports]);
 
   // ---- Cellar Pass: every imported wine filled in one go ----
   // Offered on the user's own cellar once more than CELLAR_PASS_MIN_WINES wines
@@ -749,25 +751,6 @@ export default function CellarListScreen() {
   const listError = isArchiveView ? archive.isError : isError;
   const sourceEmpty = (isArchiveView ? archive.wines : wines).length === 0;
 
-  // "Import Purchase Price Document · Import or Dismiss": shown whenever a wine
-  // without a purchase price of the user's own has been added since the last
-  // Dismiss. Once dismissed it's found under Cellar Statistics instead.
-  const newestUnpricedAt = useMemo(() => wines.reduce<string>((latest, w) => (
-    (w.purchase_price == null || w.purchase_price_estimated) && w.created_at > latest ? w.created_at : latest
-  ), ''), [wines]);
-  const priceDocKey = userId ? `vinster_price_doc_prompt_${userId}` : null;
-  const [priceDocDismissedAt, setPriceDocDismissedAt] = useState<string | null | undefined>(undefined);
-  useEffect(() => {
-    if (!priceDocKey) return;
-    AsyncStorage.getItem(priceDocKey).then((v) => setPriceDocDismissedAt(v), () => setPriceDocDismissedAt(null));
-  }, [priceDocKey]);
-  const showPriceDocPrompt = !isArchiveView && canEditCellar() && !!newestUnpricedAt
-    && priceDocDismissedAt !== undefined && (!priceDocDismissedAt || newestUnpricedAt > priceDocDismissedAt);
-  function dismissPriceDocPrompt() {
-    setPriceDocDismissedAt(newestUnpricedAt);
-    if (priceDocKey) AsyncStorage.setItem(priceDocKey, newestUnpricedAt).catch(() => {});
-  }
-
   if (listLoading) {
     return (
       <View style={styles.center}>
@@ -795,33 +778,12 @@ export default function CellarListScreen() {
         <Text style={styles.summaryText}>
           {winesLabel(shownRows.length)} · {bottlesLabel(shownBottles)}
         </Text>
-        {intelTargets.length > 0 ? (
-          <TouchableOpacity onPress={() => setUpdateSheetOpen(true)} activeOpacity={0.7} style={styles.missingIntelBtn}>
-            <Text style={styles.missingIntelText}>
-              {intelTargets.length === 1 ? '1 Wine in Home Storage Needs Intel' : `${intelTargets.length} Wines in Home Storage Need Intel`} · <Text style={styles.missingIntelLink}>View and update</Text>
-            </Text>
-          </TouchableOpacity>
-        ) : null}
-        {importedAll > 0 ? (
-          <TouchableOpacity
-            // 10 or fewer imports to update: just the list and Update — no Cellar
-            // Pass needed (owner, 2026-12-17). More than that: the Pass pop-up.
-            onPress={() => (passTargets.length > 0 && passTargets.length <= SMALL_IMPORT_UPDATE ? setImportUpdateOpen(true) : setImportInfoOpen(true))}
-            activeOpacity={0.7}
-            style={styles.missingIntelBtn}
-            accessibilityRole="button"
-          >
-            <Text style={styles.missingIntelText}>
-              {importedAll} {importedAll === 1 ? 'Wine' : 'Wines'} Imported · {importsMissingIntel} {importsMissingIntel === 1 ? 'Requires' : 'Require'} Intelligence · <Text style={styles.missingIntelLink}>Update</Text>
-            </Text>
-          </TouchableOpacity>
-        ) : null}
-        {showPriceDocPrompt ? (
+        {/* Wine Intelligence is updated from Cellar Statistics now (owner,
+            2026-12-17): one plain statement here, no update links. */}
+        {intelTargets.length > 0 || importsMissingIntel > 0 ? (
           <Text style={[styles.missingIntelText, styles.missingIntelBtn]}>
-            Import Purchase Price Document ·{' '}
-            <Text style={styles.missingIntelLink} onPress={() => router.push('/cellar/import-cellar?source=prices' as any)} accessibilityRole="link">Import</Text>
-            {' '}or{' '}
-            <Text style={styles.missingIntelLink} onPress={dismissPriceDocPrompt} accessibilityRole="button">Dismiss</Text>
+            Update Wine Intelligence in{' '}
+            <Text style={styles.missingIntelLink} onPress={() => router.push('/cellar/stats' as any)} accessibilityRole="link">Your Cellar Statistics</Text>
           </Text>
         ) : null}
       </View>

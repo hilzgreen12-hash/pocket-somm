@@ -10,6 +10,9 @@ import { useBulkIntel } from '../../src/hooks/useBulkIntel';
 import { DrinkingWindowEditorModal } from '../../src/components/DrinkingWindowEditorModal';
 import { repairRackedWines } from '../../src/api/cellar';
 import { isMissingIntel, isValueStale } from '../../src/services/bulkIntel';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { UpdateIntelSheet } from '../../src/components/cellarList/UpdateIntelSheet';
+import { IconBadge } from '../../src/components/OptionCards';
 import { colors, spacing } from '../../src/constants/theme';
 import { fontsSpectral as fonts } from '../../src/constants/fonts';
 import { formatCurrency } from '../../src/constants/currency';
@@ -326,6 +329,29 @@ export default function CellarStatsScreen() {
   const passOpen = passQuery.data?.status === 'requested' || passQuery.data?.status === 'approved';
   const importedWines = useMemo(() => wines.filter((w) => w.added_via === 'import' && !w.archived_at), [wines]);
   const canRequestPass = canEdit && ownCellar && passQuery.isSuccess && !passOpen && importedWines.length > CELLAR_PASS_MIN_WINES;
+  // ---- Wine Intelligence (moved here from Your Full Cellar List, owner 2026-12-17) ----
+  // Home-storage wines still missing intel (never imports, nor ones a recent
+  // run couldn't value), the imported wines still missing it, and the
+  // Import Purchase Price Document prompt.
+  const intelWines = useMemo(() => eligible(wines.filter((w) => !w.archived_at && isMissingIntel(w))), [wines, eligible]);
+  const importsMissing = useMemo(() => (ownCellar ? importedWines.filter(isMissingIntel) : []), [ownCellar, importedWines]);
+  const [intelSheet, setIntelSheet] = useState<'home' | 'imports' | null>(null);
+  const runIntel = (ws: CellarWine[]) => { setBulkWhat('intel'); void bulk.runNow(ws); };
+  const newestUnpricedAt = useMemo(() => wines.reduce<string>((latest, w) => (
+    (w.purchase_price == null || w.purchase_price_estimated) && w.created_at > latest ? w.created_at : latest
+  ), ''), [wines]);
+  const priceDocKey = userId ? `vinster_price_doc_prompt_${userId}` : null;
+  const [priceDocDismissedAt, setPriceDocDismissedAt] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!priceDocKey) return;
+    AsyncStorage.getItem(priceDocKey).then((v) => setPriceDocDismissedAt(v), () => setPriceDocDismissedAt(null));
+  }, [priceDocKey]);
+  const showPriceDoc = canEdit && !!newestUnpricedAt && priceDocDismissedAt !== undefined && (!priceDocDismissedAt || newestUnpricedAt > priceDocDismissedAt);
+  function dismissPriceDoc() {
+    setPriceDocDismissedAt(newestUnpricedAt);
+    if (priceDocKey) AsyncStorage.setItem(priceDocKey, newestUnpricedAt).catch(() => {});
+  }
+
   // A Cellar Pass that has started: imported wines still waiting for it.
   const passRunning = ownCellar && passQuery.data?.status === 'approved' && !!passQuery.data.terms_accepted_at;
   const passToGo = useMemo(() => (passRunning ? importedWines.filter(isMissingIntel).length : 0), [passRunning, importedWines]);
@@ -414,6 +440,55 @@ export default function CellarStatsScreen() {
           </>
         ) : null}
       </View>
+
+      {canEdit && (intelWines.length > 0 || importsMissing.length > 0 || showPriceDoc) ? (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Wine Intelligence</Text>
+          <View style={styles.intelCard}>
+            {intelWines.length > 0 ? (
+              <TouchableOpacity style={styles.intelRow} onPress={() => setIntelSheet('home')} activeOpacity={0.7} accessibilityRole="button">
+                <IconBadge name="refresh-outline" size={32} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.intelTitle}>{intelWines.length === 1 ? '1 Wine Needs Intel' : `${intelWines.length} Wines Need Intel`}</Text>
+                  <Text style={styles.intelSub}>In Home Storage · view and update</Text>
+                </View>
+                <Text style={styles.intelChev}>›</Text>
+              </TouchableOpacity>
+            ) : null}
+            {importsMissing.length > 0 ? (
+              <TouchableOpacity
+                style={[styles.intelRow, intelWines.length > 0 && styles.intelRule]}
+                // 10 or fewer: update them here in one batch; more: the Cellar Pass
+                // pop-up on Your Full Cellar List, where the Pass runs.
+                onPress={() => (importsMissing.length <= 10 ? setIntelSheet('imports') : router.push('/cellar/list?imports=1' as any))}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+              >
+                <IconBadge name="download-outline" size={32} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.intelTitle}>{importedWines.length} {importedWines.length === 1 ? 'Wine' : 'Wines'} Imported</Text>
+                  <Text style={styles.intelSub}>{importsMissing.length} {importsMissing.length === 1 ? 'requires' : 'require'} intelligence · {importsMissing.length <= 10 ? 'Update' : 'Cellar Pass'}</Text>
+                </View>
+                <Text style={styles.intelChev}>›</Text>
+              </TouchableOpacity>
+            ) : null}
+            {showPriceDoc ? (
+              <View style={[styles.intelRow, (intelWines.length > 0 || importsMissing.length > 0) && styles.intelRule]}>
+                <TouchableOpacity style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }} onPress={() => router.push('/cellar/import-cellar?source=prices' as any)} activeOpacity={0.7} accessibilityRole="button">
+                  <IconBadge name="receipt-outline" size={32} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.intelTitle}>Import Purchase Price Document</Text>
+                    <Text style={styles.intelSub}>From a receipt or invoice</Text>
+                  </View>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={dismissPriceDoc} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} accessibilityLabel="Dismiss">
+                  <Text style={styles.intelX}>✕</Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
+          </View>
+        </View>
+      ) : null}
 
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Cellar Value</Text>
@@ -647,6 +722,8 @@ export default function CellarStatsScreen() {
         />
       ) : null}
 
+      <UpdateIntelSheet visible={intelSheet === 'home'} wines={intelWines} onClose={() => setIntelSheet(null)} onUpdate={runIntel} />
+      <UpdateIntelSheet visible={intelSheet === 'imports'} wines={importsMissing} onClose={() => setIntelSheet(null)} onUpdate={runIntel} />
       <BulkIntelProgress
         progress={bulk.progress}
         title={bulkWhat === 'intel' ? 'Updating drinking windows…' : 'Valuing your cellar…'}
@@ -684,6 +761,13 @@ const styles = StyleSheet.create({
   summaryNote: { fontFamily: fonts.bodyRegular, fontSize: 11, color: colors.textMuted, letterSpacing: 0.2, textAlign: 'center', marginTop: 3 },
   summaryDivider: { alignSelf: 'stretch', height: 1, backgroundColor: colors.border, marginHorizontal: spacing.xl, marginVertical: 2 },
   section: { paddingHorizontal: spacing.xl, paddingVertical: spacing.lg, borderBottomWidth: 1, borderBottomColor: colors.border },
+  intelCard: { borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.16)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', overflow: 'hidden' },
+  intelRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 12 },
+  intelRule: { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.1)' },
+  intelTitle: { fontFamily: fonts.headingSemibold, fontSize: 17, color: colors.text },
+  intelSub: { fontFamily: fonts.bodyRegular, fontSize: 12, color: 'rgba(255,255,255,0.75)', marginTop: 1 },
+  intelChev: { fontSize: 22, color: colors.gold },
+  intelX: { fontSize: 16, color: 'rgba(255,255,255,0.6)', paddingHorizontal: 4 },
   sectionTitle: { fontSize: 13, fontFamily: fonts.headingSemibold, color: colors.gold, textTransform: 'uppercase', letterSpacing: 1, marginBottom: spacing.md },
   valueRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4 },
   valueLabel: { fontSize: 15, fontFamily: fonts.bodyRegular, color: colors.text, flexShrink: 1 },
