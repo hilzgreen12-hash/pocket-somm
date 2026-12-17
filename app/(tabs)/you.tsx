@@ -1,3 +1,4 @@
+import { IconRow } from '../../src/components/OptionCards';
 import { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Modal, useWindowDimensions } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
@@ -109,19 +110,14 @@ export default function YouScreen() {
       <View style={styles.headerDivider} />
 
       <View style={styles.block}>
-        <TouchableOpacity style={styles.prefButton} onPress={() => router.push('/profile/wine')} activeOpacity={0.7}>
-          <Text style={styles.prefButtonText}>Your Wine Preferences</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.prefButton} onPress={() => router.push('/profile/recipe')} activeOpacity={0.7}>
-          <Text style={styles.prefButtonText}>Your Recipe Requirements</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.prefButton} onPress={() => router.push('/profile/settings')} activeOpacity={0.7}>
-          <Text style={styles.prefButtonText}>Your Settings</Text>
-        </TouchableOpacity>
+        {/* Idea B (owner, 2026-12-17): icon rows with a line each. */}
+        <IconRow icon="wine-outline" title="Your Wine Preferences" subtitle="Styles, grapes, regions, budget" onPress={() => router.push('/profile/wine')} />
+        <IconRow icon="restaurant-outline" title="Your Recipe Requirements" subtitle="Diet, allergies, cooking time" onPress={() => router.push('/profile/recipe')} />
+        <IconRow icon="settings-outline" title="Your Settings" subtitle="Currency, account and app settings" onPress={() => router.push('/profile/settings')} />
         {communityMember ? (
-          <TouchableOpacity style={[styles.prefButton, GATHER_LOCKED && { opacity: GATHER_LOCKED_OPACITY }]} onPress={() => router.push('/community/join')} disabled={GATHER_LOCKED} activeOpacity={0.7}>
-            <Text style={styles.prefButtonText}>Your Community Profile</Text>
-          </TouchableOpacity>
+          <View style={GATHER_LOCKED ? { opacity: GATHER_LOCKED_OPACITY } : undefined}>
+            <IconRow icon="people-outline" title="Your Community Profile" subtitle="How other members see you" onPress={() => router.push('/community/join')} disabled={GATHER_LOCKED} />
+          </View>
         ) : null}
       </View>
 
@@ -133,9 +129,9 @@ export default function YouScreen() {
       <Text style={styles.sketchBlurb}>
         As you scan, cellar, rate and cook, Vinster gains insight into your preferences and vinous personality. As it gets to know you over time it uses these observations to tailor its recommendations.
       </Text>
-      <TouchableOpacity style={styles.observationsButton} onPress={() => router.push('/profile/observations')} activeOpacity={0.85}>
-        <Text style={styles.observationsButtonText}>Vinster's Observations</Text>
-      </TouchableOpacity>
+      <View style={[styles.block, { marginBottom: spacing.lg }]}>
+        <IconRow icon="eye-outline" title="Vinster's Observations" subtitle="What Vinster has learnt from your use" onPress={() => router.push('/profile/observations')} />
+      </View>
 
       {/* Vinster's Review of You — the alter-ego sketch carousel, moved here from
           the Review tab; sits below the Settings button. */}
@@ -236,7 +232,7 @@ const styles = StyleSheet.create({
   // Header separator: 18pt from the identity line (it has 8 of its own) and 18pt below, as on Home.
   headerDivider: { height: 1, backgroundColor: colors.divider, marginTop: 10, marginBottom: 18 },
 
-  block: { gap: 4 },
+  block: { gap: spacing.sm },
 
   prefButton: { borderWidth: 1, borderColor: '#FFFFFF', borderRadius: 12, paddingVertical: 10, alignItems: 'center', marginBottom: spacing.sm },
   prefButtonText: { color: '#FFFFFF', fontFamily: fonts.headingSemibold, fontSize: 15 },

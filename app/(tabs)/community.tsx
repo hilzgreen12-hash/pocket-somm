@@ -1,3 +1,4 @@
+import { IconTile } from '../../src/components/OptionCards';
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, useWindowDimensions, RefreshControl } from 'react-native';
 import { router } from 'expo-router';
@@ -8,7 +9,7 @@ import { ReorderableSections, mergeSectionOrder, useAutoScrollHost } from '../..
 import { TabSwipeView } from '../../src/components/TabSwipeView';
 import { HelpTitle } from '../../src/components/HelpTitle';
 import { VinsterHeader } from '../../src/components/VinsterHeader';
-import { showAlert } from '../../src/components/AppAlert';
+import { showAlert, showOptions } from '../../src/components/AppAlert';
 import { PlaceholderCardView, NAMED_LABELS, RESTAURANT_IMG, RESTAURANT_LANTERNS_IMG, RESTAURANT_GLASSES_IMG, type PlaceholderCard } from '../../src/components/ExamplePlaceholder';
 import { Avatar, FeedTileView } from '../../src/components/community/CommunityCards';
 import { useAuth } from '../../src/hooks/useAuth';
@@ -127,18 +128,18 @@ function CommunityHub({ paddingTop }: { paddingTop: number }) {
   }, [qc]);
 
   function openShareMenu() {
-    showAlert({
+    showOptions({
       title: 'Share to Community',
       body: 'Open a review and tap Share Review, then Share to Community, or share all your wine reviews at once.',
-      buttons: [
-        { text: 'Your Wine Reviews', onPress: () => router.push('/wines/chosen') },
-        { text: 'Your Restaurant Reviews', onPress: () => router.push('/restaurants/reviews') },
-        {
-          text: 'Share All My Wine Reviews',
-          style: 'gold',
+      rows: [
+        [
+          { icon: 'wine-outline', title: 'Your Wine Reviews', subtitle: 'Choose a review to share', onPress: () => router.push('/wines/chosen') },
+          { icon: 'restaurant-outline', title: 'Your Restaurant Reviews', subtitle: 'Choose a visit to share', onPress: () => router.push('/restaurants/reviews') },
+        ],
+        [{
+          icon: 'share-social-outline', title: 'Share All My Wine Reviews', subtitle: 'Post every wine review at once',
           onPress: () => { if (userId) void confirmShareAll(userId, member, new Set(shares.keys()), () => { refreshShares(); void qc.invalidateQueries({ queryKey: [FEED_KEY] }); }); },
-        },
-        { text: 'Cancel', style: 'cancel' },
+        }],
       ],
     });
   }
@@ -188,12 +189,9 @@ function CommunityHub({ paddingTop }: { paddingTop: number }) {
           </TouchableOpacity>
         )}
         <View style={styles.actionRow}>
-          <TouchableOpacity style={[styles.button, styles.actionBtn]} onPress={openShareMenu} activeOpacity={0.85}>
-            <Text style={styles.buttonText}>Share Reviews</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.button, styles.actionBtn]} onPress={() => router.push('/community/search')} activeOpacity={0.85}>
-            <Text style={styles.buttonText}>Search</Text>
-          </TouchableOpacity>
+          {/* Idea B (owner, 2026-12-17): a pair of icon tiles. */}
+          <IconTile icon="share-social-outline" title="Share Reviews" subtitle="Post a wine or restaurant review" onPress={openShareMenu} />
+          <IconTile icon="search-outline" title="Search" subtitle="Members, wines and restaurants" onPress={() => router.push('/community/search')} />
         </View>
       </View>
 

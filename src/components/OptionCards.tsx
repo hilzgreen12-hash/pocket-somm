@@ -21,14 +21,15 @@ export function IconBadge({ name, size = 36, danger }: { name: IconName; size?: 
 }
 
 // A full-width card row: icon, title, optional help line, chevron.
-export function IconRow({ icon, title, subtitle, onPress, danger, disabled }: {
-  icon: IconName; title: string; subtitle?: string; onPress: () => void; danger?: boolean; disabled?: boolean;
+export function IconRow({ icon, title, subtitle, onPress, onLongPress, danger, disabled, large }: {
+  icon: IconName; title: string; subtitle?: string; onPress: () => void; onLongPress?: () => void; danger?: boolean; disabled?: boolean;
+  large?: boolean; // a headline row (bigger icon and title), e.g. Pair's two choices
 }) {
   return (
-    <TouchableOpacity style={[s.row, disabled && { opacity: 0.5 }]} onPress={onPress} disabled={disabled} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={title}>
-      <IconBadge name={icon} danger={danger} />
+    <TouchableOpacity style={[s.row, large && s.rowLarge, disabled && { opacity: 0.5 }]} onPress={onPress} onLongPress={onLongPress} delayLongPress={400} disabled={disabled} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={title}>
+      <IconBadge name={icon} danger={danger} size={large ? 44 : 36} />
       <View style={s.rowText}>
-        <Text style={[s.rowTitle, danger && { color: '#F2C2C2' }]}>{title}</Text>
+        <Text style={[s.rowTitle, large && s.rowTitleLarge, danger && { color: '#F2C2C2' }]}>{title}</Text>
         {subtitle ? <Text style={s.rowSub}>{subtitle}</Text> : null}
       </View>
       <Text style={[s.chev, danger && { color: ROSE }]}>›</Text>
@@ -110,6 +111,8 @@ const s = StyleSheet.create({
   badge: { borderWidth: 1, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.16)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' },
   rowText: { flex: 1 },
+  rowLarge: { paddingVertical: 14, borderColor: 'rgba(224,184,74,0.45)', backgroundColor: 'rgba(0,0,0,0.18)' },
+  rowTitleLarge: { fontSize: 19, lineHeight: 23 },
   rowTitle: { fontFamily: fonts.headingBold, fontSize: 18, color: colors.text, lineHeight: 21 },
   rowSub: { fontFamily: fonts.bodyRegular, fontSize: 12, color: 'rgba(255,255,255,0.75)', marginTop: 2 },
   chev: { fontSize: 24, color: colors.gold, marginLeft: 4 },

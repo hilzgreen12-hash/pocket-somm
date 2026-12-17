@@ -1,3 +1,4 @@
+import { IconRow } from '../../src/components/OptionCards';
 import { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, useWindowDimensions, Modal } from 'react-native';
 import { router } from 'expo-router';
@@ -101,20 +102,10 @@ export default function ChefTab() {
       {/* The two pairing flows — tap to start; press-and-hold to revisit the
           last result. */}
       <View style={styles.section}>
-        <TouchableOpacity
-          style={styles.buttonFull}
-          onPress={() => router.push('/chef/review-requirements')}
-          onLongPress={handleViewLastLabelSearch}
-        >
-          <Text style={styles.buttonText}>I've got a wine, find me a recipe</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.buttonFull}
-          onPress={() => router.push('/chef/find-pairing')}
-          onLongPress={handleViewLastPairing}
-        >
-          <Text style={styles.buttonText}>I've got a recipe, find me a wine</Text>
-        </TouchableOpacity>
+        {/* Idea B (owner, 2026-12-17): full-width icon tiles with a line saying how
+            each starts. Long-press still reopens the last result. */}
+        <IconRow large icon="wine-outline" title="I've got a wine, find me a recipe" subtitle="Scan it, pick it from your cellar or search" onPress={() => router.push('/chef/review-requirements')} onLongPress={handleViewLastLabelSearch} />
+        <IconRow large icon="restaurant-outline" title="I've got a recipe, find me a wine" subtitle="From your home storage, or a style to buy" onPress={() => router.push('/chef/find-pairing')} onLongPress={handleViewLastPairing} />
       </View>
 
       <View style={styles.divider} />
