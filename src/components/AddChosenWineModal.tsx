@@ -434,12 +434,23 @@ export function AddChosenWineModal({ visible, onClose, onSaved, initial, labelIm
     // A photo taken/picked here wins; otherwise reuse the confirmed label's
     // stored photo — never replacing one the row already has.
     const photoUri = editImageUri ?? labelImageUri;
-    try {
-      if (photoUri) patch.label_image_path = await uploadLabelImage(session.user.id, photoUri, row.id);
-      else if (labelImagePath && !row.label_image_path) patch.label_image_path = labelImagePath;
-    } catch {
-      // The review is saved; say so rather than leaving it silently photo-less.
-      showAlert({ title: "Your photo wasn't saved", body: 'The review is saved, but the label photo could not be uploaded. Add it again from Edit on the review.' });
+    const userId = session.user.id;
+    // A new photo uploads in the BACKGROUND and is attached when it lands, so
+    // the review shows at once (owner, 2026-12-17: saving waited ~8s on the
+    // upload before the review appeared).
+    if (photoUri) {
+      void (async () => {
+        try {
+          const path = await uploadLabelImage(userId, photoUri, row.id);
+          await patchChosenWine(row.id, { label_image_path: path });
+          qc.invalidateQueries({ queryKey: ['chosen-wines', userId] });
+        } catch {
+          // The review is saved; say so rather than leaving it silently photo-less.
+          showAlert({ title: "Your photo wasn't saved", body: 'The review is saved, but the label photo could not be uploaded. Add it again from Edit on the review.' });
+        }
+      })();
+    } else if (labelImagePath && !row.label_image_path) {
+      patch.label_image_path = labelImagePath;
     }
     if (Object.keys(patch).length === 0) return;
     try {
