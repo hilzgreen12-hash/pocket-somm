@@ -970,6 +970,14 @@ export default function LineupDetailScreen() {
             </TouchableOpacity>
           ) : null}
 
+          {/* Compare Wines — above Share, once saved, when the lineup holds two or
+              more different wines (owner, 2026-12-16). */}
+          {!editing && new Set(wines.map((w) => `${(w.producer ?? '').toLowerCase()}|${w.wine_name.toLowerCase()}|${w.vintage ?? ''}`)).size >= 2 ? (
+            <TouchableOpacity style={[styles.whiteButton, styles.footButton]} onPress={() => router.push(`/cellar/lineup-compare?id=${lineup.id}` as any)} activeOpacity={0.85}>
+              <Text style={styles.whiteButtonText}>Compare Wines</Text>
+            </TouchableOpacity>
+          ) : null}
+
           <ShareSheet visible={shareSheetOpen} heading="Your Lineup" name={name.trim() || lineup?.name || null} detail={lineup?.venue ?? null} onShareExternally={() => void handleShare()} onClose={() => setShareSheetOpen(false)} />
           {/* Share only once the lineup is saved — never while it's being filled in. */}
           {!editing ? (

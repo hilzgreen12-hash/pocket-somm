@@ -21,6 +21,52 @@ const DAILY_LIMIT = 60;
 interface InWine {
   producer?: string; wineName?: string | null; region?: string | null; grape?: string | null;
   vintage?: string | null; wsScore?: number | null; wsPrice?: number | null;
+  // Lineup mode: a drinking window Vinster already holds for the bottle.
+  windowFrom?: number | null; windowTo?: number | null;
+}
+
+// Lineup mode (owner, 2026-12-16): up to 8 bottles from a saved lineup — a
+// compact comparison. Scores, values and windows Vinster already holds are
+// passed in and kept; the model only fills gaps, writes one line per wine and
+// picks drink now / lay down / best value, plus a short verdict.
+function buildLineupPrompt(wines: InWine[], currency: string): string {
+  const lines = wines.map((w, i) => {
+    const name = [w.producer, w.wineName].filter(Boolean).join(' ');
+    const known = [
+      w.wsScore != null ? `critic score ${w.wsScore}/100` : null,
+      w.wsPrice != null ? `market value ${Math.round(w.wsPrice)} ${currency}` : null,
+      w.windowFrom != null || w.windowTo != null ? `drinking window ${w.windowFrom ?? '?'}–${w.windowTo ?? '?'}` : null,
+    ].filter(Boolean).join(', ');
+    return `Wine ${i + 1}: ${name} ${w.vintage || 'NV'}${w.region ? `, ${w.region}` : ''}${known ? ` — known: ${known}` : ''}`;
+  }).join('\n');
+  return `You are Vinster, a world-class sommelier. Compare these ${wines.length} wines from one lineup, briefly.
+
+${lines}
+
+This year: ${new Date().getFullYear()}
+
+RECOGNITION GATE (per wine) — "identified" true ONLY if you genuinely know this producer AND this wine; otherwise identified false and every other field null. Never invent a wine.
+KNOWN FIGURES — where a score, value or window is given as known, return it unchanged. Only fill a missing one, and only when you are confident; else null.
+VOICE — third person ("Vinster…"), never "I" or "we".
+
+Return ONLY valid JSON:
+{
+  "wines": [
+    {
+      "identified": <true|false>,
+      "criticScore": <integer 0-100 or null>,
+      "estimatedValue": <number in ${currency} or null>,
+      "drinkingWindowFrom": <year or null>,
+      "drinkingWindowTo": <year or null>,
+      "note": "ONE short sentence on what sets this wine apart in this lineup."
+    }
+  ],
+  "drinkNow": { "wine": <1-based number of the best to drink now, or null>, "reason": "one sentence" },
+  "layDown": { "wine": <1-based number best to lay down, or null if none should be kept>, "reason": "one sentence" },
+  "bestValue": { "wine": <1-based number of the best value, or null>, "reason": "one sentence" },
+  "verdict": "2 sentences: Vinster's verdict on the lineup."
+}
+One entry per wine, in order. Raw JSON only.`;
 }
 
 function json(payload: unknown, status = 200): Response {
@@ -132,11 +178,46 @@ Deno.serve(async (req) => {
     if (limited) return limited;
 
     const body = await req.json().catch(() => ({}));
-    const wines: InWine[] = Array.isArray(body.wines) ? body.wines.slice(0, 4) : [];
+    const isLineup = body.mode === 'lineup';
+    const wines: InWine[] = Array.isArray(body.wines) ? body.wines.slice(0, isLineup ? 8 : 4) : [];
     const mode: 'vintages' | 'wines' | 'producers' = body.mode === 'vintages' ? 'vintages' : body.mode === 'producers' ? 'producers' : 'wines';
     const currency = typeof body.currency === 'string' && /^[A-Z]{3}$/.test(body.currency) ? body.currency : 'GBP';
     if (wines.length < 2 || wines.some((w) => !(w?.producer || w?.wineName))) {
       return json({ error: 'bad_input', message: 'Add at least two wines to compare.' }, 400);
+    }
+
+    if (isLineup) {
+      const response = await client.messages.create({
+        model: 'claude-sonnet-5-5',
+        max_tokens: 2500,
+        messages: [{ role: 'user', content: buildLineupPrompt(wines, currency) }],
+      });
+      const block = response.content.find((b) => b.type === 'text');
+      const text = block?.type === 'text' ? block.text : '';
+      const match = text.match(/\{[\s\S]*\}/);
+      const lp = match ? JSON.parse(match[0]) : null;
+      if (!lp || !Array.isArray(lp.wines)) throw new Error('no lineup comparison');
+      const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+      // Known figures always win over the model's.
+      const out = wines.map((w, i) => {
+        const r = lp.wines[i] ?? {};
+        if (r.identified !== true) {
+          return { identified: false, criticScore: w.wsScore ?? null, estimatedValue: w.wsPrice ?? null, drinkingWindowFrom: w.windowFrom ?? null, drinkingWindowTo: w.windowTo ?? null, note: null };
+        }
+        return {
+          identified: true,
+          criticScore: w.wsScore ?? num(r.criticScore),
+          estimatedValue: w.wsPrice ?? num(r.estimatedValue),
+          drinkingWindowFrom: w.windowFrom ?? num(r.drinkingWindowFrom),
+          drinkingWindowTo: w.windowTo ?? num(r.drinkingWindowTo),
+          note: typeof r.note === 'string' ? r.note : null,
+        };
+      });
+      const pickL = (p: any) => {
+        const n = Number(p?.wine);
+        return Number.isInteger(n) && n >= 1 && n <= out.length && out[n - 1].identified ? { wine: n, reason: String(p.reason ?? '') } : null;
+      };
+      return json({ mode: 'lineup', wines: out, drinkNow: pickL(lp.drinkNow), layDown: pickL(lp.layDown), bestValue: pickL(lp.bestValue), verdict: lp.verdict ?? null });
     }
 
     let parsed: any = null;

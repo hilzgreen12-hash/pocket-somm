@@ -92,3 +92,78 @@ export async function runComparison(wines: CompareWineInput[], currency: string,
   if (!data || !Array.isArray(data.wines)) throw new Error(data?.message ?? "Vinster couldn't compare these wines just now. Please try again.");
   return { ...data, currency, market };
 }
+
+// ---- Lineup comparison (owner, 2026-12-16) ----------------------------------
+// A saved lineup's bottles (up to 8 different wines), compared briefly: a table
+// of score / value / drinking window, then drink now / lay down / best value
+// and a short verdict. Figures Vinster already holds for a lineup bottle's
+// cellar wine are reused; only bottles it doesn't know get a Wine-Searcher look.
+
+export interface LineupCompareInput {
+  producer: string | null;
+  wineName: string;
+  vintage: string | null;
+  region?: string | null;
+  grape?: string | null;
+  // What the bottle's cellar wine already holds (null when not linked / unknown).
+  known?: { score: number | null; value: number | null; valueCurrency: string | null; from: number | null; to: number | null } | null;
+}
+
+export interface LineupComparison {
+  currency: string;
+  wines: {
+    input: LineupCompareInput;
+    identified: boolean;
+    criticScore: number | null;
+    estimatedValue: number | null;
+    drinkingWindowFrom: number | null;
+    drinkingWindowTo: number | null;
+    note: string | null;
+  }[];
+  drinkNow: ComparePick | null;
+  layDown: ComparePick | null;
+  bestValue: ComparePick | null;
+  verdict: string | null;
+}
+
+export const LINEUP_COMPARE_MAX = 8;
+
+export async function runLineupComparison(inputs: LineupCompareInput[], currency: string): Promise<LineupComparison> {
+  const wines = inputs.slice(0, LINEUP_COMPARE_MAX);
+  const prepared = await Promise.all(wines.map(async (w) => {
+    const k = w.known ?? null;
+    const sameCurrency = !k?.valueCurrency || k.valueCurrency.toUpperCase() === currency;
+    let score = k?.score ?? null;
+    let value = k && sameCurrency ? k.value ?? null : null;
+    // Only a bottle Vinster knows nothing about costs a Wine-Searcher look.
+    if (score == null && value == null) {
+      const vintage = /^\d{4}$/.test(String(w.vintage ?? '')) ? Number(w.vintage) : null;
+      try {
+        const { pricing } = await fetchPricingWithAlt(
+          wineQueryName(w.producer ?? '', w.wineName),
+          wineQueryAltName(w.producer ?? '', w.wineName, w.region ?? null),
+          vintage,
+          currency,
+        );
+        const ok = pricing.source === 'wine-searcher' && pricing.matched !== false;
+        score = ok ? pricing.criticScore ?? null : null;
+        value = ok && pricing.priceScope !== 'all-vintage' ? pricing.averageMarketPrice ?? null : null;
+      } catch { /* the model fills what it confidently can */ }
+    }
+    return {
+      producer: w.producer ?? '', wineName: w.wineName, vintage: w.vintage ?? 'NV', region: w.region ?? null, grape: w.grape ?? null,
+      wsScore: score, wsPrice: value, windowFrom: k?.from ?? null, windowTo: k?.to ?? null,
+    };
+  }));
+  const data = await invokeResilient('compare-wines', { mode: 'lineup', currency, wines: prepared }, { timeoutMs: 90000, retries: 0 }) as
+    { wines?: any[]; drinkNow?: ComparePick | null; layDown?: ComparePick | null; bestValue?: ComparePick | null; verdict?: string | null; message?: string };
+  if (!data || !Array.isArray(data.wines)) throw new Error(data?.message ?? "Vinster couldn't compare these wines just now. Please try again.");
+  return {
+    currency,
+    wines: wines.map((input, i) => ({ input, ...(data.wines![i] ?? { identified: false, criticScore: null, estimatedValue: null, drinkingWindowFrom: null, drinkingWindowTo: null, note: null }) })),
+    drinkNow: data.drinkNow ?? null,
+    layDown: data.layDown ?? null,
+    bestValue: data.bestValue ?? null,
+    verdict: data.verdict ?? null,
+  };
+}
