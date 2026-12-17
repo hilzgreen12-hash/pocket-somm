@@ -12,16 +12,21 @@ import {
 
 // User-created filters for a library (Label or Lineup). Mirrors useCustomFilters
 // but generic over scope.
-export function useLibraryFilters(scope: LibraryScope) {
+// `ownerId` (Full Cellar List in a shared cellar, owner 2026-12-17): read that
+// owner's filters instead — the database only returns them when the owner
+// shared them (mig 184) — and they're read-only here.
+export function useLibraryFilters(scope: LibraryScope, opts?: { ownerId?: string | null }) {
   const { session } = useAuth();
   const userId = session?.user.id;
+  const ownerUserId = opts?.ownerId || userId;
+  const readOnly = !!ownerUserId && ownerUserId !== userId;
   const qc = useQueryClient();
-  const key = ['library-filters', userId, scope];
+  const key = ['library-filters', ownerUserId, scope];
 
   const { data: filters = [], isLoading } = useQuery<LibraryFilter[]>({
     queryKey: key,
-    queryFn: () => fetchLibraryFilters(userId!, scope),
-    enabled: !!userId,
+    queryFn: () => fetchLibraryFilters(ownerUserId!, scope),
+    enabled: !!ownerUserId,
   });
 
   const invalidate = () => qc.invalidateQueries({ queryKey: key });
@@ -46,5 +51,5 @@ export function useLibraryFilters(scope: LibraryScope) {
     onSuccess: invalidate,
   });
 
-  return { filters, isLoading, create, setItems, rename, remove };
+  return { filters, isLoading, readOnly, create, setItems, rename, remove };
 }

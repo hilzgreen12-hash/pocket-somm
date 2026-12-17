@@ -7,7 +7,7 @@ import { fetchRecentCellarActivity, describeActivity, actorLabel } from '../../s
 import { showAlert } from '../../src/components/AppAlert';
 import { useAuth } from '../../src/hooks/useAuth';
 import {
-  fetchMyCellarMembers, inviteToMyCellar, setMemberRole, removeCellarMember,
+  fetchMyCellarMembers, inviteToMyCellar, setMemberRole, setMemberShareFilters, removeCellarMember,
   fetchInvitesForMe, acceptCellarInvite, leaveOrDeclineCellar,
   type CellarMember, type CellarMemberRole,
 } from '../../src/api/cellarMembers';
@@ -27,6 +27,8 @@ export default function ShareCellarScreen() {
   const qc = useQueryClient();
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<CellarMemberRole>('edit');
+  // "Share the cellar with your bespoke filters?" (owner, 2026-12-17).
+  const [shareFilters, setShareFilters] = useState(false);
   const [sending, setSending] = useState(false);
 
   const { data: members = [], isLoading: membersLoading } = useQuery({
@@ -57,8 +59,9 @@ export default function ShareCellarScreen() {
     if (sending) return;
     setSending(true);
     try {
-      await inviteToMyCellar(email, role);
+      await inviteToMyCellar(email, role, shareFilters);
       setEmail('');
+      setShareFilters(false);
       refresh();
       showAlert({ title: 'Invite saved', body: "When they sign in to Vinster with that email, they'll be asked to join your cellar." });
     } catch (err) {
@@ -72,9 +75,10 @@ export default function ShareCellarScreen() {
     const other: CellarMemberRole = m.role === 'edit' ? 'view' : 'edit';
     showAlert({
       title: m.invite_email,
-      body: `${m.status === 'accepted' ? 'Joined' : 'Invite pending'} · ${ROLE_LABEL[m.role]}`,
+      body: `${m.status === 'accepted' ? 'Joined' : 'Invite pending'} · ${ROLE_LABEL[m.role]}${m.share_filters ? ' · Filters shared' : ''}`,
       buttons: [
         { text: `Change to ${ROLE_LABEL[other]}`, onPress: () => { void setMemberRole(m.id, other).then(refresh).catch((e) => showAlert({ title: 'Could not change', body: e instanceof Error ? e.message : 'Please try again.' })); } },
+        { text: m.share_filters ? 'Stop Sharing Your Filters' : 'Share Your Filters', onPress: () => { void setMemberShareFilters(m.id, !m.share_filters).then(refresh).catch((e) => showAlert({ title: 'Could not change', body: e instanceof Error ? e.message : 'Please try again.' })); } },
         {
           text: m.status === 'accepted' ? 'Remove access' : 'Cancel invite',
           style: 'destructive',
@@ -187,6 +191,11 @@ export default function ShareCellarScreen() {
                 <Text style={styles.roleHint}>
                   {role === 'edit' ? 'Can add, move, archive and delete bottles.' : 'Can browse the cellar but not change anything.'}
                 </Text>
+                <Text style={styles.fieldLabel}>Share the cellar with your bespoke filters?</Text>
+                <TouchableOpacity style={styles.tickRow} onPress={() => setShareFilters((v) => !v)} activeOpacity={0.7} accessibilityRole="checkbox" accessibilityState={{ checked: shareFilters }}>
+                  <View style={styles.tickBox}>{shareFilters ? <Text style={styles.tickMark}>✓</Text> : null}</View>
+                  <Text style={styles.tickText}>Yes</Text>
+                </TouchableOpacity>
                 <TouchableOpacity style={[styles.outlineBtn, styles.sendBtn, (!email.trim() || sending) && { opacity: 0.5 }]} onPress={() => void sendInvite()} disabled={!email.trim() || sending}>
                   {sending ? <ActivityIndicator color={colors.gold} size="small" /> : <Text style={styles.outlineBtnText}>Send Invite</Text>}
                 </TouchableOpacity>
@@ -199,7 +208,7 @@ export default function ShareCellarScreen() {
                       <TouchableOpacity key={m.id} style={styles.memberRow} onPress={() => memberActions(m)} activeOpacity={0.7}>
                         <View style={{ flex: 1 }}>
                           <Text style={styles.memberEmail} numberOfLines={1}>{m.invite_email}</Text>
-                          <Text style={styles.memberMeta}>{m.status === 'accepted' ? 'Joined' : 'Invite pending'} · {ROLE_LABEL[m.role]}</Text>
+                          <Text style={styles.memberMeta}>{m.status === 'accepted' ? 'Joined' : 'Invite pending'} · {ROLE_LABEL[m.role]}{m.share_filters ? ' · Filters shared' : ''}</Text>
                         </View>
                         <Text style={styles.memberEdit}>Edit</Text>
                       </TouchableOpacity>
@@ -241,6 +250,10 @@ const styles = StyleSheet.create({
   fieldLabel: { fontSize: 12, fontFamily: fonts.bodySemibold, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4, marginTop: spacing.sm },
   input: { borderWidth: 1, borderColor: colors.border, borderRadius: 8, paddingHorizontal: spacing.sm, paddingVertical: 10, fontSize: 15, fontFamily: fonts.bodyRegular, color: colors.text, backgroundColor: colors.surface },
   roleRow: { flexDirection: 'row', gap: spacing.sm },
+  tickRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, marginBottom: spacing.sm },
+  tickBox: { width: 22, height: 22, borderRadius: 5, borderWidth: 1.5, borderColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
+  tickMark: { color: colors.gold, fontSize: 15, fontFamily: fonts.headingSemibold },
+  tickText: { fontFamily: fonts.bodyRegular, fontSize: 16, color: colors.text },
   roleChip: { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingVertical: 10, alignItems: 'center' },
   roleChipOn: { borderColor: colors.gold },
   roleChipText: { fontFamily: fonts.headingSemibold, fontSize: 15, color: colors.textMuted },

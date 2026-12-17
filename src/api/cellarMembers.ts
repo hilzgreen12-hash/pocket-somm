@@ -16,9 +16,11 @@ export interface CellarMember {
   owner_name: string | null;
   created_at: string;
   accepted_at: string | null;
+  // Mig 184: the owner's Full Cellar List filters go with the cellar.
+  share_filters: boolean;
 }
 
-const COLS = 'id, owner_id, member_id, invite_email, role, status, owner_name, created_at, accepted_at';
+const COLS = 'id, owner_id, member_id, invite_email, role, status, owner_name, created_at, accepted_at, share_filters';
 
 async function me() {
   const { data: { user } } = await supabase.auth.getUser();
@@ -34,13 +36,13 @@ export async function fetchMyCellarMembers(): Promise<CellarMember[]> {
   return (data ?? []) as CellarMember[];
 }
 
-export async function inviteToMyCellar(email: string, role: CellarMemberRole): Promise<void> {
+export async function inviteToMyCellar(email: string, role: CellarMemberRole, shareFilters = false): Promise<void> {
   const user = await me();
   const clean = email.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) throw new Error('Please enter a valid email address.');
   if (clean === (user.email ?? '').toLowerCase()) throw new Error("That's your own email address.");
   const ownerName = (user.user_metadata?.display_name as string | undefined)?.trim() || user.email || null;
-  const { error } = await supabase.from('cellar_members').insert({ owner_id: user.id, invite_email: clean, role, owner_name: ownerName });
+  const { error } = await supabase.from('cellar_members').insert({ owner_id: user.id, invite_email: clean, role, owner_name: ownerName, share_filters: shareFilters });
   if (error) {
     if (error.code === '23505') throw new Error("You've already invited that email address.");
     throw error;
@@ -53,6 +55,13 @@ const NOT_CHANGED = 'That change could not be saved — please go back and try a
 
 export async function setMemberRole(id: string, role: CellarMemberRole): Promise<void> {
   const { data, error } = await supabase.from('cellar_members').update({ role }).eq('id', id).select('id');
+  if (error) throw error;
+  if (!data?.length) throw new Error(NOT_CHANGED);
+}
+
+// Owner turns sharing their Full Cellar List filters on or off for one member.
+export async function setMemberShareFilters(id: string, on: boolean): Promise<void> {
+  const { data, error } = await supabase.from('cellar_members').update({ share_filters: on }).eq('id', id).select('id');
   if (error) throw error;
   if (!data?.length) throw new Error(NOT_CHANGED);
 }

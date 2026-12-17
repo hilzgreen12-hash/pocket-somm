@@ -177,7 +177,9 @@ export default function CellarListScreen() {
   // The user's own filters (owner, 2026-12-16): named sets of wines, shown as
   // chips after Colour, with a gold "+ Add" at the end. Tap a chip to filter;
   // long-press to edit or delete it. Live list only.
-  const myFilters = useLibraryFilters('cellar');
+  // In a shared cellar: the owner's filters when they shared them, read-only;
+  // never the member's own (they belong to the member's cellar).
+  const myFilters = useLibraryFilters('cellar', { ownerId });
   const [activeMyFilterId, setActiveMyFilterId] = useState<string | null>(null);
   const [myFilterModal, setMyFilterModal] = useState<{ edit: LibraryFilter | null } | null>(null);
   const [savingMyFilter, setSavingMyFilter] = useState(false);
@@ -820,13 +822,13 @@ export default function CellarListScreen() {
               active={on}
               marker={on ? '✕' : ''}
               onPress={() => setActiveMyFilterId(on ? null : f.id)}
-              onLongPress={canEdit ? () => setMyFilterModal({ edit: f }) : undefined}
+              onLongPress={canEdit && !myFilters.readOnly ? () => setMyFilterModal({ edit: f }) : undefined}
               accessibilityLabel={on ? `Clear the ${f.name} filter` : `Filter by ${f.name}`}
             />
           );
         })}
         {/* Not for view-only members, as editing isn't (bug check, 2026-12-17). */}
-        {!isArchiveView && canEdit ? (
+        {!isArchiveView && canEdit && !myFilters.readOnly ? (
           <TouchableOpacity style={styles.addFilterChip} onPress={() => setMyFilterModal({ edit: null })} activeOpacity={0.7} accessibilityLabel="Add a filter">
             <Text style={styles.addFilterText}>+ Add</Text>
           </TouchableOpacity>
