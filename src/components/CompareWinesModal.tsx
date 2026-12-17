@@ -132,7 +132,11 @@ export function CompareWinesModal({ visible, onClose, onConfirm }: {
             </TouchableOpacity>
           </View>
           <Text style={styles.title}>Comparing Wines</Text>
-          <Text style={styles.subtitle}>Compare different wines or the same wine in different vintages</Text>
+          {/* The tick box takes the blurb's place under the header (owner, 2026-12-17). */}
+          <TouchableOpacity style={styles.tickRow} onPress={() => setProducers((v) => !v)} activeOpacity={0.7} accessibilityRole="checkbox" accessibilityState={{ checked: producers }}>
+            <Feather name={producers ? 'check-square' : 'square'} size={20} color={colors.gold} />
+            <Text style={styles.tickText}>Compare producers and wines without a specific vintage</Text>
+          </TouchableOpacity>
 
           <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             {rows.map((r, i) => (
@@ -160,7 +164,7 @@ export function CompareWinesModal({ visible, onClose, onConfirm }: {
                       </TouchableOpacity>
                     </View>
                     {!producers && !isVintage(r.vintage) ? (
-                      <Text style={styles.vintageHint}>No vintage — tap ✕ and search again with the year, e.g. “{r.picked.wineName || r.picked.producer} 2015”, or tick the box below to compare producers.</Text>
+                      <Text style={styles.vintageHint}>No vintage — tap ✕ and search again with the year, e.g. “{r.picked.wineName || r.picked.producer} 2015”, or tick the box above to compare without a vintage.</Text>
                     ) : null}
                   </>
                 ) : (
@@ -217,11 +221,6 @@ export function CompareWinesModal({ visible, onClose, onConfirm }: {
               </TouchableOpacity>
             ) : null}
 
-            <TouchableOpacity style={styles.tickRow} onPress={() => setProducers((v) => !v)} activeOpacity={0.7} accessibilityRole="checkbox" accessibilityState={{ checked: producers }}>
-              <Feather name={producers ? 'check-square' : 'square'} size={20} color={colors.gold} />
-              <Text style={styles.tickText}>Compare producers without a specific vintage</Text>
-            </TouchableOpacity>
-
             <TouchableOpacity style={[styles.confirm, !canConfirm && { opacity: 0.45 }]} onPress={confirm} disabled={!canConfirm} activeOpacity={0.8}>
               <Text style={styles.confirmText}>Confirm Selection</Text>
             </TouchableOpacity>
@@ -261,7 +260,7 @@ const styles = StyleSheet.create({
   pickedMeta: { fontFamily: fonts.bodySemibold, fontSize: 12, color: colors.gold, marginTop: 2 },
   clear: { fontSize: 16, color: colors.textMuted },
   vintageHint: { fontFamily: fonts.bodyRegular, fontSize: 14, color: colors.gold, marginTop: spacing.xs },
-  tickRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.md },
+  tickRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: 6, marginBottom: spacing.md },
   tickText: { flex: 1, fontFamily: fonts.bodyRegular, fontSize: 16, color: colors.text },
   vintageRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.xs },
   vintageLabel: { fontFamily: fonts.bodyRegular, fontSize: 14, color: colors.text },
