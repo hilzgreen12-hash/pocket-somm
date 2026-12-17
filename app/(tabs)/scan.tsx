@@ -84,7 +84,7 @@ export default function ScanTab() {
 
       <View style={styles.section}>
         <Text style={styles.topBlurb}>
-          Your Wine and Restaurant reviews live here next to memorable Lineups. Bottles and restaurants you've saved from search results appear here automatically.
+          Your Wine & Restaurant Reviews live here along with Your Lineups: A record of your most epic wine exploits.
         </Text>
       </View>
 
@@ -116,10 +116,7 @@ export default function ScanTab() {
               key: 'lineups',
               title: 'Your Lineups',
               content: (
-                <>
-                  <Text style={styles.sketchBlurb}>A record of your most epic wine exploits.</Text>
-                  <View style={styles.bleed}><LineupsCarousel max={8} onViewAll={() => router.push('/cellar/lineups')} /></View>
-                </>
+<View style={styles.bleed}><LineupsCarousel max={8} onViewAll={() => router.push('/cellar/lineups')} /></View>
               ),
             },
           ]}
