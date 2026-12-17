@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, spacing } from '../../../constants/theme';
@@ -37,15 +37,35 @@ export function DestinationPickerModal({ mode, wineName, rackId, racks, bins, lo
   const isMove = mode === 'move';
   const [count, setCount] = useState(maxCount);
   const [hold, setHold] = useState(false);
-  useEffect(() => { if (mode) { setCount(maxCount); setHold(false); } }, [mode, maxCount]);
+  // One pick per opening (bug check, 2026-12-17): the Hold row picks after a
+  // short delay so its tick shows; a Cancel or another tap in that gap used to
+  // run a second move, or the move after Cancel. The first pick wins, closing
+  // cancels a pending one, and the delayed pick uses the current handler.
+  const picked = useRef(false);
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onPickRef = useRef(onPick);
+  onPickRef.current = onPick;
+  const cancelHold = () => { if (holdTimer.current) { clearTimeout(holdTimer.current); holdTimer.current = null; } };
+  useEffect(() => {
+    cancelHold();
+    picked.current = false;
+    if (mode) { setCount(maxCount); setHold(false); }
+  }, [mode, maxCount]);
+  useEffect(() => cancelHold, []);
+  const pick = (dest: Destination, n: number) => {
+    if (picked.current) return;
+    picked.current = true;
+    onPickRef.current(dest, n);
+  };
+  const close = () => { cancelHold(); picked.current = true; onClose(); };
   const row = (key: string, name: string, type: string, dest: Destination, extra?: object) => (
-    <TouchableOpacity key={key} style={[styles.row, extra]} activeOpacity={0.7} onPress={() => onPick(dest, isMove ? count : 1)}>
+    <TouchableOpacity key={key} style={[styles.row, extra]} activeOpacity={0.7} onPress={() => pick(dest, isMove ? count : 1)}>
       <Text style={styles.name} numberOfLines={1}>{name}</Text>
       <Text style={styles.type}>{type}</Text>
     </TouchableOpacity>
   );
   return (
-    <Modal visible={mode !== null} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={mode !== null} transparent animationType="fade" onRequestClose={close}>
       <View style={sheet.overlay}>
         <View style={sheet.sheet}>
           <Text style={sheet.title} numberOfLines={2}>{isMove ? 'Moving Wine' : 'Add More Bottles to'}</Text>
@@ -78,14 +98,19 @@ export function DestinationPickerModal({ mode, wineName, rackId, racks, bins, lo
                 activeOpacity={0.7}
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: hold }}
-                onPress={() => { setHold(true); setTimeout(() => onPick({ kind: 'cellarList' }, count), 250); }}
+                onPress={() => {
+                  if (picked.current || holdTimer.current) return;
+                  setHold(true);
+                  const n = count;
+                  holdTimer.current = setTimeout(() => { holdTimer.current = null; pick({ kind: 'cellarList' }, n); }, 250);
+                }}
               >
                 <View style={styles.box}>{hold ? <Ionicons name="checkmark" size={16} color={colors.gold} /> : null}</View>
                 <Text style={[styles.name, { color: colors.gold }]}>Hold in Full Cellar List unplaced</Text>
               </TouchableOpacity>
             ) : row('list', 'Full Cellar List (unplaced)', 'Loose', { kind: 'cellarList' })}
           </ScrollView>
-          <TouchableOpacity onPress={onClose} style={sheet.cancel}>
+          <TouchableOpacity onPress={close} style={sheet.cancel}>
             <Text style={sheet.cancelText}>Cancel</Text>
           </TouchableOpacity>
         </View>

@@ -116,7 +116,13 @@ export function valueAndScorePatch(w: CellarWine, lookup: ValueLookup): { keepVa
     || (PROTECTED_SOURCES.has(w.estimated_value_source ?? '') && newSource !== 'wine-searcher')
   );
   const now = new Date().toISOString();
-  const value: Partial<CellarWine> = keepValue ? {}
+  // Wine-Searcher still down when a due value is retried: keep the value, but
+  // stamp the attempt (still marked) so it's due again in a day rather than
+  // asked for on every run (bug check, 2026-12-17). A fresh value isn't touched.
+  const retryLater = keepValue && !!lookup.wsUnavailable && w.estimated_value != null
+    && (!!w.estimated_value_ws_down || isValueStale(w));
+  const value: Partial<CellarWine> = retryLater ? { estimated_value_at: now, estimated_value_ws_down: true }
+    : keepValue ? {}
     : lookup.estimatedValue == null
       // Nothing to show: stamp the attempt, so Statistics lists the wine as one
       // Vinster couldn't value (for the user to fill in) rather than not yet tried.

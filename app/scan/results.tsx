@@ -829,7 +829,11 @@ export default function ResultsScreen() {
       // Save the new picks against this scan, so reopening it (View Last Result,
       // Recent Scans) shows these rather than the first set.
       const sid = currentSessionId();
-      if (sid) void saveScanRecommendation(session?.user.id ?? null, sid, newRec).catch(() => {});
+      // Refresh the restaurant history once saved (it no longer refetches on
+      // every open — bug check, 2026-12-17).
+      if (sid) void saveScanRecommendation(session?.user.id ?? null, sid, newRec)
+        .then(() => qc.invalidateQueries({ queryKey: ['scan-archive'] }))
+        .catch(() => {});
     } catch (err) {
       // Keep the current picks, but say why nothing changed.
       const msg = err instanceof Error && /minute|too many|rate limit/i.test(err.message)

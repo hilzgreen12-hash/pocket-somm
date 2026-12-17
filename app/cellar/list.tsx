@@ -825,7 +825,8 @@ export default function CellarListScreen() {
             />
           );
         })}
-        {!isArchiveView ? (
+        {/* Not for view-only members, as editing isn't (bug check, 2026-12-17). */}
+        {!isArchiveView && canEdit ? (
           <TouchableOpacity style={styles.addFilterChip} onPress={() => setMyFilterModal({ edit: null })} activeOpacity={0.7} accessibilityLabel="Add a filter">
             <Text style={styles.addFilterText}>+ Add</Text>
           </TouchableOpacity>

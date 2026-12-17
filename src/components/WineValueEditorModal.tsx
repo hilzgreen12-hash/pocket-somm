@@ -120,6 +120,7 @@ export function WineValueEditorModal({ visible, title, subtitle, field, seedFiel
             estimated_value: e.n,
             estimated_value_currency: cur,
             estimated_value_source: 'user',
+            estimated_value_ws_down: false,
             estimated_value_at: new Date().toISOString(),
             // The user's own figure has no market spread.
             estimated_value_low: null,

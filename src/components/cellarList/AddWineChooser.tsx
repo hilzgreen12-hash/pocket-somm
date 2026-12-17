@@ -113,6 +113,10 @@ export function AddWineChooser({ visible, racks, onClose, backTo = '/cellar/list
         { icon: 'camera-outline', title: 'Scan Photo', subtitle: 'Photograph a printed list', onPress: () => router.push('/cellar/import-cellar?source=camera') },
         { icon: 'image-outline', title: 'Upload Screenshot', subtitle: 'A screenshot or photo you have', onPress: () => router.push('/cellar/import-cellar?source=library') },
         { icon: 'document-text-outline', title: 'Upload File', subtitle: 'A spreadsheet, CSV or PDF', onPress: () => router.push('/cellar/import-cellar?source=file') },
+      ], [
+        // Moved here from the Cellar tab (2026-12-16) — it had gone missing
+        // (bug check, 2026-12-17): read a delivery note and file its wines home.
+        { icon: 'cube-outline', title: 'Delivery Document', subtitle: 'A merchant’s delivery note', onPress: () => router.push('/cellar/import-cellar?source=delivery') },
       ]],
     });
   }

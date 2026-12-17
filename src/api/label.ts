@@ -153,16 +153,19 @@ export async function searchWines(query: string, opts?: { typeahead?: boolean })
     typeaheadAbort = new AbortController();
     signal = typeaheadAbort.signal;
   }
-  const out = await searchWinesUncached(raw, signal);
-  // An aborted search returns [] — never cache that.
-  if (!signal?.aborted) {
+  const failed = { v: false };
+  const out = await searchWinesUncached(raw, signal, failed);
+  // Only a search that actually answered is kept: an aborted one, or one that
+  // failed (timeout, offline, server error), returns [] but must be retried
+  // next time, not remembered as "no matches" (bug check, 2026-12-17).
+  if (!signal?.aborted && !failed.v) {
     searchCache.set(cacheKey, out);
     if (searchCache.size > SEARCH_CACHE_MAX) searchCache.delete(searchCache.keys().next().value as string);
   }
   return out;
 }
 
-async function searchWinesUncached(raw: string, signal?: AbortSignal): Promise<WineSearchResult[]> {
+async function searchWinesUncached(raw: string, signal?: AbortSignal, failed: { v: boolean } = { v: false }): Promise<WineSearchResult[]> {
   // The catalog stores wines WITHOUT a vintage, so a query like "Forts de Latour
   // 2009" never matches. Pull a 4-digit vintage out of the query, match the
   // catalog on the name part only, then carry the vintage onto every result so
@@ -183,7 +186,7 @@ async function searchWinesUncached(raw: string, signal?: AbortSignal): Promise<W
     // and "Château Pontet-Canet") still leaves a full list of DISTINCT wines.
     const req = supabase.rpc('search_wines_catalog', { q, lim: 16 });
     const { data, error } = await (signal ? req.abortSignal(signal) : req);
-    if (error || !Array.isArray(data)) return [];
+    if (error || !Array.isArray(data)) { failed.v = true; return []; }
     const mapped = data.map((r: { producer: string; wine_name: string | null; region: string | null; style: string | null; colour?: string | null; grape: string | null }) => ({
       producer: r.producer,
       wineName: r.wine_name ?? null,
@@ -212,20 +215,22 @@ async function searchWinesUncached(raw: string, signal?: AbortSignal): Promise<W
     // catalogue-only: every suggestion is a REAL wine, never a generated guess.
     const seenKeys = new Set(deduped.map((r) => wineNameKey(r.producer, r.wineName)).filter(Boolean) as string[]);
     if (signal?.aborted) return [];
-    const extra = (await soundsLikeCatalog(q, vintage, signal)).filter((r) => {
+    const extra = (await soundsLikeCatalog(q, vintage, signal, failed)).filter((r) => {
       const k = wineNameKey(r.producer, r.wineName);
       return !k || !seenKeys.has(k);
     });
     return [...deduped, ...extra].slice(0, 8);
   } catch {
+    failed.v = true;
     return [];
   }
 }
 
-async function soundsLikeCatalog(q: string, vintage: string | null, signal?: AbortSignal): Promise<WineSearchResult[]> {
+async function soundsLikeCatalog(q: string, vintage: string | null, signal?: AbortSignal, failed?: { v: boolean }): Promise<WineSearchResult[]> {
   const req = supabase.rpc('catalog_sounds_like', { q, lim: 12 });
   const { data, error } = await (signal ? req.abortSignal(signal) : req);
-  if (error || !Array.isArray(data) || data.length === 0) return [];
+  if (error || !Array.isArray(data)) { if (failed) failed.v = true; return []; }
+  if (data.length === 0) return [];
   // colour / grape / style arrive from migration 151 on; absent before it.
   const rows = data as { producer: string; wine_name: string | null; region: string | null; score: number; colour?: string | null; grape?: string | null; style?: string | null }[];
   // Keep only the clearly-better matches (within 70% of the best score).

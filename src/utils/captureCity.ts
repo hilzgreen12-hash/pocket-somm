@@ -6,13 +6,19 @@ import { normaliseCity } from './city';
 // fix + reverse-geocode have no native timeout, so on a cold/denied fix they
 // could otherwise hang a save spinner indefinitely; we race the whole thing
 // against a hard timeout so it always resolves quickly. Shared by chef + lineup.
-async function resolveCity(): Promise<string | null> {
+// The permission prompt (first run) is answered before the clock starts, so a
+// user who takes a moment to tap Allow still gets their city (bug check,
+// 2026-12-17); only the GPS fix + reverse-geocode are time-capped.
+async function hasLocationPermission(): Promise<boolean> {
   let { status } = await Location.getForegroundPermissionsAsync();
   if (status !== 'granted') {
     const req = await Location.requestForegroundPermissionsAsync();
     status = req.status;
   }
-  if (status !== 'granted') return null;
+  return status === 'granted';
+}
+
+async function resolveCity(): Promise<string | null> {
   // A recent known position is instant; only ask for a fresh fix without one.
   const pos = (await Location.getLastKnownPositionAsync({ maxAge: 10 * 60_000 }).catch(() => null))
     ?? await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
@@ -23,6 +29,7 @@ async function resolveCity(): Promise<string | null> {
 
 export async function captureCity(timeoutMs = 5000): Promise<string | null> {
   try {
+    if (!(await hasLocationPermission())) return null;
     return await Promise.race([
       resolveCity(),
       new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs)),

@@ -144,6 +144,10 @@ export default function RackGridScreen() {
   const [placingAt, setPlacingAt] = useState<SlotPos | null>(null);
   const [placingBusy, setPlacingBusy] = useState(false);
   const [slotMenu, setSlotMenu] = useState<{ wine: CellarWine; row: number; col: number } | null>(null);
+  // The menu's last contents, so it doesn't go blank while it fades out.
+  const lastSlotMenu = useRef(slotMenu);
+  if (slotMenu) lastSlotMenu.current = slotMenu;
+  const shownSlotMenu = slotMenu ?? lastSlotMenu.current;
   const [destPicker, setDestPicker] = useState<{ mode: 'move' | 'addMore'; wineId: string; wineName: string; row: number; col: number } | null>(null);
   const [countPrompt, setCountPrompt] = useState<CountPrompt | null>(null);
   const [countBusy, setCountBusy] = useState(false);
@@ -930,8 +934,8 @@ export default function RackGridScreen() {
 
       <OptionSheet
         visible={!!slotMenu}
-        title={slotMenu ? wineLabel(slotMenu.wine) : ''}
-        groups={slotMenu ? slotMenuGroups(slotMenu) : []}
+        title={shownSlotMenu ? wineLabel(shownSlotMenu.wine) : ''}
+        groups={shownSlotMenu ? slotMenuGroups(shownSlotMenu) : []}
         onClose={() => setSlotMenu(null)}
       />
 

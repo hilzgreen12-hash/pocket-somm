@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Modal, View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, Platform } from 'react-native';
+import { Modal, View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, Platform, Pressable, Keyboard } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, spacing } from '../../../constants/theme';
 import { fonts } from '../../../constants/fonts';
@@ -145,7 +146,10 @@ export function usePlaceInLocation(dest: PlaceDestinations) {
   );
   const placeSheet = (
     <Modal visible={!!menu} transparent animationType="fade" onRequestClose={() => setMenu(null)}>
-      <View style={ps.overlay}>
+      {/* iPhone keyboard (bug check, 2026-12-17): the sheet rises above it, and a
+          tap outside the sheet closes the number pad (it has no Done key). */}
+      <KeyboardAvoidingView behavior="padding" style={ps.overlay}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={Keyboard.dismiss} accessible={false} />
         <View style={ps.sheet}>
           <Text style={ps.title}>Add To Location</Text>
           {menu ? <Text style={ps.wine}>{wineHeaderLine(menu.wine.producer, menu.wine.wine_name, menu.wine.vintage) || menu.wine.wine_name}</Text> : null}
@@ -188,7 +192,7 @@ export function usePlaceInLocation(dest: PlaceDestinations) {
           </ScrollView>
           <TouchableOpacity style={ps.cancel} onPress={() => setMenu(null)}><Text style={ps.cancelText}>Cancel</Text></TouchableOpacity>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 

@@ -16,10 +16,12 @@ import { requestSketch, saveSketch, sketchDue, sketchTextColumn, type SketchCate
 // activity since — see sketchDue), Vinster draws a new one in the background,
 // saves it (the old one stays in the You carousel) and says it's ready.
 // At most one new sketch per session.
-let checkedThisSession = false;
+// Per account (bug check, 2026-12-17): a second account signing in on the same
+// phone gets its own check.
+const checkedUsers = new Set<string>();
 const LABEL: Record<SketchCategory, string> = { 'alter-ego': 'Alter Ego', wine: 'Wine Personality', recipe: 'Foodie Personality' };
 
-export function usePersonalityAutoRefresh() {
+export function usePersonalityAutoRefresh(onDone?: () => void) {
   const { session } = useAuth();
   const userId = session?.user.id;
   const qc = useQueryClient();
@@ -36,8 +38,13 @@ export function usePersonalityAutoRefresh() {
     // moment before their data arrives, and an empty read finds nothing due.
     // (No data at all means no sketch can be due anyway.)
     const hasData = (wines?.length ?? 0) + (chosenWines?.length ?? 0) + (archive?.length ?? 0) > 0;
-    if (!userId || loading || !hasData || checkedThisSession) return;
-    checkedThisSession = true;
+    if (!userId || loading || !hasData) return;
+    if (checkedUsers.has(userId)) { onDone?.(); return; }
+    checkedUsers.add(userId);
+    // The lists have been read; the check carries on below without them, so the
+    // watcher can unmount (it kept re-downloading the restaurant history on
+    // every change for the rest of the session).
+    onDone?.();
     const data = {
       preferences: preferences ?? null,
       wines: (wines ?? []) as any[],
@@ -68,25 +75,31 @@ export function usePersonalityAutoRefresh() {
         });
       } catch {
         /* best-effort — the next session tries again */
-        checkedThisSession = false;
+        checkedUsers.delete(userId);
       }
     })();
   }, [userId, loading, wines?.length, chosenWines?.length, archive?.length]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 // Mounted once in the tab layout (owner sweep, 2026-12-17): starts 10s after
-// launch so its five list subscriptions don't compete with the first screen's
-// fetches, and as its own component its updates don't re-render the tabs.
+// launch so its list subscriptions don't compete with the first screen's
+// fetches; as its own component its updates don't re-render the tabs; and it
+// unmounts once the check has read the lists. Signing in as another account
+// mounts it again (keyed by user).
 export function PersonalityAutoRefresh(): null {
-  const [ready, setReady] = useState(false);
+  const { session } = useAuth();
+  const userId = session?.user.id ?? null;
+  const [readyFor, setReadyFor] = useState<string | null>(null);
+  const [doneFor, setDoneFor] = useState<string | null>(null);
   useEffect(() => {
-    if (checkedThisSession) return;
-    const t = setTimeout(() => setReady(true), 10_000);
+    if (!userId || checkedUsers.has(userId)) return;
+    const t = setTimeout(() => setReadyFor(userId), 10_000);
     return () => clearTimeout(t);
-  }, []);
-  return (ready ? createElement(PersonalityAutoRefreshRunner) : null) as null;
+  }, [userId]);
+  const run = !!userId && readyFor === userId && doneFor !== userId;
+  return (run ? createElement(PersonalityAutoRefreshRunner, { key: userId, onDone: () => setDoneFor(userId) }) : null) as null;
 }
-function PersonalityAutoRefreshRunner(): null {
-  usePersonalityAutoRefresh();
+function PersonalityAutoRefreshRunner({ onDone }: { onDone: () => void }): null {
+  usePersonalityAutoRefresh(onDone);
   return null;
 }

@@ -1,7 +1,7 @@
 import type { ComponentProps } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { useState, useEffect, useMemo } from 'react';
-import { View, Text, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, RefreshControl, type StyleProp, type ViewStyle } from 'react-native';
+import { View, Text, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, RefreshControl, Platform, type StyleProp, type ViewStyle } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useCellar, invalidateCellarViews } from '../../src/hooks/useCellar';
@@ -354,7 +354,12 @@ export default function CellarStatsScreen() {
   const intelWines = useMemo(() => eligible(wines.filter((w) => !w.archived_at && isMissingIntel(w))), [wines, eligible]);
   const importsMissing = useMemo(() => (ownCellar ? importedWines.filter(isMissingIntel) : []), [ownCellar, importedWines]);
   const [intelSheet, setIntelSheet] = useState<'home' | 'imports' | null>(null);
-  const runIntel = (ws: CellarWine[]) => { setBulkWhat('intel'); void bulk.runNow(ws); };
+  // Started once the list sheet has closed: iOS can't present the progress
+  // pop-up while another modal is still dismissing (bug check, 2026-12-17).
+  const runIntel = (ws: CellarWine[]) => {
+    setBulkWhat('intel');
+    setTimeout(() => { void bulk.runNow(ws); }, Platform.OS === 'ios' ? 400 : 0);
+  };
   const newestUnpricedAt = useMemo(() => wines.reduce<string>((latest, w) => (
     (w.purchase_price == null || w.purchase_price_estimated) && w.created_at > latest ? w.created_at : latest
   ), ''), [wines]);

@@ -511,6 +511,7 @@ export default function ImportCellarScreen() {
           estimated_value_currency: currency,
           estimated_value_at: now,
           estimated_value_source: 'imported',
+          estimated_value_ws_down: false,
           estimated_value_low: null,
           estimated_value_high: null,
           estimated_value_scope: null,
@@ -1147,6 +1148,8 @@ export default function ImportCellarScreen() {
   const receiptHomeLocations = locations.filter((l) => !l.is_external);
   const [locDropOpen, setLocDropOpen] = useState(false);
   const [keepUnplaced, setKeepUnplaced] = useState(false);
+  // Unticked each time the storage step opens (after Back, or a failed save).
+  useEffect(() => { if (stage === 'location') setKeepUnplaced(false); }, [stage]);
 
   const reviewHeader = (
     <>

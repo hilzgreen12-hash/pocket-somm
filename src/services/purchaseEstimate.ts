@@ -24,7 +24,7 @@ export async function marketValuePer75(
   wine: Pick<CellarWine, 'producer' | 'wine_name' | 'region' | 'vintage' | 'grape_variety'>,
   currency: string,
   mode: 'full' | 'market',
-): Promise<{ value: number; currency: string; source: 'wine-searcher' | 'vinster' } | null> {
+): Promise<{ value: number; currency: string; source: 'wine-searcher' | 'vinster'; wsDown?: boolean } | null> {
   const vintage = wine.vintage && wine.vintage !== 'NV' ? Number(wine.vintage) : null;
   const name = wineQueryName(wine.producer, wine.wine_name) || wine.wine_name || '';
   if (!name) return null;
@@ -38,7 +38,7 @@ export async function marketValuePer75(
       producer: wine.producer ?? '', wineName: wine.wine_name, region: wine.region ?? '',
       vintage: wine.vintage ?? '', grape: wine.grape_variety ?? null,
     } as unknown as WineDetailsComplete, currency);
-    if (v.estimatedValue != null) return { value: v.estimatedValue, currency: v.currency ?? currency, source: v.valueSource };
+    if (v.estimatedValue != null) return { value: v.estimatedValue, currency: v.currency ?? currency, source: v.valueSource, wsDown: !!v.wsUnavailable && v.valueSource !== 'wine-searcher' };
   } catch { /* unknown wine: no estimate */ }
   return null;
 }
@@ -75,6 +75,8 @@ export async function estimatePurchasePriceOnAdd(saved: CellarWine, currency: st
     estimated_value: market.value,
     estimated_value_currency: market.currency,
     estimated_value_source: market.source,
+    // Made while Wine-Searcher couldn't be asked → due again in a day (mig 181).
+    estimated_value_ws_down: !!market.wsDown,
     estimated_value_at: new Date().toISOString(),
   } as Partial<CellarWine>);
   return true;

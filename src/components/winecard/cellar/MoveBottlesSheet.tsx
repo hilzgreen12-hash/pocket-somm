@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View, Text, TouchableOpacity, Modal, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { showAlert } from '../../AppAlert';
@@ -35,12 +35,21 @@ export function MoveBottlesSheet({ visible, wine, data, actions, onClose }: {
 
   // The spinner waits for the picker / count prompt to finish closing (iOS
   // can't present one modal while another is dismissing).
+  // Shown only for a move still running after 600ms, and then kept up for at
+  // least 400ms — a quick one-step move never flashes it, and it is never
+  // shown and hidden within one fade (which can leave an iOS modal stuck).
   const [spin, setSpin] = useState(false);
+  const spinShownAt = useRef(0);
   useEffect(() => {
-    if (!actions.moving) { setSpin(false); return; }
-    const t = setTimeout(() => setSpin(true), 350);
+    if (actions.moving) {
+      const t = setTimeout(() => { spinShownAt.current = Date.now(); setSpin(true); }, 600);
+      return () => clearTimeout(t);
+    }
+    if (!spin) return;
+    const left = Math.max(0, 400 - (Date.now() - spinShownAt.current));
+    const t = setTimeout(() => setSpin(false), left);
     return () => clearTimeout(t);
-  }, [actions.moving]);
+  }, [actions.moving]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function pick(d: MoveDestination) {
     onClose();
