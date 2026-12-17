@@ -595,7 +595,6 @@ export default function CellarStatsScreen() {
         <Text style={styles.sectionTitle}>
           Cellar Value{missingValueCount > 0 ? ` · ${missingValueCount} ${missingValueCount === 1 ? 'Wine' : 'Wines'} Missing Intel` : ''}
         </Text>
-        <Text style={styles.sectionLine}>Purchase vs. Estimated Value</Text>
         {/* Change Since Purchase and Like for Like as circles, like the
             Review tab's (owner, 2026-12-17); tap one for how it's worked out. */}
         {changeCircles.length > 0 ? (
