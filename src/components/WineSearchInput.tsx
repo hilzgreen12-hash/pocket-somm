@@ -40,7 +40,7 @@ export function WineSearchInput({ onSelect, initialQuery, onQueryChange }: Props
     const id = ++reqIdRef.current;
     const t = setTimeout(async () => {
       try {
-        const r = await searchWines(q);
+        const r = await searchWines(q, { typeahead: true });
         // Ignore stale responses (a newer keystroke superseded this one).
         if (id !== reqIdRef.current) return;
         setResults(r);

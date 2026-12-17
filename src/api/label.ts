@@ -133,9 +133,36 @@ export async function searchWinesWeb(query: string): Promise<WineSearchResult[]>
   }
 }
 
-export async function searchWines(query: string): Promise<WineSearchResult[]> {
+// Speed (owner, 2026-12-17 — typeahead felt slow): finished searches are kept
+// for the session, so retyping or backspacing is instant, and a typeahead
+// search cancels the one before it so stale requests don't queue ahead of the
+// one the user is waiting for.
+const SEARCH_CACHE_MAX = 200;
+const searchCache = new Map<string, WineSearchResult[]>();
+let typeaheadAbort: AbortController | null = null;
+
+export async function searchWines(query: string, opts?: { typeahead?: boolean }): Promise<WineSearchResult[]> {
   const raw = query.trim();
   if (raw.length < 3) return [];
+  const cacheKey = raw.toLowerCase().replace(/\s+/g, ' ');
+  const cached = searchCache.get(cacheKey);
+  if (cached) return cached;
+  let signal: AbortSignal | undefined;
+  if (opts?.typeahead) {
+    typeaheadAbort?.abort();
+    typeaheadAbort = new AbortController();
+    signal = typeaheadAbort.signal;
+  }
+  const out = await searchWinesUncached(raw, signal);
+  // An aborted search returns [] — never cache that.
+  if (!signal?.aborted) {
+    searchCache.set(cacheKey, out);
+    if (searchCache.size > SEARCH_CACHE_MAX) searchCache.delete(searchCache.keys().next().value as string);
+  }
+  return out;
+}
+
+async function searchWinesUncached(raw: string, signal?: AbortSignal): Promise<WineSearchResult[]> {
   // The catalog stores wines WITHOUT a vintage, so a query like "Forts de Latour
   // 2009" never matches. Pull a 4-digit vintage out of the query, match the
   // catalog on the name part only, then carry the vintage onto every result so
@@ -154,7 +181,8 @@ export async function searchWines(query: string): Promise<WineSearchResult[]> {
     // Ask for more than we show so that collapsing duplicate rows (the same wine
     // filed twice with different winery-word / region splits — e.g. "Pontet-Canet"
     // and "Château Pontet-Canet") still leaves a full list of DISTINCT wines.
-    const { data, error } = await supabase.rpc('search_wines_catalog', { q, lim: 16 });
+    const req = supabase.rpc('search_wines_catalog', { q, lim: 16 });
+    const { data, error } = await (signal ? req.abortSignal(signal) : req);
     if (error || !Array.isArray(data)) return [];
     const mapped = data.map((r: { producer: string; wine_name: string | null; region: string | null; style: string | null; colour?: string | null; grape: string | null }) => ({
       producer: r.producer,
@@ -183,7 +211,8 @@ export async function searchWines(query: string): Promise<WineSearchResult[]> {
     // catalogue's sound-alike + alias suggestions after the exact ones. Still
     // catalogue-only: every suggestion is a REAL wine, never a generated guess.
     const seenKeys = new Set(deduped.map((r) => wineNameKey(r.producer, r.wineName)).filter(Boolean) as string[]);
-    const extra = (await soundsLikeCatalog(q, vintage)).filter((r) => {
+    if (signal?.aborted) return [];
+    const extra = (await soundsLikeCatalog(q, vintage, signal)).filter((r) => {
       const k = wineNameKey(r.producer, r.wineName);
       return !k || !seenKeys.has(k);
     });
@@ -193,8 +222,9 @@ export async function searchWines(query: string): Promise<WineSearchResult[]> {
   }
 }
 
-async function soundsLikeCatalog(q: string, vintage: string | null): Promise<WineSearchResult[]> {
-  const { data, error } = await supabase.rpc('catalog_sounds_like', { q, lim: 12 });
+async function soundsLikeCatalog(q: string, vintage: string | null, signal?: AbortSignal): Promise<WineSearchResult[]> {
+  const req = supabase.rpc('catalog_sounds_like', { q, lim: 12 });
+  const { data, error } = await (signal ? req.abortSignal(signal) : req);
   if (error || !Array.isArray(data) || data.length === 0) return [];
   // colour / grape / style arrive from migration 151 on; absent before it.
   const rows = data as { producer: string; wine_name: string | null; region: string | null; score: number; colour?: string | null; grape?: string | null; style?: string | null }[];

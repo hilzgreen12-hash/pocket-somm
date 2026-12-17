@@ -145,7 +145,7 @@ async function lookupWineSearcher(name: string, vintageValue: string | null, cur
     }
     // Suspended / daily limit reached: retrying the same minute can't succeed and
     // would spend nothing but time — report it as "down" straight away.
-    if (returnCode === '7') throw new Error('Wine-Searcher API access suspended');
+    if (returnCode === '7') { await pauseWs(); throw new Error('Wine-Searcher API access suspended'); }
     return null; // genuine no-match
   }
   // Every attempt failed transiently. Signal it (throw, don't return null) so
@@ -280,6 +280,32 @@ async function logApiCall(userId: string): Promise<void> {
 }
 
 // Fails open, like the per-user limit: a count that can't be read never blocks.
+// Speed (owner app-wide sweep, 2026-12-17): while Wine-Searcher refuses with
+// return-code 7 (access suspended / limit reached), every lookup used to spend
+// up to four refused calls plus usage checks — 3s typical, 12s+ at worst —
+// before the app got its "unavailable" answer. One refusal now pauses lookups
+// for 15 minutes (shared across function instances via wine_intel_cache), so
+// the app falls straight back to its estimate. Saved prices are still served;
+// lookups resume by themselves once the pause ends.
+const WS_PAUSE_KEY = 'wine-searcher-proxy|suspended';
+const WS_PAUSE_MS = 15 * 60_000;
+let wsPausedUntil = 0;
+async function wsPaused(): Promise<boolean> {
+  if (Date.now() < wsPausedUntil) return true;
+  try {
+    const { data } = await supabase.from('wine_intel_cache').select('created_at').eq('cache_key', WS_PAUSE_KEY).maybeSingle();
+    const until = data ? new Date(data.created_at).getTime() + WS_PAUSE_MS : 0;
+    if (until > Date.now()) { wsPausedUntil = until; return true; }
+  } catch { /* fail open: look it up */ }
+  return false;
+}
+async function pauseWs(): Promise<void> {
+  wsPausedUntil = Date.now() + WS_PAUSE_MS;
+  try {
+    await supabase.from('wine_intel_cache').upsert({ cache_key: WS_PAUSE_KEY, result: { reason: 'return-code 7' }, created_at: new Date().toISOString() }, { onConflict: 'cache_key' });
+  } catch { /* the in-memory pause still applies */ }
+}
+
 async function appBudgetLeft(): Promise<boolean> {
   const since = new Date(Date.now() - 86_400_000).toISOString();
   const { count, error } = await supabase.from('function_call_log')
@@ -417,6 +443,9 @@ Deno.serve(async (req) => {
     // comparison table (exactOnly, up to 16 lookups a wine) stops earlier, so the
     // last of the allowance is always kept for a wine's own price.
     const [hourly, daily] = exactOnly ? [80, 150] : [100, 200];
+    if (await wsPaused()) {
+      return new Response(JSON.stringify({ ...UNAVAILABLE, down: true }), { headers: { 'Content-Type': 'application/json' } });
+    }
     if (await checkRateLimit(auth.userId, 'wine-searcher-proxy', hourly, daily) || !(await appBudgetLeft())) {
       return new Response(JSON.stringify({ ...UNAVAILABLE, down: true }), { headers: { 'Content-Type': 'application/json' } });
     }
@@ -429,6 +458,8 @@ Deno.serve(async (req) => {
     // treats as "down" (no false miss is cached).
     let prepaid = true;
     const paidLookup = async (name: string, vintageValue: string | null) => {
+      // Paused by a refusal earlier in this request — don't spend another call.
+      if (Date.now() < wsPausedUntil) throw new Error('Wine-Searcher API access suspended');
       if (prepaid) {
         prepaid = false;
       } else if (await checkRateLimit(auth.userId, 'wine-searcher-proxy', hourly, daily) || !(await appBudgetLeft())) {

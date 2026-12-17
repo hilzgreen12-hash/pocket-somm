@@ -54,14 +54,14 @@ export function CompareWinesModal({ visible, onClose, onConfirm }: {
     const id = ++reqRef.current;
     const t = setTimeout(async () => {
       try {
-        const r = await searchWines(q);
+        const r = await searchWines(q, { typeahead: true });
         if (id === reqRef.current) setResults(r);
       } catch {
         if (id === reqRef.current) setResults([]);
       } finally {
         if (id === reqRef.current) setLoading(false);
       }
-    }, 150);
+    }, 250);
     return () => clearTimeout(t);
   }, [activeQuery]);
 
