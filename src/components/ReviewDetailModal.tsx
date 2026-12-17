@@ -1,3 +1,4 @@
+import { FindInMarketRow } from './FindInMarketRow';
 import { useEffect, useState } from 'react';
 import { router } from 'expo-router';
 import { Modal, View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator } from 'react-native';
@@ -368,6 +369,8 @@ export function ReviewDetailModal({
           <TouchableOpacity style={styles.addReviewBtn} onPress={onAddReview} activeOpacity={0.85}>
             <Text style={styles.addReviewText}>+ Add Review</Text>
           </TouchableOpacity>
+          {/* Buy it again (owner, 2026-12-17). */}
+          <FindInMarketRow producer={review.producer} wineName={review.wineName} vintage={review.vintage} region={review.region} source="wine-card" style={{ alignSelf: 'stretch', marginTop: spacing.md }} />
           {(() => {
             // Share Review → Share to Community (the newest tasting) and
             // Share externally (the share card).

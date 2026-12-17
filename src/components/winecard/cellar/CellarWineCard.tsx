@@ -1,3 +1,4 @@
+import { FindInMarketRow } from '../../FindInMarketRow';
 import { IconRow } from '../../OptionCards';
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { View, Text, TouchableOpacity, Share } from 'react-native';
@@ -433,6 +434,10 @@ export function CellarWineCard({ wine, intel, canEdit, cameFromReviews, tappedSl
             {/* Share Result → the Share pop-up: Share to Community (the review,
                 when opened from Your Wine Reviews) and Share externally. */}
             {/* A single Share row, matching Wine Intel's foot (Idea B, board 4). */}
+            {/* Archived (drunk) bottles: buy it again (owner, 2026-12-17). */}
+            {isArchived ? (
+              <FindInMarketRow producer={wine.producer} wineName={wine.wine_name} vintage={wine.vintage} region={wine.region} bottleSizeMl={wine.bottle_size_ml} source="wine-card" style={{ alignSelf: 'stretch', marginTop: 8 }} />
+            ) : null}
             <View style={{ alignSelf: 'stretch', marginTop: 8 }}>
               <IconRow icon="share-social-outline" title={sharing ? 'Preparing…' : 'Share Result'} subtitle="Send this Wine Intel to a friend" onPress={() => setShareSheetOpen(true)} disabled={sharing} />
             </View>

@@ -1,3 +1,4 @@
+import { FindInMarketRow } from '../../src/components/FindInMarketRow';
 import { useEffect, useMemo, useState } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -160,15 +161,18 @@ export default function LineupCompareScreen() {
           </View>
         ) : null}
 
-        {result.wines.some((w) => w.note) ? (
+        {/* Every wine is listed now, each with Find In The Market (owner,
+            2026-12-17); Vinster's note shows where there is one. */}
+        {result.wines.length ? (
           <View style={s.card}>
             <Text style={s.cardTitle}>Wine by Wine</Text>
-            {result.wines.map((w, i) => (w.note ? (
+            {result.wines.map((w, i) => (
               <View key={i} style={s.noteRow}>
                 <Text style={s.pickWine}>{wineHeaderLine(w.input.producer, w.input.wineName, w.input.vintage) || w.input.wineName}</Text>
-                <Text style={s.body}>{w.note}</Text>
+                {w.note ? <Text style={s.body}>{w.note}</Text> : null}
+                <FindInMarketRow producer={w.input.producer} wineName={w.input.wineName} vintage={w.input.vintage} region={w.input.region} style={{ marginTop: 8 }} />
               </View>
-            ) : null))}
+            ))}
           </View>
         ) : null}
 

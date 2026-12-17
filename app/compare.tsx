@@ -1,3 +1,4 @@
+import { FindInMarketRow } from '../src/components/FindInMarketRow';
 import { useEffect, useMemo, useState } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
 import { router } from 'expo-router';
@@ -325,9 +326,13 @@ export default function CompareScreen() {
                   </>
                 )}
                 {r?.identified ? (
-                  <TouchableOpacity onPress={() => openFullIntel(w)} activeOpacity={0.7} style={{ marginTop: spacing.md }}>
-                    <Text style={styles.fullIntel}>Generate Full Wine Intel ›</Text>
-                  </TouchableOpacity>
+                  <>
+                    {/* Choosing between them → where to buy (owner, 2026-12-17). */}
+                    <FindInMarketRow producer={w.producer} wineName={w.wineName} vintage={producers ? null : w.vintage} region={w.region} style={{ marginTop: spacing.md }} />
+                    <TouchableOpacity onPress={() => openFullIntel(w)} activeOpacity={0.7} style={{ marginTop: spacing.md }}>
+                      <Text style={styles.fullIntel}>Generate Full Wine Intel ›</Text>
+                    </TouchableOpacity>
+                  </>
                 ) : null}
                 {mine ? (
                   <TouchableOpacity onPress={() => router.push(`/wines/chosen?openReview=${mine.id}` as any)} activeOpacity={0.7}>
