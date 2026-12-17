@@ -129,7 +129,9 @@ export function CellarWineCard({ wine, intel, canEdit, cameFromReviews, tappedSl
     { id: 'cellar', label: 'Cellar' },
     { id: 'somm', label: 'Serve' },
   ];
-  const wineTitle = [wine.producer, wine.wine_name, wine.vintage].filter(Boolean).join(' ');
+  // A wine named after its producer (e.g. Château Grand-Puy-Lacoste) shows the name once.
+  const nameRepeatsProducer = (wine.wine_name ?? '').trim().toLowerCase() === (wine.producer ?? '').trim().toLowerCase();
+  const wineTitle = [wine.producer, nameRepeatsProducer ? null : wine.wine_name, wine.vintage].filter(Boolean).join(' ');
 
   function openEdit() {
     router.push(`/cellar/edit-wine/${wine.id}`);
@@ -277,7 +279,7 @@ export function CellarWineCard({ wine, intel, canEdit, cameFromReviews, tappedSl
   async function shareIntel() {
     if (sharing) return;
     // The optional note for the card first; backing out shares nothing.
-    const userNote = await askShareNote({ title: 'Note', name: [wine.producer, wine.wine_name, wine.vintage].filter(Boolean).join(' ') || 'This wine' });
+    const userNote = await askShareNote({ title: 'Note', name: wineTitle || 'This wine' });
     if (userNote === undefined) return;
     setSharing(true);
     const drinkingWindow = wine.drinking_window_from && wine.drinking_window_to ? `${wine.drinking_window_from}–${wine.drinking_window_to}` : null;
