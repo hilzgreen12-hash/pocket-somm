@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import * as Location from 'expo-location';
+import { captureCity } from '../utils/captureCity';
 import { useAuth } from './useAuth';
 import {
   deleteChefLabelSession,
@@ -12,30 +12,10 @@ import {
 } from '../api/chef';
 import type { CellarRecommendation, GeneralRecommendation } from '../stores/foodPairingStore';
 import type { Pairing, WineDetailsComplete } from '../types/wine';
-import { normaliseCity } from '../utils/city';
 import { noteHappyMoment } from '../services/ratingPrompt';
 
-// Best-effort city resolution from GPS. Returns null if permission isn't
-// granted or anything fails — saves should never block on location.
-// Prompts for permission if it hasn't been asked yet (fresh installs
-// otherwise stayed at `undetermined` forever and never captured a city).
-async function captureCity(): Promise<string | null> {
-  try {
-    let { status } = await Location.getForegroundPermissionsAsync();
-    if (status !== 'granted') {
-      const req = await Location.requestForegroundPermissionsAsync();
-      status = req.status;
-    }
-    if (status !== 'granted') return null;
-    const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-    const [geo] = await Location.reverseGeocodeAsync({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
-    const raw = geo?.city ?? geo?.subregion ?? geo?.region ?? null;
-    return raw ? normaliseCity(raw) : null;
-  } catch {
-    return null;
-  }
-}
-
+// Shared, time-capped city lookup (owner sweep, 2026-12-17: this file had its
+// own copy with no timeout, so a cold GPS fix could hold the save spinner).
 export function useChefLabelHistory() {
   const { session } = useAuth();
   const userId = session?.user.id ?? '';
@@ -60,7 +40,7 @@ export function useChefLabelHistory() {
     },
     onSuccess: () => {
       noteHappyMoment('cookbook-save');
-      return qc.invalidateQueries({ queryKey: ['chef-label-sessions', userId] });
+      void qc.invalidateQueries({ queryKey: ['chef-label-sessions', userId] });
     },
   });
 
@@ -100,7 +80,7 @@ export function useChefPairingHistory() {
       const city = await captureCity();
       return insertChefPairingSession({ userId, ...input, city });
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['chef-pairing-sessions', userId] }),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['chef-pairing-sessions', userId] }); },
   });
 
   const remove = useMutation({

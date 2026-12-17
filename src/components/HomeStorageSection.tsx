@@ -1,3 +1,4 @@
+import { idsKey } from '../api/paging';
 import { useMemo, useState } from 'react';
 import { ReorderableRow, type ReorderableTile } from './ReorderableRow';
 import { useStorageOrder, storageKey } from '../hooks/useStorageOrder';
@@ -194,8 +195,9 @@ export function HomeStorageSection() {
   // never count.
   const { wines: cellarWines } = useCellar();
   const allWineIds = useMemo(() => cellarWines.map((w) => w.id), [cellarWines]);
+  const allWineIdsKey = useMemo(() => idsKey(allWineIds), [allWineIds]);
   const { data: allPlacements } = useQuery({
-    queryKey: ['placements-list', allWineIds],
+    queryKey: ['placements-list', allWineIdsKey],
     queryFn: () => fetchPlacementsForWines(allWineIds),
     enabled: allWineIds.length > 0,
   });

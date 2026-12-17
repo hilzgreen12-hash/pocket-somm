@@ -95,7 +95,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const unsubCellar = subscribeCellarContext(() => {
       const { userId, ownerId } = getCellarContext();
       const switched = !!userId && lastCellar?.userId === userId && lastCellar.ownerId !== ownerId;
+      // Speed (owner sweep, 2026-12-17): until the context loads, every cellar
+      // query already reads the user's own cellar (cellarOwner passes the id
+      // through). So the first load with "My Cellar" selected — or a change
+      // that leaves the user and cellar as they were (only the shared list or
+      // a role) — needs no refetch. Invalidating everything here used to cancel
+      // and restart every launch fetch, Home's lists included.
+      const firstOwnLoad = !!userId && lastCellar === null && !ownerId;
+      const sameCellar = !!userId && lastCellar?.userId === userId && lastCellar.ownerId === ownerId;
       lastCellar = { userId, ownerId };
+      if (firstOwnLoad || sameCellar) return;
       if (!switched) { void qc.invalidateQueries(); return; }
       // Switched cellar: cellar queries are keyed by the user, not the cellar,
       // so the saved lists now describe the wrong cellar. Delete them, drop

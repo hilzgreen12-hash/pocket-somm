@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { createElement, useEffect, useState } from 'react';
 import { router } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from './useAuth';
@@ -72,4 +72,21 @@ export function usePersonalityAutoRefresh() {
       }
     })();
   }, [userId, loading, wines?.length, chosenWines?.length, archive?.length]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+// Mounted once in the tab layout (owner sweep, 2026-12-17): starts 10s after
+// launch so its five list subscriptions don't compete with the first screen's
+// fetches, and as its own component its updates don't re-render the tabs.
+export function PersonalityAutoRefresh(): null {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (checkedThisSession) return;
+    const t = setTimeout(() => setReady(true), 10_000);
+    return () => clearTimeout(t);
+  }, []);
+  return (ready ? createElement(PersonalityAutoRefreshRunner) : null) as null;
+}
+function PersonalityAutoRefreshRunner(): null {
+  usePersonalityAutoRefresh();
+  return null;
 }

@@ -13,7 +13,9 @@ async function resolveCity(): Promise<string | null> {
     status = req.status;
   }
   if (status !== 'granted') return null;
-  const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+  // A recent known position is instant; only ask for a fresh fix without one.
+  const pos = (await Location.getLastKnownPositionAsync({ maxAge: 10 * 60_000 }).catch(() => null))
+    ?? await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
   const [geo] = await Location.reverseGeocodeAsync({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
   const raw = geo?.city ?? geo?.subregion ?? geo?.region ?? null;
   return raw ? normaliseCity(raw) : null;

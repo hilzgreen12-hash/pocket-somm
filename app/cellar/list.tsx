@@ -1,3 +1,4 @@
+import { idsKey } from '../../src/api/paging';
 import { showOptions, type AppAlertOption } from '../../src/components/AppAlert';
 import { useLibraryFilters } from '../../src/hooks/useLibraryFilters';
 import type { LibraryFilter } from '../../src/api/libraryFilters';
@@ -104,8 +105,9 @@ export default function CellarListScreen() {
   // ---- Storage data: placements, alt cellars, bins, custom Locations ----
 
   const allWineIds = useMemo(() => wines.map((w) => w.id), [wines]);
+  const allWineIdsKey = useMemo(() => idsKey(allWineIds), [allWineIds]);
   const placementsQuery = useQuery({
-    queryKey: ['placements-list', allWineIds],
+    queryKey: ['placements-list', allWineIdsKey],
     queryFn: () => fetchPlacementsForWines(allWineIds),
     enabled: allWineIds.length > 0 && !isArchiveView,
   });

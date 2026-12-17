@@ -29,6 +29,16 @@ export async function selectAllPages<T = any>(
   return out;
 }
 
+// A short, stable query-key fingerprint for a list of ids (count + hash), so a
+// big cellar's id list isn't hashed into every render's key or kept out of the
+// saved cache for being too long (owner sweep, 2026-12-17). Any add/remove
+// still changes it.
+export function idsKey(ids: string[]): string {
+  let h = 5381;
+  for (const id of ids) for (let i = 0; i < id.length; i++) h = ((h << 5) + h + id.charCodeAt(i)) | 0;
+  return `${ids.length}:${(h >>> 0).toString(36)}`;
+}
+
 // Split a list into chunks (deduped, falsy entries dropped) for `.in()` filters.
 export function chunkIds(ids: (string | null | undefined)[], size = IN_CHUNK): string[][] {
   const clean = Array.from(new Set(ids.filter(Boolean) as string[]));
@@ -44,9 +54,18 @@ export async function selectAllInChunks<T = any>(
   build: (chunk: string[], from: number, to: number) => PromiseLike<PageResult<T>>,
   chunkSize = IN_CHUNK,
 ): Promise<T[]> {
-  const out: T[] = [];
-  for (const chunk of chunkIds(ids, chunkSize)) {
-    out.push(...(await selectAllPages<T>((from, to) => build(chunk, from, to))));
-  }
-  return out;
+  // Speed (owner sweep, 2026-12-17): chunks run a few at a time instead of one
+  // after another (a ~9,000-wine import was ~30 round trips in a row). Results
+  // keep the chunk order.
+  const chunks = chunkIds(ids, chunkSize);
+  const results: T[][] = new Array(chunks.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < chunks.length) {
+      const i = next++;
+      results[i] = await selectAllPages<T>((from, to) => build(chunks[i], from, to));
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(4, chunks.length) }, worker));
+  return results.flat();
 }
