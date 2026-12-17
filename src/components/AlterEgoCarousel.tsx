@@ -10,7 +10,10 @@ import { ensureMediaPermission } from '../utils/mediaPermissions';
 import { uploadAlterEgoPhoto } from '../api/labelPhotos';
 import { useLabelThumbUri } from '../hooks/useLabelImageUrl';
 import { LabelImage } from './LabelImage';
-import { colors, spacing } from '../constants/theme';
+import { useCellar } from '../hooks/useCellar';
+import { FadedTile } from './FadedTile';
+import { Collage } from './CellarInsightsCarousel';
+import { colors, spacing, HOME_TILE } from '../constants/theme';
 import { fontsSpectral as fonts } from '../constants/fonts';
 
 // Best-effort removal of an alter-ego photo from storage (same bucket
@@ -39,6 +42,16 @@ export function AlterEgoCarousel() {
   const { session } = useAuth();
   const userId = session?.user.id;
   const qc = useQueryClient();
+  // Bottles from the user's cellar for each sketch tile's faded collage
+  // (owner, 2026-12-17: match the Home carousels). Each tile gets its own four.
+  const { wines } = useCellar();
+  const labelPaths = (wines ?? []).filter((w) => w.label_image_path).map((w) => w.label_image_path as string);
+  const collageFor = (i: number) => {
+    if (labelPaths.length === 0) return [];
+    const out: string[] = [];
+    for (let k = 0; k < Math.min(4, labelPaths.length); k++) out.push(labelPaths[(i * 4 + k) % labelPaths.length]);
+    return out;
+  };
 
   const { data: sketches = [] } = useQuery({
     queryKey: ['alter-ego-sketches', userId],
@@ -148,8 +161,28 @@ export function AlterEgoCarousel() {
     <>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.carousel}>
       {hasSketches ? (
-        sketches.map((s: any) => {
+        sketches.map((s: any, i: number) => {
           const { title } = splitPersonality(s.text ?? '');
+          const collage = collageFor(i);
+          // No photo of its own → a faded collage of cellar bottles, the title in
+          // gold over it and the date beneath, as on the Home carousels.
+          if (!s.image_path && collage.length > 0) {
+            return (
+              <TouchableOpacity
+                key={s.id}
+                style={styles.collageCard}
+                onPress={() => router.push(`/profile/personality?category=alter-ego&sketchId=${s.id}` as any)}
+                onLongPress={() => openTileMenu(s)}
+                delayLongPress={400}
+                activeOpacity={0.85}
+              >
+                <FadedTile lines={[title || 'Your Vinster Alter-Ego']}>
+                  <Collage paths={collage} />
+                </FadedTile>
+                <Text style={styles.collageDate} numberOfLines={1}>{fmtDate(s.created_at)}</Text>
+              </TouchableOpacity>
+            );
+          }
           return (
             <TouchableOpacity
               key={s.id}
@@ -180,14 +213,27 @@ export function AlterEgoCarousel() {
       ) : (
         // No sketches yet — the brown "coming" card. Tap to have Vinster draw
         // the first sketch once there's enough to read.
-        <TouchableOpacity
-          style={styles.mysteryCard}
-          onPress={() => router.push('/profile/personality?category=alter-ego' as any)}
-          activeOpacity={0.85}
-        >
-          <Text style={styles.mysteryTitle}>You Are, As Yet, A Mystery</Text>
-          <Text style={styles.mysterySub}>Vinster is quietly judging… your alter-ego is coming.</Text>
-        </TouchableOpacity>
+        collageFor(0).length > 0 ? (
+          <TouchableOpacity
+            style={styles.collageCard}
+            onPress={() => router.push('/profile/personality?category=alter-ego' as any)}
+            activeOpacity={0.85}
+          >
+            <FadedTile lines={['You Are, As Yet, A Mystery']}>
+              <Collage paths={collageFor(0)} />
+            </FadedTile>
+            <Text style={styles.collageDate} numberOfLines={2}>Vinster is quietly judging… your alter-ego is coming.</Text>
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity
+            style={styles.mysteryCard}
+            onPress={() => router.push('/profile/personality?category=alter-ego' as any)}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.mysteryTitle}>You Are, As Yet, A Mystery</Text>
+            <Text style={styles.mysterySub}>Vinster is quietly judging… your alter-ego is coming.</Text>
+          </TouchableOpacity>
+        )
       )}
       {/* Two dashed "future" placeholders always trail the carousel. */}
       <View style={styles.futureCard}><Text style={styles.futureText}>Future Alter Ego's Appear Here</Text></View>
@@ -209,6 +255,8 @@ const styles = StyleSheet.create({
   // 152×108), with bigger type, as these alter-ego cards are the hero here.
   // Sage-green cards with a black outline (match the Cookbook / storage cards);
   // black title, dark-green date.
+  collageCard: { width: HOME_TILE.w },
+  collageDate: { fontSize: 14, fontFamily: fonts.headingSemibold, color: colors.text, marginTop: 6, letterSpacing: 0.2 },
   band: { backgroundColor: colors.titleBand, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6, alignItems: 'center', gap: 2 },
   card: { width: 190, height: 134, overflow: 'hidden', borderWidth: 1, borderColor: colors.borderWhite, borderRadius: 12, padding: spacing.md, justifyContent: 'center', alignItems: 'center', gap: spacing.xs, backgroundColor: colors.surface },
   cardName: { fontSize: 19, fontFamily: fonts.headingSemibold, color: colors.gold, lineHeight: 24, textAlign: 'center' },
@@ -220,6 +268,6 @@ const styles = StyleSheet.create({
   mysteryTitle: { fontSize: 18, fontFamily: fonts.headingBold, color: colors.gold, lineHeight: 23 },
   mysterySub: { fontSize: 14, fontFamily: fonts.headingItalic, color: colors.textMuted, lineHeight: 18 },
   // Dashed gold "future" tiles — same look as the "+ Add" carousel tiles.
-  futureCard: { width: 190, height: 134, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.gold, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.sm },
+  futureCard: { width: HOME_TILE.w, height: HOME_TILE.h, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.gold, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.sm },
   futureText: { fontSize: 15, fontFamily: fonts.headingRegular, color: colors.gold, textAlign: 'center', lineHeight: 19 },
 });

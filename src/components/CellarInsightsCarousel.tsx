@@ -47,7 +47,7 @@ const INSIGHT_EXAMPLES: PlaceholderCard[] = [
 
 // Every insight tile shows a real IMAGE — a label collage or a photo. Tiles with
 // no image to show are omitted (we never render a plain brown/icon tile).
-type CollageItem = string | { producer: string | null; wineName: string | null };
+export type CollageItem = string | { producer: string | null; wineName: string | null };
 type Tile = {
   key: string;
   title: string;
@@ -324,7 +324,7 @@ function CollageSlot({ item, w, h }: { item: CollageItem; w: number; h: number }
   if (typeof item === 'string') return <LabelThumb path={item} size="thumb" style={st} radius={0} frame={0} />;
   return <View style={[st, { overflow: 'hidden' }]}><WineCardThumb producer={item.producer} wineName={item.wineName} fallbackText={item.wineName ?? item.producer ?? ''} style={st} /></View>;
 }
-function Collage({ paths }: { paths: CollageItem[] }) {
+export function Collage({ paths }: { paths: CollageItem[] }) {
   const p = paths.slice(0, 4);
   if (p.length === 1) {
     return <View style={styles.collageBox}><View style={styles.collageInner}><CollageCell item={p[0]} full /></View></View>;
