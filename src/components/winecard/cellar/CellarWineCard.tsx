@@ -481,6 +481,7 @@ export function CellarWineCard({ wine, intel, canEdit, cameFromReviews, tappedSl
         editLabel="Edit Wine"
       />
       <RangeWineNoteSheet
+        source="wine-card"
         producer={wine.producer}
         wineName={rangeNote?.name ?? null}
         region={wine.region}

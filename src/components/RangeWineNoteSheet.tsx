@@ -1,5 +1,11 @@
 import { Modal, View, Text, TouchableOpacity, Pressable, StyleSheet, ActivityIndicator, ScrollView } from 'react-native';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { IconRow } from './OptionCards';
+import { PartnerOfferList } from './winecard/PartnerOffers';
+import { fetchPartnerOffers, partnersAvailableHere, type PartnerOffer } from '../api/partners';
+import { openWhereToBuy } from '../api/merchantLinks';
+import { useAuth } from '../hooks/useAuth';
 import { fetchRangeWineNote } from '../api/label';
 import { colors, spacing } from '../constants/theme';
 import { fonts } from '../constants/fonts';
@@ -8,8 +14,10 @@ import { fonts } from '../constants/fonts';
 // that wine plus its key technical details, fetched on demand. Shared by the
 // scan intel card and the cellar wine card.
 export function RangeWineNoteSheet({
-  producer, wineName, region, tier, visible, onClose,
+  producer, wineName, region, tier, visible, onClose, source = 'intel-card',
 }: {
+  // Where the pop-up was opened, for referral / tap records.
+  source?: 'wine-card' | 'intel-card';
   producer: string | null;
   wineName: string | null;
   region?: string | null;
@@ -23,6 +31,25 @@ export function RangeWineNoteSheet({
   // closing) is instant — Vinster generates it once, not on every open. staleTime
   // keeps it warm for the whole session (and well beyond).
   const norm = (s?: string | null) => (s ?? '').trim().toLowerCase();
+
+  // "Find In The Market ›" (owner, 2026-12-17): Vinster Partners' listings for
+  // this wine (any vintage), shown here; none (or outside the UK) → Wine-Searcher.
+  const { session } = useAuth();
+  const [finding, setFinding] = useState(false);
+  const [offers, setOffers] = useState<PartnerOffer[] | null>(null);
+  useEffect(() => { setOffers(null); setFinding(false); }, [visible, producer, wineName]);
+  const findInMarket = async () => {
+    if (finding) return;
+    const wine = { producer: producer ?? '', wine_name: wineName ?? '', vintage: null };
+    if (partnersAvailableHere()) {
+      setFinding(true);
+      try {
+        const found = await fetchPartnerOffers({ ...wine, region: region ?? null });
+        if (found.length) { setOffers(found); return; }
+      } catch { /* fall back to Wine-Searcher */ } finally { setFinding(false); }
+    }
+    openWhereToBuy(wine, session?.user.id, source);
+  };
   const enabled = visible && !!(wineName && wineName.trim());
   const { data: note, isFetching, isError } = useQuery({
     queryKey: ['range-wine-note', norm(producer), norm(wineName), norm(region), norm(tier)],
@@ -73,6 +100,19 @@ export function RangeWineNoteSheet({
           ) : failed ? (
             <Text style={styles.failed}>Vinster couldn't pull the inside line just now. Tap the wine again to retry.</Text>
           ) : null}
+          {offers ? (
+            <View style={styles.offers}>
+              <Text style={styles.offersTitle}>From Vinster Partners</Text>
+              <ScrollView style={{ maxHeight: 260 }} nestedScrollEnabled>
+                <PartnerOfferList offers={offers} source={source} showVintage />
+              </ScrollView>
+              <Text style={styles.wsLink} onPress={() => openWhereToBuy({ producer: producer ?? '', wine_name: wineName ?? '', vintage: null }, session?.user.id, source)} accessibilityRole="link">Or search on Wine-Searcher ›</Text>
+            </View>
+          ) : wineName ? (
+            <View style={styles.marketRow}>
+              <IconRow icon={finding ? 'hourglass-outline' : 'pricetag-outline'} title={finding ? 'Looking…' : 'Find In The Market'} subtitle="Vinster Partners or Wine-Searcher" onPress={() => void findInMarket()} disabled={finding} />
+            </View>
+          ) : null}
           <TouchableOpacity style={styles.closeBtn} onPress={onClose} activeOpacity={0.7}>
             <Text style={styles.closeText}>Close</Text>
           </TouchableOpacity>
@@ -83,6 +123,10 @@ export function RangeWineNoteSheet({
 }
 
 const styles = StyleSheet.create({
+  marketRow: { alignSelf: 'stretch', marginTop: spacing.md },
+  offers: { alignSelf: 'stretch', marginTop: spacing.md },
+  offersTitle: { fontFamily: fonts.bodySemibold, fontSize: 12, letterSpacing: 1.2, textTransform: 'uppercase', color: colors.gold, marginBottom: 6 },
+  wsLink: { fontFamily: fonts.bodyRegular, fontSize: 14, color: colors.gold, textAlign: 'center', marginTop: spacing.sm, textDecorationLine: 'underline' },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', alignItems: 'center', paddingHorizontal: spacing.xl },
   sheet: { backgroundColor: colors.background, borderRadius: 16, borderWidth: 1, borderColor: colors.gold, padding: spacing.xl, width: '100%', maxWidth: 460 },
   noteScroll: { maxHeight: 340 },
