@@ -85,6 +85,9 @@ type MoveHomeTarget = { wine: CellarWine; externalPls: CellarPlacement[]; max: n
 
 type LocationPicker = { mode: 'new' } | { mode: 'edit'; location: CustomFilter };
 
+// Imported wines needing intel that can be updated together without a Cellar Pass.
+const SMALL_IMPORT_UPDATE = 10;
+
 export default function CellarListScreen() {
   const { session } = useAuth();
   const userId = session?.user.id;
@@ -686,6 +689,7 @@ export default function CellarListScreen() {
   const cellarPass = useCellarPass(passTargets, refreshAll);
   const pass = cellarPass.pass;
   const [passFormOpen, setPassFormOpen] = useState(false);
+  const [importUpdateOpen, setImportUpdateOpen] = useState(false);
   const [passTermsOpen, setPassTermsOpen] = useState(false);
   function onImportPassAction(action: ImportPassAction) {
     setImportInfoOpen(false);
@@ -799,7 +803,14 @@ export default function CellarListScreen() {
           </TouchableOpacity>
         ) : null}
         {importedAll > 0 ? (
-          <TouchableOpacity onPress={() => setImportInfoOpen(true)} activeOpacity={0.7} style={styles.missingIntelBtn} accessibilityRole="button">
+          <TouchableOpacity
+            // 10 or fewer imports to update: just the list and Update — no Cellar
+            // Pass needed (owner, 2026-12-17). More than that: the Pass pop-up.
+            onPress={() => (passTargets.length > 0 && passTargets.length <= SMALL_IMPORT_UPDATE ? setImportUpdateOpen(true) : setImportInfoOpen(true))}
+            activeOpacity={0.7}
+            style={styles.missingIntelBtn}
+            accessibilityRole="button"
+          >
             <Text style={styles.missingIntelText}>
               {importedAll} {importedAll === 1 ? 'Wine' : 'Wines'} Imported · {importsMissingIntel} {importsMissingIntel === 1 ? 'Requires' : 'Require'} Intelligence · <Text style={styles.missingIntelLink}>Update</Text>
             </Text>
@@ -957,6 +968,8 @@ export default function CellarListScreen() {
         onClose={() => setImportInfoOpen(false)}
       />
       <UpdateIntelSheet visible={updateSheetOpen} wines={intelTargets} onClose={() => setUpdateSheetOpen(false)} onUpdate={(ws) => bulkIntel.runNow(ws)} />
+      {/* A handful of imported wines: updated in one batch, no Cellar Pass. */}
+      <UpdateIntelSheet visible={importUpdateOpen} wines={passTargets} onClose={() => setImportUpdateOpen(false)} onUpdate={(ws) => bulkIntel.runNow(ws)} />
 
       {/* Deleting a location's wines. Back is blocked mid-delete. */}
       <Modal visible={deleting} animationType="fade" onRequestClose={() => {}}>
