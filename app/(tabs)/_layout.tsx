@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Tabs, router } from 'expo-router';
 import { useAuth } from '../../src/hooks/useAuth';
+import { usePersonalityAutoRefresh } from '../../src/hooks/usePersonalityAutoRefresh';
 import { useQueryClient } from '@tanstack/react-query';
 import { prefetchCookbook } from '../../src/api/cookbookPrefetch';
 import { fetchInvitesForMe } from '../../src/api/cellarMembers';
@@ -21,6 +22,8 @@ export default function TabsLayout() {
   // Shared cellar: when someone signs in with an email they've been invited
   // with, ask once whether they want to look at the invite.
   const { session } = useAuth();
+  // Keep personality sketches current with use of the app (owner, 2026-12-16).
+  usePersonalityAutoRefresh();
   const userId = session?.user.id;
   useEffect(() => {
     if (!userId) return;
