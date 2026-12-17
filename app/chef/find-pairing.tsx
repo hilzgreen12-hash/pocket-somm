@@ -1,3 +1,4 @@
+import { IconBadge } from '../../src/components/OptionCards';
 import { useState, useRef, useEffect } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, Keyboard } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
@@ -286,24 +287,22 @@ export default function FindPairingScreen() {
           Style / Find Pairing buttons. */}
       <View style={styles.divider} />
 
-      <View style={styles.toggleRow}>
-        <TouchableOpacity
-          style={[styles.toggleBtn, mode === 'cellar' && styles.toggleBtnActive]}
-          onPress={() => setModeLocal('cellar')}
-        >
-          <Text style={[styles.toggleText, mode === 'cellar' && styles.toggleTextActive]}>From Home Storage</Text>
-          <Text style={[styles.toggleSub, mode === 'cellar' && styles.toggleSubActive]}>{wines.length} {wines.length === 1 ? 'Wine' : 'Wines'}</Text>
-        </TouchableOpacity>
-
-        <View style={styles.toggleDivider} />
-
-        <TouchableOpacity
-          style={[styles.toggleBtn, mode === 'general' && styles.toggleBtnActive]}
-          onPress={() => setModeLocal('general')}
-        >
-          <Text style={[styles.toggleText, mode === 'general' && styles.toggleTextActive]}>Suggest a Style</Text>
-          <Text style={[styles.toggleSub, mode === 'general' && styles.toggleSubActive]}>To go and buy</Text>
-        </TouchableOpacity>
+      {/* Idea B, board 4 (owner, 2026-12-17): the two sources as icon tiles —
+          the chosen one gold-edged and lit. */}
+      <View style={styles.optTiles}>
+        {([
+          { key: 'cellar', icon: 'home-outline', title: 'From Home Storage', sub: `${wines.length} ${wines.length === 1 ? 'Wine' : 'Wines'}` },
+          { key: 'general', icon: 'compass-outline', title: 'Suggest a Style', sub: 'To go and buy' },
+        ] as const).map((t) => {
+          const on = mode === t.key;
+          return (
+            <TouchableOpacity key={t.key} style={[styles.optTile, on && styles.optTileOn]} onPress={() => setModeLocal(t.key)} activeOpacity={0.8} accessibilityRole="button" accessibilityState={{ selected: on }}>
+              <IconBadge name={t.icon} />
+              <Text style={styles.optTileTitle}>{t.title}</Text>
+              <Text style={styles.optTileSub}>{t.sub}</Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
 
       <TouchableOpacity style={styles.button} onPress={handleFind}>
@@ -318,6 +317,11 @@ export default function FindPairingScreen() {
 }
 
 const styles = StyleSheet.create({
+  optTiles: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
+  optTile: { flex: 1, borderRadius: 16, backgroundColor: 'rgba(0,0,0,0.16)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', padding: 12, gap: 6 },
+  optTileOn: { borderColor: colors.gold, borderWidth: 1.5, backgroundColor: 'rgba(224,184,74,0.14)' },
+  optTileTitle: { fontFamily: fonts.headingBold, fontSize: 18, color: colors.text, lineHeight: 21 },
+  optTileSub: { fontFamily: fonts.bodyRegular, fontSize: 12, color: 'rgba(255,255,255,0.75)' },
   askBtn: { alignSelf: 'center', borderWidth: 1, borderColor: colors.gold, borderRadius: 12, paddingHorizontal: spacing.xl, paddingVertical: spacing.sm, marginTop: spacing.sm, marginBottom: spacing.xs },
   askBtnText: { fontFamily: fonts.headingSemibold, fontSize: 16, color: colors.gold },
 

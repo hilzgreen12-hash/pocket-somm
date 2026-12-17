@@ -1,3 +1,4 @@
+import { IconRow, IconTile } from '../../src/components/OptionCards';
 import { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, Modal, Image, ActivityIndicator } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
@@ -383,33 +384,19 @@ export default function ReviewRequirementsScreen() {
           <View style={{ width: 44 }} />
         </View>
 
-        <TouchableOpacity style={styles.askBtn} onPress={() => setAskOpen(true)} activeOpacity={0.8} accessibilityRole="button">
-          <Text style={styles.askBtnText}>Voice Command</Text>
-        </TouchableOpacity>
         <PairVoiceModal visible={askOpen} onClose={() => setAskOpen(false)} startWith="dishForWine" presetWine={null} />
 
-        <View style={styles.divider} />
-
-        {/* Owner's layout (2026-12-07): white buttons in three groups split by
-            separator lines, then View Last Result as a gold underlined link. */}
-        <TouchableOpacity style={styles.wineChoiceBtn} onPress={handleScan} activeOpacity={0.8}>
-          <Text style={styles.wineChoiceText}>Scan a Label</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.wineChoiceBtn} onPress={() => void handleUpload()} activeOpacity={0.8}>
-          <Text style={styles.wineChoiceText}>Upload a Label</Text>
-        </TouchableOpacity>
-
-        <View style={styles.divider} />
-
-        <TouchableOpacity style={styles.wineChoiceBtn} onPress={() => setCellarPickerOpen(true)} activeOpacity={0.8}>
-          <Text style={styles.wineChoiceText}>Select from Your Cellar</Text>
-        </TouchableOpacity>
-
-        <View style={styles.divider} />
-
-        <TouchableOpacity style={styles.wineChoiceBtn} onPress={() => setWineSearchOpen(true)} activeOpacity={0.8}>
-          <Text style={styles.wineChoiceText}>Search a Wine</Text>
-        </TouchableOpacity>
+        {/* Idea B, board 4 (owner, 2026-12-17): the two most-used ways in as
+            tiles, the rest (Voice Command included) as icon rows. */}
+        <View style={styles.optTiles}>
+          <IconTile icon="scan-outline" title="Scan a Label" onPress={handleScan} />
+          <IconTile icon="file-tray-full-outline" title="From Your Cellar" onPress={() => setCellarPickerOpen(true)} />
+        </View>
+        <View style={styles.optRows}>
+          <IconRow icon="image-outline" title="Upload a Label" subtitle="Use a photo you’ve taken" onPress={() => void handleUpload()} />
+          <IconRow icon="search-outline" title="Search a Wine" subtitle="Type a producer or wine" onPress={() => setWineSearchOpen(true)} />
+          <IconRow icon="mic-outline" title="Voice Command" subtitle="“A recipe for the Talbot 2016”" onPress={() => setAskOpen(true)} />
+        </View>
 
         <TouchableOpacity style={styles.lastResultLink} onPress={handleViewLastResult} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
           <Text style={styles.lastResultLinkText}>View Last Result</Text>
@@ -564,6 +551,8 @@ export default function ReviewRequirementsScreen() {
 }
 
 const styles = StyleSheet.create({
+  optTiles: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
+  optRows: { gap: spacing.sm, marginTop: spacing.sm },
   askBtn: { alignSelf: 'center', borderWidth: 1, borderColor: colors.gold, borderRadius: 12, paddingHorizontal: spacing.xl, paddingVertical: spacing.sm, marginTop: spacing.sm, marginBottom: spacing.xs },
   askBtnText: { fontFamily: fonts.headingSemibold, fontSize: 16, color: colors.gold },
   container: { flex: 1, backgroundColor: colors.background },
