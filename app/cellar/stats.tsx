@@ -521,6 +521,7 @@ export default function CellarStatsScreen() {
       {canEdit && (intelWines.length > 0 || importsMissing.length > 0 || showPriceDoc) ? (
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Wine Intelligence</Text>
+          <Text style={styles.sectionLine}>Producer & regional information, maturity, and critic scores</Text>
           <View style={styles.intelCard}>
             {/* Titled like Total Purchase Value (owner, 2026-12-17). */}
             {intelBatches.length > 0 ? <Text style={[styles.headLabel, styles.intelHeading]}>Cellar Imports</Text> : null}
@@ -571,6 +572,7 @@ export default function CellarStatsScreen() {
 
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Cellar Value</Text>
+        <Text style={styles.sectionLine}>Purchase vs. Estimated Value</Text>
 
         <View style={styles.headCard}>
           <Text style={styles.headLabel}>Total Purchase Value</Text>
@@ -895,6 +897,8 @@ const styles = StyleSheet.create({
   intelSub: { fontFamily: fonts.bodyRegular, fontSize: 12, color: 'rgba(255,255,255,0.75)', marginTop: 1 },
   intelChev: { fontSize: 22, color: colors.gold },
   intelX: { fontSize: 16, color: 'rgba(255,255,255,0.6)', paddingHorizontal: 4 },
+  // A line under a section title saying what it covers (owner, 2026-12-17).
+  sectionLine: { fontFamily: fonts.bodyItalic, fontSize: 13, color: 'rgba(255,255,255,0.75)', marginTop: -6, marginBottom: spacing.sm },
   sectionTitle: { fontSize: 13, fontFamily: fonts.headingSemibold, color: colors.gold, textTransform: 'uppercase', letterSpacing: 1, marginBottom: spacing.md },
   valueRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4 },
   valueLabel: { fontSize: 15, fontFamily: fonts.bodyRegular, color: colors.text, flexShrink: 1 },
