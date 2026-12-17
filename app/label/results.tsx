@@ -1,3 +1,4 @@
+import { openWhereStored } from '../../src/services/openWhereStored';
 import { IconRow } from '../../src/components/OptionCards';
 import { openWhereToBuy } from '../../src/api/merchantLinks';
 import { parsePriceText } from '../../src/utils/priceInput';
@@ -2087,7 +2088,7 @@ export default function LabelResultsScreen() {
     return (
       <CellarPickRow
         found={found}
-        onOpen={(id) => router.push(`/cellar/${id}` as any)}
+        onOpen={(id) => void openWhereStored(id)}
         onMarket={() => router.push(`/cellar/serve-market?${qs.toString()}` as any)}
       />
     );

@@ -1,3 +1,4 @@
+import { openWhereStored } from '../../../services/openWhereStored';
 import { useMemo } from 'react';
 import { View, Text, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { router } from 'expo-router';
@@ -39,7 +40,7 @@ export function ServeTab({ wine, serving, canEdit, onFindPairings }: {
             renderPick={(slot) => (
               <CellarPickRow
                 found={slot === 'before' ? picks.before : picks.after}
-                onOpen={(id) => router.push(`/cellar/${id}`)}
+                onOpen={(id) => void openWhereStored(id)}
                 onMarket={() => router.push({
                   pathname: '/cellar/serve-market',
                   params: { wineId: wine.id, slot, suggested: (slot === 'before' ? suggestion.aperitif?.style : suggestion.digestif?.style) ?? '' },
