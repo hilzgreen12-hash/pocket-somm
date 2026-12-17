@@ -601,7 +601,7 @@ export default function CellarStatsScreen() {
         ) : null}
         {/* Its own button, below the purchase bubbles (owner, 2026-12-17). */}
         {canEdit ? (
-          <MetaLine links={[{ label: 'Add Prices from a Document', onPress: () => router.push('/cellar/import-cellar?source=prices' as any) }]} />
+          <MetaLine links={[{ label: 'Add purchase prices from a document', onPress: () => router.push('/cellar/import-cellar?source=prices' as any) }]} />
         ) : null}
 
         <View style={styles.headCard}>
