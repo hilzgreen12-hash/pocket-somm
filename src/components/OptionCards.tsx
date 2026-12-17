@@ -38,9 +38,9 @@ export function IconRow({ icon, title, subtitle, onPress, onLongPress, danger, d
 }
 
 // A big square tile for a screen's headline actions (Add Wines, Voice Command).
-export function IconTile({ icon, title, subtitle, onPress }: { icon: IconName; title: string; subtitle?: string; onPress: () => void }) {
+export function IconTile({ icon, title, subtitle, onPress, onLongPress }: { icon: IconName; title: string; subtitle?: string; onPress: () => void; onLongPress?: () => void }) {
   return (
-    <TouchableOpacity style={s.tile} onPress={onPress} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={title}>
+    <TouchableOpacity style={s.tile} onPress={onPress} onLongPress={onLongPress} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={title}>
       <IconBadge name={icon} />
       <Text style={s.tileTitle}>{title}</Text>
       {subtitle ? <Text style={s.tileSub}>{subtitle}</Text> : null}

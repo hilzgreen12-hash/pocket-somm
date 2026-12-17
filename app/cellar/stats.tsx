@@ -591,6 +591,24 @@ export default function CellarStatsScreen() {
         <View style={styles.headCard}>
           <Text style={styles.headLabel}>Total Current Value</Text>
           <Text style={[styles.headAmount, !stats.valueTotal && styles.valueAmountMuted]}>{stats.valueTotal || '—'}</Text>
+          {/* Last valuation + Recalculate, under a rule (owner, 2026-12-17). */}
+          {totalWines > 0 && (lastEstimateDate || targets.recalculate.length > 0) ? (
+            <View style={styles.headFoot}>
+              {lastEstimateDate ? <Text style={styles.headFootText}>Last valuation: {lastEstimateDate}</Text> : null}
+              {targets.recalculate.length > 0 ? (
+                <TouchableOpacity
+                  style={styles.headFootAction}
+                  onPress={() => startBulk(targets.recalculate, 'values', lastEstimateDate ? 'Recalculate' : 'Calculate cellar value')}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                >
+                  <IconBadge name="refresh-outline" size={28} />
+                  <Text style={styles.metaActionText}>{lastEstimateDate ? 'Recalculate' : 'Calculate cellar value'}</Text>
+                  <Text style={styles.metaChev}>›</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          ) : null}
         </View>
         {totalWines > 0 ? (
           <View style={styles.estimateMetaStack}>
@@ -619,15 +637,6 @@ export default function CellarStatsScreen() {
               <MetaLine
                 text={`${targets.staleCurrency.length} valued in ${targets.staleCurrencyCodes.length === 1 ? targets.staleCurrencyCodes[0] : 'another currency'}`}
                 links={[{ label: `Refresh in ${defaultCurrency}`, onPress: () => startBulk(targets.staleCurrency, 'values', `Refresh in ${defaultCurrency}`) }]}
-              />
-            ) : null}
-            {lastEstimateDate || targets.recalculate.length > 0 ? (
-              <MetaLine
-                text={lastEstimateDate ? `Last valuation: ${lastEstimateDate}` : undefined}
-                links={targets.recalculate.length > 0 ? [{
-                  label: lastEstimateDate ? 'Recalculate' : 'Calculate cellar value',
-                  onPress: () => startBulk(targets.recalculate, 'values', lastEstimateDate ? 'Recalculate' : 'Calculate cellar value'),
-                }] : []}
               />
             ) : null}
           </View>
@@ -861,6 +870,9 @@ const styles = StyleSheet.create({
   metaChev: { fontSize: 20, color: colors.gold },
   headCard: { borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.16)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', paddingVertical: spacing.sm, paddingHorizontal: spacing.md, marginTop: spacing.sm, marginBottom: 4 },
   headLabel: { fontFamily: fonts.bodySemibold, fontSize: 11, letterSpacing: 1.2, color: 'rgba(255,255,255,0.75)', textTransform: 'uppercase' },
+  headFoot: { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.14)', marginTop: spacing.sm, paddingTop: spacing.sm },
+  headFootText: { fontFamily: fonts.bodyItalic, fontSize: 13, color: colors.textMuted },
+  headFootAction: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 8 },
   headAmount: { fontFamily: fonts.headingBold, fontSize: 30, color: colors.text, marginTop: 2 },
   metaLink: { fontFamily: fonts.headingSemibold, color: colors.gold },
   summaryBar: { alignItems: 'center', paddingVertical: spacing.lg, gap: 6, borderBottomWidth: 1, borderBottomColor: colors.border },
