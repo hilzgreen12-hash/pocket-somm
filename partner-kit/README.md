@@ -26,7 +26,7 @@ buyer is sent — only the referral code, your order number and the order value.
     if (!ref) { var c = document.cookie.match(/(?:^|; )vinster_ref=(VIN-[0-9A-Fa-f]{10})/); if (c) ref = c[1]; }
     if (!ref) return;
     var body = JSON.stringify({ key: 'YOUR_TRACKING_KEY', ref: ref, order: String(order), value: value, currency: currency || 'GBP' });
-    var url = 'https://skwfykendnhnhhbdrfbr.supabase.co/functions/v1/partner-conversion';
+    var url = 'https://auth.vinsterapp.com/functions/v1/partner-conversion';
     if (!(navigator.sendBeacon && navigator.sendBeacon(url, body))) fetch(url, { method: 'POST', body: body, keepalive: true });
   };
 })();
@@ -47,7 +47,7 @@ set Permission to "Not required", save and Connect:
 
 ```js
 const KEY = 'YOUR_TRACKING_KEY';
-const URL = 'https://skwfykendnhnhhbdrfbr.supabase.co/functions/v1/partner-conversion';
+const URL = 'https://auth.vinsterapp.com/functions/v1/partner-conversion';
 
 analytics.subscribe('page_viewed', async (event) => {
   const m = (event.context.document.location.search || '').match(/[?&]vinster_ref=(VIN-[0-9A-Fa-f]{10})/);
@@ -78,7 +78,7 @@ analytics.subscribe('checkout_completed', async (event) => {
 If your shop system can call a web address when an order completes:
 
 ```
-POST https://skwfykendnhnhhbdrfbr.supabase.co/functions/v1/partner-conversion
+POST https://auth.vinsterapp.com/functions/v1/partner-conversion
 {"key":"YOUR_TRACKING_KEY","ref":"VIN-…","order":"10234","value":250.00,"currency":"GBP"}
 ```
 

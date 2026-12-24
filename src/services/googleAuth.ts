@@ -9,8 +9,9 @@ import { supabase } from '../api/supabase';
 // Supabase prerequisites (Dashboard → Authentication):
 //   • Providers → Google: enabled, with the Web OAuth client ID + secret.
 //   • URL Configuration → Redirect URLs: allow-list `vinster://auth/callback`.
-// Google Cloud: the Web client's Authorized redirect URI must include
-//   https://skwfykendnhnhhbdrfbr.supabase.co/auth/v1/callback
+// Google Cloud: the Web client's Authorized redirect URIs must include
+//   https://auth.vinsterapp.com/auth/v1/callback   (custom domain, live 2026-12-24)
+//   https://skwfykendnhnhhbdrfbr.supabase.co/auth/v1/callback  (keep for old builds)
 
 // Lets the in-app browser hand a completed session back on re-focus.
 WebBrowser.maybeCompleteAuthSession();

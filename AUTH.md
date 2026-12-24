@@ -31,9 +31,17 @@ consent screens/emails if a branding field is left unset.
   Save. Then **Audience/Publishing → Publish app (In production)** so all users
   (not just test users) get the branded screen. An App logo there also appears on
   the consent screen.
-- Caveat: the redirect still passes through `…supabase.co`, so Google may show
-  that domain in small text under the app name. Removing it needs a **Supabase
-  custom auth domain** (e.g. `auth.vinsterapp.com`, Pro-plan + DNS) — optional.
+- **Custom domain LIVE (2026-12-24):** Supabase answers on `auth.vinsterapp.com`
+  (Custom Domain add-on; Squarespace DNS: CNAME `auth` → the supabase.co host, TXT
+  `_acme-challenge.auth`). Once activated, Supabase sends Google sign-in through
+  `https://auth.vinsterapp.com/auth/v1/callback` even for old builds, so Google
+  shows vinsterapp.com. The app's `EXPO_PUBLIC_SUPABASE_URL` points at it from
+  2.0.4. The Google Web client keeps BOTH redirect URIs (the supabase.co one too)
+  — never remove either. The old supabase.co address keeps working for
+  everything; stored photo URLs on it are fine.
+- The session storage key is pinned in `src/api/supabase.ts`
+  (`sb-skwfykendnhnhhbdrfbr-auth-token`) — changing the URL without that pin
+  signs every user out.
 
 ## Sign in with Apple  →  already correct (native)
 

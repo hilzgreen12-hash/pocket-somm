@@ -8,7 +8,7 @@
       "developmentClient": true,
       "distribution": "internal",
       "env": {
-        "EXPO_PUBLIC_SUPABASE_URL": "https://skwfykendnhnhhbdrfbr.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://auth.vinsterapp.com",
         "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_wsa6cGlrAaULP_YA1JwDlQ_h-qaHTke",
         "EXPO_PUBLIC_COMMUNITY": "1"
       },
@@ -19,7 +19,7 @@
     "preview": {
       "autoIncrement": true,
       "env": {
-        "EXPO_PUBLIC_SUPABASE_URL": "https://skwfykendnhnhhbdrfbr.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://auth.vinsterapp.com",
         "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_wsa6cGlrAaULP_YA1JwDlQ_h-qaHTke",
         "EXPO_PUBLIC_COMMUNITY": "1"
       },
@@ -34,7 +34,7 @@
     "production": {
       "autoIncrement": true,
       "env": {
-        "EXPO_PUBLIC_SUPABASE_URL": "https://skwfykendnhnhhbdrfbr.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://auth.vinsterapp.com",
         "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_wsa6cGlrAaULP_YA1JwDlQ_h-qaHTke"
       },
       "android": {
