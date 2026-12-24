@@ -1,6 +1,7 @@
 import { forwardRef } from 'react';
 import { ShareNoteBlock } from './ShareNoteBlock';
-import { View, Text, Image, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
+import { ShareCardPhoto } from './ShareCardPhoto';
 import { share } from '../constants/theme';
 import { ShareCardHeader } from './ShareCardHeader';
 
@@ -49,15 +50,8 @@ export const LineupShareCard = forwardRef<View, Props>(
           {place ? <Text style={styles.place}>{place}</Text> : null}
           {date ? <Text style={styles.date}>{date}</Text> : null}
 
-          <View style={styles.photoWrap}>
-            <Image
-              source={{ uri: imageUrl }}
-              style={styles.photo}
-              resizeMode="cover"
-              onLoad={onImageReady}
-              onError={onImageReady}
-            />
-          </View>
+          {/* Whole photo, never cropped — the frame takes the photo's shape. */}
+          <ShareCardPhoto uri={imageUrl} maxWidth={888} maxHeight={1180} marginTop={24} onReady={onImageReady} />
 
           {note && note.trim() ? <Text style={styles.note} numberOfLines={8}>“{note.trim()}”</Text> : null}
 
@@ -101,14 +95,5 @@ const styles = StyleSheet.create({
   },
   place: { fontFamily: 'CormorantGaramond_700Bold', fontSize: 34, color: share.ink, textAlign: 'center', marginTop: -4 },
   date: { fontFamily: 'CormorantGaramond_700Bold', fontSize: 24, color: share.brand, textTransform: 'uppercase', letterSpacing: 2.5, textAlign: 'center', marginTop: 6 },
-  photoWrap: {
-    marginTop: 24,
-    borderWidth: 2,
-    borderColor: share.brand,
-    borderRadius: 22,
-    overflow: 'hidden',
-    backgroundColor: share.bg,
-  },
-  photo: { width: '100%', height: 660 },
   note: { fontFamily: 'CormorantGaramond_400Regular_Italic', fontSize: 32, color: share.ink, lineHeight: 44, marginTop: 32, textAlign: 'center' },
 });

@@ -1,6 +1,7 @@
 import { forwardRef } from 'react';
 import { ShareNoteBlock } from './ShareNoteBlock';
-import { View, Text, Image, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
+import { ShareCardPhoto } from './ShareCardPhoto';
 import { share } from '../constants/theme';
 import { ShareCardHeader } from './ShareCardHeader';
 import { wineHeaderLine } from '../utils/wineHeader';
@@ -56,9 +57,7 @@ export const WineReviewShareCard = forwardRef<View, Props>(
           ) : null}
 
           {imageUri ? (
-            <View style={styles.photoFrame}>
-              <Image source={{ uri: imageUri }} style={styles.photo} resizeMode="cover" onLoad={onImageReady} onError={onImageReady} />
-            </View>
+            <ShareCardPhoto uri={imageUri} maxWidth={600} maxHeight={720} marginBottom={28} onReady={onImageReady} />
           ) : null}
 
           <View style={styles.wineBlock}>
@@ -125,8 +124,6 @@ const styles = StyleSheet.create({
     backgroundColor: share.bg,
   },
   stamp: { fontFamily: 'CormorantGaramond_400Regular_Italic', fontSize: 30, color: share.ink, textAlign: 'center', marginBottom: 32 },
-  photoFrame: { alignSelf: 'center', width: 520, height: 560, borderRadius: 22, borderWidth: 2, borderColor: share.brand, overflow: 'hidden', marginBottom: 28, backgroundColor: 'rgba(127,79,76,0.06)' },
-  photo: { width: '100%', height: '100%' },
   wineBlock: {
     borderWidth: 2,
     borderColor: share.brand,

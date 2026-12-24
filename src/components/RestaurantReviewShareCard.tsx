@@ -1,6 +1,7 @@
 import { forwardRef } from 'react';
 import { ShareNoteBlock } from './ShareNoteBlock';
-import { View, Text, Image, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
+import { ShareCardPhoto } from './ShareCardPhoto';
 import { share } from '../constants/theme';
 import { ShareCardHeader } from './ShareCardHeader';
 import { wineNameParts } from '../utils/wineHeader';
@@ -73,9 +74,7 @@ export const RestaurantReviewShareCard = forwardRef<View, Props>(
           </View>
 
           {imageUri ? (
-            <View style={styles.photoFrame}>
-              <Image source={{ uri: imageUri }} style={styles.photo} resizeMode="cover" onLoad={onImageReady} onError={onImageReady} />
-            </View>
+            <ShareCardPhoto uri={imageUri} maxWidth={860} maxHeight={760} marginBottom={28} onReady={onImageReady} />
           ) : null}
 
           {note && note.trim() ? (
@@ -135,8 +134,6 @@ const styles = StyleSheet.create({
     backgroundColor: share.bg,
   },
   stamp: { alignItems: 'center', marginBottom: 32, gap: 8 },
-  photoFrame: { width: '100%', height: 480, borderRadius: 22, borderWidth: 2, borderColor: share.brand, overflow: 'hidden', marginBottom: 28, backgroundColor: 'rgba(127,79,76,0.06)' },
-  photo: { width: '100%', height: '100%' },
   stampName: { fontFamily: 'CormorantGaramond_700Bold', fontSize: 44, color: share.ink, textAlign: 'center', lineHeight: 52 },
   stampDate: { fontFamily: 'CormorantGaramond_700Bold', fontSize: 28, color: share.brand, textTransform: 'uppercase', letterSpacing: 2.5 },
   // Compact two-column ratings — secondary to the note, so kept small.
