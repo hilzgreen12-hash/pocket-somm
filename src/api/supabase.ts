@@ -60,6 +60,11 @@ const chunkedStorage = {
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
     storage: chunkedStorage,
+    // Pinned to the key supabase-js derives from the original project address.
+    // The default key comes from the URL's first label, so moving to the
+    // custom domain (auth.vinsterapp.com) would otherwise change it to
+    // "sb-auth-auth-token" and sign every user out on update.
+    storageKey: 'sb-skwfykendnhnhhbdrfbr-auth-token',
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: false,
