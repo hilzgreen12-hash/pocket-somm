@@ -311,7 +311,26 @@ export default function LabelResultsScreen() {
     const held = wines
       .filter((w) => !w.archived_at && (w.quantity ?? 0) > 0 && sameWineIdentity(id, w))
       .sort((a, b) => (b.quantity ?? 0) - (a.quantity ?? 0))[0];
-    if (held) router.replace(`/cellar/${held.id}?open=cellar&t=${Date.now()}` as any);
+    if (!held) return;
+    // Still record a genuine label scan in the scan library (owner 2026-12-28:
+    // scanning a bottle you own skipped it). Same gate as the normal save below
+    // (fresh tile scan, not a manual search / reopened library label), under the
+    // cellar wine's own name. No intel snapshot — none was generated, and a
+    // reopened label with none regenerates (and heals the row) only if the wine
+    // is no longer held; while held it opens the cellar card again.
+    if (fresh === '1' && noRecent !== '1' && !labelId && !cloudSavedRef.current && session?.user.id) {
+      cloudSavedRef.current = true;
+      createLabel.mutateAsync({
+        imageUri: imageUri ?? null,
+        producer: held.producer ?? id.producer,
+        wineName: held.wine_name ?? id.wineName,
+        vintage: id.vintage,
+        region: held.region ?? id.region,
+        intel: null,
+      }).then((created) => { savedLabelIdRef.current = created.id; })
+        .catch(() => { cloudSavedRef.current = false; });
+    }
+    router.replace(`/cellar/${held.id}?open=cellar&t=${Date.now()}` as any);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isIntelOnlyFlow, awaitingConfirm, cellarLoading, wineDetailsConfirmed, wines]);
   const [confirmOptions, setConfirmOptions] = useState<WineCandidate[]>([]);
