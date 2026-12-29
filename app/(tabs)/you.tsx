@@ -130,7 +130,7 @@ export default function YouScreen() {
         As you scan, cellar, rate and cook, Vinster gains insight into your preferences and vinous personality. As it gets to know you over time it uses these observations to tailor its recommendations.
       </Text>
       <View style={[styles.block, { marginBottom: spacing.lg }]}>
-        <IconRow icon="eye-outline" title="Vinster's Observations" subtitle="What Vinster has learnt from your use" onPress={() => router.push('/profile/observations')} />
+        <IconRow icon="eye-outline" title="Vinster's Observations" subtitle="What Vinster has learned about you" onPress={() => router.push('/profile/observations')} />
       </View>
 
       {/* Vinster's Review of You — the alter-ego sketch carousel, moved here from
