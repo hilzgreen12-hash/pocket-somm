@@ -8,7 +8,7 @@ import { fonts } from '../constants/fonts';
 // it helps, a short line saying what happens. Used on the Cellar tab, Home's
 // "How Should Vinster Search?" and the rack/fridge thumbnail options.
 
-type IconName = ComponentProps<typeof Ionicons>['name'];
+export type IconName = ComponentProps<typeof Ionicons>['name'];
 const ROSE = '#E8A0A0';
 
 export function IconBadge({ name, size = 36, danger }: { name: IconName; size?: number; danger?: boolean }) {

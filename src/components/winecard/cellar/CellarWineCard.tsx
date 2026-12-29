@@ -1,4 +1,3 @@
-import { FindInMarketRow } from '../../FindInMarketRow';
 import { IconRow } from '../../OptionCards';
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { View, Text, TouchableOpacity, Share } from 'react-native';
@@ -380,8 +379,6 @@ export function CellarWineCard({ wine, intel, canEdit, cameFromReviews, tappedSl
               onRangeWine={(name, tier) => setRangeNote({ name, tier })}
               afterHistory={<ArchiveBottlesCard data={data} canEdit={canEdit} returning={returnToCellar.returning} onReturn={() => returnToCellar.start(data.archiveLine)} />}
             />
-            {/* Archived (drunk) bottles: buy it again (owner, 2026-12-17). */}
-            <FindInMarketRow producer={wine.producer} wineName={wine.wine_name} vintage={wine.vintage} region={wine.region} bottleSizeMl={wine.bottle_size_ml} source="wine-card" style={{ alignSelf: 'stretch', marginTop: 8 }} />
             {canEdit ? (
               <TouchableOpacity style={[s.exportBtn, s.archivedDeleteBtn, { borderColor: ARCHIVED.espresso }, actions.working && s.buttonDisabled]} onPress={() => confirmDelete(wine.quantity)} disabled={actions.working}>
                 <Text style={[s.exportBtnText, { color: ARCHIVED.espresso }]}>Delete Wine From Your Records</Text>

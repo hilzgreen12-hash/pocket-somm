@@ -8,7 +8,7 @@ import { s } from './styles';
 import { fmtDay } from './format';
 import { showAlert } from '../../AppAlert';
 import { useCellar } from '../../../hooks/useCellar';
-import { WhereToBuyCard } from '../WhereToBuyCard';
+import { WhereToBuyTile } from '../../FindInMarketRow';
 import { PartnerOffersSheet } from '../PartnerOffers';
 import { usePartnerOffers } from '../../../hooks/usePartnerOffers';
 import { offersForVintage, vintageKey, type PartnerOffer } from '../../../api/partners';
@@ -291,14 +291,16 @@ export function MarketTab({ wine, market, intel, canEdit, currency }: {
         </TouchableOpacity>
       </View>
 
+      {/* Where to Buy on its own here (owner, 2026-12-29): one wide tile under
+          the prices. */}
+      <WhereToBuyTile producer={wine.producer} wineName={wine.wine_name} vintage={wine.vintage} region={wine.region} bottleSizeMl={wine.bottle_size_ml} source="wine-card" wide />
+
       {vsMarket ? (
         <View style={wc.VsBar}>
           <Text style={wc.Label}>Purchase vs Market</Text>
           <Text style={wc.VsValue}>{vsMarket.pct > 0 ? '+' : ''}{vsMarket.pct}% <Text style={wc.VsDiff}>({vsMarket.diff >= 0 ? '+' : '−'}{formatCurrency(Math.abs(vsMarket.diff), wine.estimated_value_currency, { decimals: 0 })})</Text></Text>
         </View>
       ) : null}
-
-      <WhereToBuyCard wine={wine} source="wine-card" />
 
       {!isArchived && (canEdit || market.rows) ? (
         <View style={wc.Card}>

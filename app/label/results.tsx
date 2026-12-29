@@ -32,7 +32,8 @@ import { MessageScreen } from '../../src/components/MessageScreen';
 import { wc } from '../../src/components/winecard/wcStyles';
 import { stageFrom, STAGE_LABEL, type DrinkingStage } from '../../src/utils/maturity';
 import { WineHistorySection, type HistoryLine } from '../../src/components/winecard/WineHistorySection';
-import { WhereToBuyCard } from '../../src/components/winecard/WhereToBuyCard';
+import { WhereToBuyTile } from '../../src/components/FindInMarketRow';
+import { FactCircles, FactCircle, useFactText, CardTile, CardTileRow } from '../../src/components/winecard/CardTiles';
 import { PartnerOffersSheet } from '../../src/components/winecard/PartnerOffers';
 import { usePartnerOffers } from '../../src/hooks/usePartnerOffers';
 import { offersForVintage, vintageKey, type PartnerOffer } from '../../src/api/partners';
@@ -140,6 +141,7 @@ export default function LabelResultsScreen() {
   const { wines: homeWines } = useHomeCellarWines();
   const { saveManual, chosenWines } = useChosenWines();
   const { create: createLabel, remove: removeLabel } = useLabels();
+  const factText = useFactText();
   const { setPendingWineId, setPendingStorageType, pendingStorageLocationId, setPendingStorageLocationId, pendingCaseId, setPendingCaseId } = useRackStore();
   const { racks } = useRacks();
   const { preferences } = usePreferences();
@@ -2188,44 +2190,49 @@ export default function LabelResultsScreen() {
 
         {intelTab === 'overview' ? (
           <>
-            <View style={wc.Facts}>
-              <TouchableOpacity style={wc.Fact} onPress={openScoreInfo} disabled={intelLoading || intel.criticScore == null} activeOpacity={0.7}>
-                <Text style={wc.FactLabel}>Critic</Text>
-                {intelLoading ? (earlyStats?.criticScore !== undefined ? <Text style={wc.FactValue}>{earlyStats.criticScore != null ? earlyStats.criticScore : '—'}</Text> : <ActivityIndicator size="small" color={colors.gold} />) : <Text style={wc.FactValue}>{intel.criticScore != null ? intel.criticScore : '—'}</Text>}
-              </TouchableOpacity>
-              <TouchableOpacity style={wc.Fact} onPress={openValueInfo} disabled={intelLoading || intel.estimatedValue == null} activeOpacity={0.7}>
-                <Text style={wc.FactLabel}>Value</Text>
-                {intelLoading ? (earlyStats?.estimatedValue !== undefined ? <Text style={wc.FactValue}>{earlyStats.estimatedValue != null ? <>{fmt(earlyStats.estimatedValue)}<Text style={styles.per75}>{PER_75CL}</Text></> : '—'}</Text> : <ActivityIndicator size="small" color={colors.gold} />) : <Text style={wc.FactValue}>{intel.estimatedValue != null ? <>{fmt(intel.estimatedValue)}<Text style={styles.per75}>{PER_75CL}</Text></> : '—'}</Text>}
-              </TouchableOpacity>
-              <TouchableOpacity style={[wc.Fact, wc.FactLast]} onPress={openWindowInfo} disabled={intelLoading || intel.isSpirit || (!windowYears && intel.drinkingWindowStatus === 'unknown')} activeOpacity={0.7}>
-                <Text style={wc.FactLabel}>Window</Text>
-                {intelLoading ? (earlyStats?.drinkingWindowStatus !== undefined ? (() => {
-                  // Early window (quick answer) — drawn exactly as the final one is.
-                  if (earlyStats.isSpirit) return <Text style={wc.FactValue}>NA</Text>;
-                  const ef = earlyStats.drinkingWindowFrom ?? null;
-                  const et = earlyStats.drinkingWindowTo ?? null;
-                  const stage = stageFrom(ef, et, (earlyStats.drinkingWindowStatus ?? 'unknown') as typeof intel.drinkingWindowStatus);
-                  const meta = windowMeta(stage);
-                  return (
-                    <>
-                      <Text style={[wc.FactValue, { color: meta.color }]} numberOfLines={1}>{stage === 'unknown' ? '—' : meta.text}</Text>
-                      {ef && et ? <Text style={wc.FactSub}>{`${ef}–${et}`}</Text> : null}
-                    </>
-                  );
-                })() : <ActivityIndicator size="small" color={colors.gold} />) : intel.isSpirit ? (
-                  <Text style={wc.FactValue}>NA</Text>
-                ) : (
-                  <>
-                    {(() => {
-                      const stage = stageFrom(intel.drinkingWindowFrom, intel.drinkingWindowTo, intel.drinkingWindowStatus);
-                      const meta = windowMeta(stage);
-                      return <Text style={[wc.FactValue, { color: meta.color }]} numberOfLines={1}>{stage === 'unknown' ? '—' : meta.text}</Text>;
-                    })()}
-                    {windowYears ? <Text style={wc.FactSub}>{windowYears}</Text> : null}
-                  </>
-                )}
-              </TouchableOpacity>
-            </View>
+            {/* The headline figures as circles (wine card redesign, owner
+                2026-12-29); the hint lines below stay as they were. */}
+            <FactCircles hint={null}>
+              <FactCircle label="Critic Score" onPress={openScoreInfo} disabled={intelLoading || intel.criticScore == null}>
+                {intelLoading
+                  ? (earlyStats?.criticScore !== undefined ? <Text style={factText.value}>{earlyStats.criticScore != null ? earlyStats.criticScore : '—'}</Text> : <ActivityIndicator size="small" color={colors.gold} />)
+                  : <Text style={factText.value}>{intel.criticScore != null ? intel.criticScore : '—'}</Text>}
+              </FactCircle>
+              {(() => {
+                const v = intelLoading ? earlyStats?.estimatedValue : intel.estimatedValue;
+                const known = !intelLoading || earlyStats?.estimatedValue !== undefined;
+                return (
+                  <FactCircle label="Market Value" onPress={openValueInfo} disabled={intelLoading || intel.estimatedValue == null}>
+                    {!known ? <ActivityIndicator size="small" color={colors.gold} /> : v != null ? (
+                      <>
+                        <Text style={factText.value} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{fmt(v)}</Text>
+                        <Text style={factText.unit}>{PER_75CL.replace(/^\//, 'per ')}</Text>
+                      </>
+                    ) : <Text style={factText.value}>—</Text>}
+                  </FactCircle>
+                );
+              })()}
+              {(() => {
+                const early = intelLoading;
+                if (early && earlyStats?.drinkingWindowStatus === undefined) {
+                  return <FactCircle label="Window"><ActivityIndicator size="small" color={colors.gold} /></FactCircle>;
+                }
+                const spirit = early ? !!earlyStats?.isSpirit : !!intel.isSpirit;
+                const f = early ? (earlyStats?.drinkingWindowFrom ?? null) : intel.drinkingWindowFrom;
+                const t = early ? (earlyStats?.drinkingWindowTo ?? null) : intel.drinkingWindowTo;
+                const status = (early ? (earlyStats?.drinkingWindowStatus ?? 'unknown') : intel.drinkingWindowStatus) as typeof intel.drinkingWindowStatus;
+                const stage = stageFrom(f, t, status);
+                const meta = windowMeta(stage);
+                const yrs = f && t ? `${f}–${t}` : null;
+                return (
+                  <FactCircle label={spirit ? 'Window' : (yrs ?? 'Window')} onPress={openWindowInfo} disabled={intelLoading || intel.isSpirit || (!windowYears && intel.drinkingWindowStatus === 'unknown')}>
+                    {spirit
+                      ? <Text style={factText.value}>NA</Text>
+                      : <Text style={[factText.small, { color: meta.color }]} numberOfLines={meta.text.includes(' ') ? 2 : 1} adjustsFontSizeToFit minimumFontScale={0.55}>{stage === 'unknown' ? '—' : meta.text}</Text>}
+                  </FactCircle>
+                );
+              })()}
+            </FactCircles>
             {intel.labelOnly && !intelLoading ? (
               <>
                 <Text style={[styles.statBarHint, { color: colors.gold }]}>
@@ -2246,30 +2253,28 @@ export default function LabelResultsScreen() {
                 </Text>
               </TouchableOpacity>
             ) : (
-              <Text style={styles.statBarHint}>Tap any stat to see how Vinster worked it out</Text>
+              <Text style={styles.statBarHint}>Tap a circle to see how Vinster worked it out</Text>
             )}
 
             <View style={wc.Body}>
+              {/* Your Wine Review and Where to Buy side by side (owner,
+                  2026-12-29): a new review when there's none, else the review,
+                  where another can be added. */}
+              <CardTileRow>
+                <CardTile icon="create-outline" title="Your Wine Review" onPress={latestIntelReview ? latestIntelReview.open : handleSaveToReviews} />
+                <WhereToBuyTile producer={wine.producer} wineName={wine.wineName || wine.producer} vintage={wine.vintage} region={wine.region} source="intel-card" />
+              </CardTileRow>
               {/* Order under the stats bar: Vinster's Review (with the Add Your Wine
                   Review line), the user's own review if any, The Inside Line, then
                   any history. */}
               {/* Vinster's Review, ending in the gold "Add Your Wine Review >" line
                   when the user hasn't reviewed this wine yet (replaces the old
                   "+ Add Wine Review" box). With no notes, the line stands alone. */}
-              {intel.tastingNotes || !latestIntelReview ? (
+              {intel.tastingNotes ? (
                 <View style={wc.Card}>
-                  {intel.tastingNotes ? (
-                    <>
-                      <Text style={wc.H2}>Vinster's Review</Text>
-                      {intel.editionNote ? <Text style={[wc.BodyText, { color: colors.gold }]}>{intel.editionNote}</Text> : null}
-                      <Text style={wc.BodyText}>{intel.tastingNotes}</Text>
-                    </>
-                  ) : null}
-                  {!latestIntelReview ? (
-                    <TouchableOpacity onPress={handleSaveToReviews} activeOpacity={0.7}>
-                      <Text style={[wc.H2, { color: colors.gold }]}>Add Your Wine Review &gt;</Text>
-                    </TouchableOpacity>
-                  ) : null}
+                  <Text style={wc.H2}>Vinster's Review</Text>
+                  {intel.editionNote ? <Text style={[wc.BodyText, { color: colors.gold }]}>{intel.editionNote}</Text> : null}
+                  <Text style={wc.BodyText}>{intel.tastingNotes}</Text>
                 </View>
               ) : null}
 
@@ -2364,7 +2369,7 @@ export default function LabelResultsScreen() {
               ) : null}
             </View>
 
-            <WhereToBuyCard wine={{ producer: wine.producer, wine_name: wine.wineName || wine.producer, vintage: wine.vintage, region: wine.region }} source="intel-card" />
+            <WhereToBuyTile producer={wine.producer} wineName={wine.wineName || wine.producer} vintage={wine.vintage} region={wine.region} source="intel-card" wide />
 
             <View style={wc.Card}>
               <Text style={wc.H2}>Vinster's Market & Vintage Comparison</Text>
@@ -2777,7 +2782,7 @@ export default function LabelResultsScreen() {
           {/* Affordance INSIDE the bar — below the stats, above the lower rule.
               Each stat is tappable (opens a "how Vinster worked it out" popup);
               static bars elsewhere omit this caption. */}
-          <Text style={styles.statBarHint}>Tap any stat to see how Vinster worked it out</Text>
+          <Text style={styles.statBarHint}>Tap a circle to see how Vinster worked it out</Text>
           {/* The "estimated value only / no reliable market data" caveat is no longer
               shown in the bar — it surfaces when the user taps the value (openValueInfo). */}
           <View style={styles.statBarRule} />

@@ -8,11 +8,13 @@ import { ARCHIVED, useArchivedCard } from './cardTheme';
 const base = StyleSheet.create({
   // The tab buttons sit straight on the page's terracotta (no dark band), so
   // the card carries less brown; the history and review boxes keep theirs.
-  TabBar: { flexDirection: 'row', gap: 6, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
-  Tab: { flex: 1, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 19, borderWidth: 1, borderColor: 'rgba(224,184,74,0.55)' },
-  TabOn: { backgroundColor: colors.gold, borderColor: colors.gold },
-  TabText: { fontFamily: fonts.headingBold, fontSize: 15, color: colors.gold },
-  TabTextOn: { color: '#3E2120' },
+  // One segmented bar (wine card redesign, 2026-12-29), like Cellar
+  // Statistics and the Drinking Diary: the chosen tab gold-edged.
+  TabBar: { flexDirection: 'row', gap: 4, marginHorizontal: spacing.lg, marginTop: spacing.sm, padding: 4, borderRadius: 12, backgroundColor: '#4A2522' },
+  Tab: { flex: 1, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 9, borderWidth: 1, borderColor: 'transparent' },
+  TabOn: { backgroundColor: '#572F2B', borderColor: colors.gold },
+  TabText: { fontFamily: fonts.headingBold, fontSize: 15, color: 'rgba(255,255,255,0.7)' },
+  TabTextOn: { color: colors.gold },
   Facts: { flexDirection: 'row', marginTop: spacing.md, marginHorizontal: spacing.lg, backgroundColor: '#6A3B37', borderRadius: 12, borderWidth: 1, borderColor: 'rgba(224,184,74,0.55)' },
   Fact: { flex: 1, alignItems: 'center', paddingVertical: 10, paddingHorizontal: 4, gap: 2, borderRightWidth: 1, borderRightColor: 'rgba(255,255,255,0.1)' },
   FactLast: { borderRightWidth: 0 },
@@ -99,7 +101,7 @@ export const wc = base;
 // few things that sit straight on the cream.
 export const wcArchived = StyleSheet.create({
   ...base,
-  Tab: { ...base.Tab, borderColor: ARCHIVED.espresso },
+  TabBar: { ...base.TabBar, backgroundColor: 'rgba(62,33,32,0.12)' },
   TabOn: { backgroundColor: ARCHIVED.espresso, borderColor: ARCHIVED.espresso },
   TabText: { ...base.TabText, color: ARCHIVED.espresso },
   TabTextOn: { color: ARCHIVED.gold },

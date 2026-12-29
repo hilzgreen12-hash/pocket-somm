@@ -1,24 +1,25 @@
 import { useState } from 'react';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 import { IconRow } from './OptionCards';
+import { CardTile } from './winecard/CardTiles';
 import { PartnerOffersSheet } from './winecard/PartnerOffers';
 import { fetchPartnerOffers, offersForVintage, partnersAvailableHere, type PartnerOffer } from '../api/partners';
 import { openWhereToBuy } from '../api/merchantLinks';
 import { useAuth } from '../hooks/useAuth';
 
-// "Find In The Market" (owner, 2026-12-17) for one specific wine: Vinster
-// Partners' listings when they stock it — that vintage when one is given, any
-// vintage when not — otherwise (none, or outside the UK) Wine-Searcher.
-// Used on review cards, archived wines, Compare results and Lineup Compare.
-export function FindInMarketRow({ producer, wineName, vintage, region, bottleSizeMl, source = 'intel-card', style }: {
+type WhereToBuyInput = {
   producer: string | null | undefined;
   wineName: string | null | undefined;
   vintage?: string | number | null;
   region?: string | null;
   bottleSizeMl?: number | null;
   source?: 'wine-card' | 'intel-card';
-  style?: StyleProp<ViewStyle>;
-}) {
+};
+
+// "Where to Buy" for one specific wine: Vinster Partners' listings when they
+// stock it — that vintage when one is given, any vintage when not — otherwise
+// (none, or outside the UK) Wine-Searcher. Every tap is recorded.
+function useWhereToBuy({ producer, wineName, vintage, region, bottleSizeMl, source = 'intel-card' }: WhereToBuyInput) {
   const { session } = useAuth();
   const [finding, setFinding] = useState(false);
   const [offers, setOffers] = useState<PartnerOffer[] | null>(null);
@@ -38,17 +39,37 @@ export function FindInMarketRow({ producer, wineName, vintage, region, bottleSiz
     openWhereToBuy({ producer: producer ?? '', wine_name: wineName ?? '', vintage: year != null ? String(year) : null }, session?.user.id, source);
   }
 
-  if (!(producer || wineName)) return null;
+  const sheet = <PartnerOffersSheet title={year ? `${name} ${year}` : name} offers={offers} source={source} onClose={() => setOffers(null)} />;
+  return { find, finding, sheet, hasWine: !!(producer || wineName) };
+}
+
+// As an icon row — review cards, Compare results and Lineup Compare.
+export function FindInMarketRow({ style, ...input }: WhereToBuyInput & { style?: StyleProp<ViewStyle> }) {
+  const w = useWhereToBuy(input);
+  if (!w.hasWine) return null;
   return (
     <View style={style}>
       <IconRow
-        icon={finding ? 'hourglass-outline' : 'pricetag-outline'}
-        title={finding ? 'Looking…' : 'Where to Buy'}
+        icon={w.finding ? 'hourglass-outline' : 'pricetag-outline'}
+        title={w.finding ? 'Looking…' : 'Where to Buy'}
         subtitle="Vinster Partners or Wine-Searcher"
-        onPress={() => void find()}
-        disabled={finding}
+        onPress={() => void w.find()}
+        disabled={w.finding}
       />
-      <PartnerOffersSheet title={year ? `${name} ${year}` : name} offers={offers} source={source} onClose={() => setOffers(null)} />
+      {w.sheet}
     </View>
+  );
+}
+
+// As a wine card tile (owner, 2026-12-29) — beside Your Wine Review on the
+// card's Overview, or on its own (wide) on the Market tab.
+export function WhereToBuyTile({ wide, ...input }: WhereToBuyInput & { wide?: boolean }) {
+  const w = useWhereToBuy(input);
+  if (!w.hasWine) return null;
+  return (
+    <>
+      <CardTile icon={w.finding ? 'hourglass-outline' : 'pricetag-outline'} title={w.finding ? 'Looking…' : 'Where to Buy'} onPress={() => void w.find()} disabled={w.finding} wide={wide} />
+      {w.sheet}
+    </>
   );
 }

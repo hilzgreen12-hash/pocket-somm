@@ -5,6 +5,8 @@ import { showAlert } from '../../AppAlert';
 import { useWc } from '../wcStyles';
 import { useArchivedCard, ARCHIVED } from '../cardTheme';
 import { WineHistorySection, type HistoryLine } from '../WineHistorySection';
+import { FactCircles, FactCircle, useFactText, CardTile, CardTileRow } from '../CardTiles';
+import { WhereToBuyTile } from '../../FindInMarketRow';
 import { s } from './styles';
 import { fmtDay } from './format';
 import { hasRealInsiderNote } from '../../../constants/insiderNote';
@@ -91,44 +93,37 @@ export function OverviewFacts({ wine, data, intel, canEdit, onBottles, onWindow 
   // Gold at every stage (never red); Too Young in the warning gold; unknown muted.
   const windowColor = stage === 'spirit' || stage === 'unknown' ? colors.textMuted : stage === 'too_young' ? colors.warning : colors.gold;
   const windowLabel = stage === 'spirit' ? 'NA' : STAGE_LABEL[stage];
+  const t = useFactText();
   const generate = canEdit
-    ? <TouchableOpacity onPress={() => void intel.refresh()}><Text style={wc.FactAction}>+ Generate</Text></TouchableOpacity>
-    : <Text style={[wc.FactValue, s.statValueMuted]}>—</Text>;
-  const pending = intel.refreshing ? <Text style={[wc.FactValue, s.statValueMuted]}>…</Text> : generate;
+    ? <TouchableOpacity onPress={() => void intel.refresh()} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}><Text style={wc.FactAction}>+ Generate</Text></TouchableOpacity>
+    : <Text style={t.muted}>—</Text>;
+  const pending = intel.refreshing ? <Text style={t.muted}>…</Text> : generate;
+  const years = !wine.is_spirit && wine.drinking_window_from && wine.drinking_window_to ? `${wine.drinking_window_from}–${wine.drinking_window_to}` : null;
   return (
-    <>
-      <View style={wc.Facts}>
-        <TouchableOpacity style={wc.Fact} onPress={onBottles} disabled={!onBottles} activeOpacity={0.7}>
-          <Text style={wc.FactLabel}>{isArchived ? 'Archived' : 'Bottles'}</Text>
-          {bottles.mixed ? (
-            <>
-              <Text style={wc.FactValue}>{bottles.total}</Text>
-              <Text style={wc.FactSub}>mixed sizes</Text>
-            </>
-          ) : <Text style={wc.FactValue}>{bottles.label}</Text>}
-        </TouchableOpacity>
-        {wine.critic_score != null ? (
-          <TouchableOpacity style={wc.Fact} onPress={() => showAlert({ title: 'How Vinster scored this', body: wine.critic_score_note?.trim() || "Vinster's score distils critic consensus and Wine-Searcher's aggregate rating for this wine into a single 100-point mark." })} activeOpacity={0.7}>
-            <Text style={wc.FactLabel}>Critic</Text><Text style={wc.FactValue}>{wine.critic_score}</Text>
-          </TouchableOpacity>
-        ) : (
-          <View style={wc.Fact}><Text style={wc.FactLabel}>Critic</Text>{pending}</View>
-        )}
-        {ev != null ? (
-          <TouchableOpacity style={wc.Fact} onPress={() => showValueSource(wine)} activeOpacity={0.7}>
-            <Text style={wc.FactLabel}>Value</Text><Text style={wc.FactValue}>{formatCurrency(ev, wine.estimated_value_currency, { decimals: 0 })}<Text style={s.per75}>{perBottle(wine.bottle_size_ml)}</Text></Text>
-          </TouchableOpacity>
-        ) : (
-          <View style={wc.Fact}><Text style={wc.FactLabel}>Value</Text>{pending}</View>
-        )}
-        <TouchableOpacity style={[wc.Fact, wc.FactLast]} onPress={onWindow} disabled={!!wine.is_spirit} activeOpacity={0.7}>
-          <Text style={wc.FactLabel}>Window</Text>
-          <Text style={[wc.FactValue, { color: windowColor }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{windowLabel}</Text>
-          {!wine.is_spirit && wine.drinking_window_from && wine.drinking_window_to ? <Text style={wc.FactSub}>{wine.drinking_window_from}–{wine.drinking_window_to}</Text> : null}
-        </TouchableOpacity>
-      </View>
-      <Text style={[s.factsHint, archived && { color: ARCHIVED.inkMuted }]}>Tap any stat to see how Vinster worked it out</Text>
-    </>
+    <FactCircles>
+      <FactCircle label={isArchived ? 'Archived' : 'Bottles'} sub={bottles.mixed ? 'mixed sizes' : null} onPress={onBottles}>
+        <Text style={t.value} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{bottles.total}</Text>
+        {!bottles.mixed && bottles.label.includes('×') ? <Text style={t.unit}>{`× ${bottles.label.split('×')[1]}`}</Text> : null}
+      </FactCircle>
+      {wine.critic_score != null ? (
+        <FactCircle label="Critic Score" onPress={() => showAlert({ title: 'How Vinster scored this', body: wine.critic_score_note?.trim() || "Vinster's score distils critic consensus and Wine-Searcher's aggregate rating for this wine into a single 100-point mark." })}>
+          <Text style={t.value}>{wine.critic_score}</Text>
+        </FactCircle>
+      ) : (
+        <FactCircle label="Critic Score">{pending}</FactCircle>
+      )}
+      {ev != null ? (
+        <FactCircle label="Value" onPress={() => showValueSource(wine)}>
+          <Text style={t.value} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{formatCurrency(ev, wine.estimated_value_currency, { decimals: 0 })}</Text>
+          <Text style={t.unit}>{perBottle(wine.bottle_size_ml).replace(/^\//, 'per ')}</Text>
+        </FactCircle>
+      ) : (
+        <FactCircle label="Value">{pending}</FactCircle>
+      )}
+      <FactCircle label={years ?? 'Window'} sub={null} onPress={onWindow} disabled={!!wine.is_spirit}>
+        <Text style={[t.small, { color: archived && windowColor === colors.gold ? ARCHIVED.accent : windowColor }]} numberOfLines={windowLabel.includes(' ') ? 2 : 1} adjustsFontSizeToFit minimumFontScale={0.55}>{windowLabel}</Text>
+      </FactCircle>
+    </FactCircles>
   );
 }
 
@@ -317,24 +312,24 @@ export function OverviewTab({ wine, data, intel, range, canEdit, currency, onRan
   // it once one exists.
   const showDiveDeeper = !isArchived && (canEdit || !!wine.wine_knowledge);
 
+  // Your Wine Review (owner, 2026-12-29): a new review when there's none yet,
+  // else the review card, where another can be added. Beside it, Where to Buy.
+  const reviewHref = othersBottle
+    ? (myReview ? `/wines/chosen?openReview=${myReview.id}&backTo=${encodeURIComponent(`/cellar/${wine.id}`)}` : ownReviewHref(wine))
+    : latest ? hrefs.open : canEdit ? hrefs.write : null;
+
   return (
     <>
+      <CardTileRow>
+        {reviewHref ? <CardTile icon="create-outline" title="Your Wine Review" onPress={() => router.push(reviewHref as any)} /> : null}
+        <WhereToBuyTile producer={wine.producer} wineName={wine.wine_name} vintage={wine.vintage} region={wine.region} bottleSizeMl={wine.bottle_size_ml} source="wine-card" wide={!reviewHref} />
+      </CardTileRow>
+
       <WineHistorySection lines={history} />
 
       {afterHistory}
 
-      {othersBottle ? (
-        <View style={wc.Card}>
-          <Text style={wc.H2}>Your Reviews</Text>
-          <Text style={wc.Small}>Your reviews of this wine are kept in your own Wine Reviews.</Text>
-          <TouchableOpacity
-            onPress={() => router.push((myReview ? `/wines/chosen?openReview=${myReview.id}&backTo=${encodeURIComponent(`/cellar/${wine.id}`)}` : ownReviewHref(wine)))}
-            activeOpacity={0.7}
-          >
-            <Text style={[wc.Link, { marginTop: 6 }]}>{myReview ? 'View your review ›' : 'Add your review ›'}</Text>
-          </TouchableOpacity>
-        </View>
-      ) : isArchived && (latest || canEdit) ? (
+      {othersBottle ? null : isArchived && latest ? (
         // Archived bottle: the latest review of the wine, and one way into its
         // review card (history, and adding a review).
         <View style={wc.Card}>
@@ -356,7 +351,7 @@ export function OverviewTab({ wine, data, intel, range, canEdit, currency, onRan
             <Text style={[wc.Link, latest ? null : { marginTop: 2 }]}>View Review Card ›</Text>
           </TouchableOpacity>
         </View>
-      ) : latest || canEdit ? (
+      ) : latest ? (
         <View style={wc.Card}>
           <View style={wc.CardHead}>
             <Text style={wc.H2}>Your Reviews</Text>
@@ -386,11 +381,7 @@ export function OverviewTab({ wine, data, intel, range, canEdit, currency, onRan
                 </>
               ) : null}
             </>
-          ) : (
-            <TouchableOpacity onPress={() => router.push(hrefs.write)} activeOpacity={0.7}>
-              <Text style={wc.Link}>Add your review ›</Text>
-            </TouchableOpacity>
-          )}
+          ) : null}
         </View>
       ) : null}
 
