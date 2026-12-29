@@ -18,6 +18,7 @@ import { FadedTile } from './FadedTile';
 import { PlaceholderCardView, type PlaceholderCard, RESTAURANT_IMG, RESTAURANT_WARM_IMG, KITCHEN_IMG, placeholderLabelImages, NAMED_LABELS } from './ExamplePlaceholder';
 import { splitPersonality } from '../utils/personalityText';
 import { fetchRecentWhereToBuy, WHERE_TO_BUY_RECENT_KEY } from '../api/merchantLinks';
+import { fetchDiaryEntries, diaryStats, alcoholFreeDays, readGoals } from '../api/drinkingDiary';
 import { HOME_TILE, colors, spacing } from '../constants/theme';
 import { fonts } from '../constants/fonts';
 import type { CellarWine } from '../types/wine';
@@ -100,21 +101,13 @@ export function CellarInsightsCarousel() {
     },
   });
 
-  // Bottles archived in the last month — drunk, gifted or otherwise removed (an
-  // archive records no reason, so the tile doesn't claim they were drunk); the
-  // newest labels make the collage.
-  const { data: archivedLM = [] } = useQuery({
-    queryKey: ['insights-archived-month', userId, month.key],
+  // Last month's logged bottles, for the Drinking Diary tiles.
+  const { data: diaryLM = [] } = useQuery({
+    queryKey: ['insights-diary-month-v2', userId, month.key],
     enabled: !!userId,
-    queryFn: async () => {
-      const { data } = await supabase.from('cellar_wines')
-        .select('label_image_path, quantity')
-        .eq('user_id', cellarOwner(userId!)).not('archived_at', 'is', null)
-        .gte('archived_at', month.start.toISOString()).lt('archived_at', month.end.toISOString())
-        .order('archived_at', { ascending: false });
-      return (data ?? []) as Pick<CellarWine, 'label_image_path' | 'quantity'>[];
-    },
+    queryFn: () => fetchDiaryEntries(userId!, month.start, month.end),
   });
+  const drinkingGoals = readGoals(session?.user.user_metadata);
 
   // Where to Buy Search List — the last wines the user tapped through to
   // Wine-Searcher's merchants.
@@ -189,15 +182,43 @@ export function CellarInsightsCarousel() {
     });
   }
 
-  // 2) Bottles archived last month (collage of their labels). Needs ≥1 label.
-  const archivedBottles = archivedLM.reduce((s, w) => s + (w.quantity ?? 0), 0);
-  const archivedThumbs = archivedLM.map((w) => w.label_image_path).filter((p): p is string => !!p).slice(0, 12);
-  if (archivedBottles > 0 && archivedThumbs.length > 0) {
+  // 2) Your Drinking Diary (owner, 2026-12-29) — replaces "Archived Last
+  // Month": every bottle logged last month (cellar archive, restaurant reviews,
+  // lineups), its average critic score, the best bottle by the user's own
+  // score, and alcohol-free days when that goal is on. Each opens the diary.
+  const diaryStatsLM = diaryLM.length ? diaryStats(diaryLM) : null;
+  const diaryThumbs: CollageItem[] = diaryLM
+    .map((e) => (e.labelPath ? e.labelPath : { producer: e.producer, wineName: e.wineName }))
+    .slice(0, 12);
+  const openDiary = () => router.push('/profile/drinking-diary' as any);
+  if (diaryStatsLM && diaryStatsLM.bottles > 0) {
     tiles.push({
-      key: 'archived',
-      title: 'Archived Last Month', meta: `${archivedBottles} Bottle${archivedBottles === 1 ? '' : 's'} in ${month.name}`,
-      collage: archivedThumbs,
-      onTap: () => router.push('/cellar/list?archived=1'),
+      key: 'drunk',
+      title: 'Drunk Last Month',
+      meta: `${diaryStatsLM.bottles} Bottle${diaryStatsLM.bottles === 1 ? '' : 's'}${diaryStatsLM.avgCritic != null ? ` · avg ${diaryStatsLM.avgCritic} pts` : ` in ${month.name}`}`,
+      collage: diaryThumbs,
+      onTap: openDiary,
+    });
+    const best = diaryStatsLM.best;
+    if (best) {
+      const short = best.wineName?.trim() || best.producer?.trim() || 'Your best';
+      tiles.push({
+        key: 'best-bottle',
+        title: 'Best Bottle Last Month',
+        meta: `${short}${best.vintage ? ` ${best.vintage}` : ''} · ${best.yourScore}`,
+        collage: [best.labelPath ? best.labelPath : { producer: best.producer, wineName: best.wineName }],
+        onTap: openDiary,
+      });
+    }
+  }
+  if (drinkingGoals.afDays != null && userId) {
+    tiles.push({
+      key: 'af-days',
+      title: 'Alcohol-Free Days',
+      meta: `${alcoholFreeDays(diaryLM, month.start, month.end)} in ${month.name}`,
+      collage: diaryThumbs.length ? diaryThumbs.slice(0, 4) : [],
+      image: diaryThumbs.length ? undefined : KITCHEN_IMG,
+      onTap: openDiary,
     });
   }
 

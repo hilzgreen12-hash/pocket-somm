@@ -21,6 +21,7 @@ import * as ScreenOrientation from 'expo-screen-orientation';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
 import { OfflineBanner } from '../src/components/OfflineBanner';
 import { UpdatePromptModal } from '../src/components/UpdatePromptModal';
+import { DrinkingGoalReminder } from '../src/components/DrinkingGoalReminder';
 import { AppAlertHost, showAlert } from '../src/components/AppAlert';
 import { ShareNoteHost } from '../src/components/ShareNoteHost';
 import { PersistedQueryProvider } from '../src/components/PersistedQueryProvider';
@@ -246,6 +247,7 @@ export default function RootLayout() {
           <View style={{ flex: 1 }}>
           <OfflineBanner />
           <UpdatePromptModal />
+          <DrinkingGoalReminder />
           <View style={{ flex: 1 }}>
           <Stack screenOptions={{ headerShown: false }}>
             <Stack.Screen name="index" />
@@ -301,6 +303,7 @@ export default function RootLayout() {
             <Stack.Screen name="profile/share-cellar" />
             <Stack.Screen name="profile/personality" />
             <Stack.Screen name="profile/observations" />
+            <Stack.Screen name="profile/drinking-diary" />
             <Stack.Screen name="profile/personality-archive" />
             <Stack.Screen name="wines/chosen" />
             <Stack.Screen name="wines/where-to-buy" />
