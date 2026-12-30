@@ -148,6 +148,16 @@ export interface GrapeVariant {
 }
 
 export interface WineIntelligence {
+  // The Market tab's finished Vintage & Market Comparison, saved with a library
+  // scan so reopening it doesn't repeat every lookup (owner, 2026-12-30).
+  vintageTable?: {
+    rows: { vintage: number; score: number | null; price: number | null }[];
+    note: { vintage?: string; market?: string } | null;
+    unknown: boolean;
+    currency: string;
+    vintage: string | null;
+    at: string;
+  };
   // Neither the catalogue, Wine-Searcher, Vinster's own knowledge nor a web
   // check recognised the wine (scanned, typed or spoken alike): the card shows
   // the details given, with no invented score, value or window.

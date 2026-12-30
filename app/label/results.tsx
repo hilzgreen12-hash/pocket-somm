@@ -1318,7 +1318,7 @@ export default function LabelResultsScreen() {
             thumbnail={genUri ? <Image source={{ uri: genUri }} style={styles.genThumb} resizeMode="cover" /> : null}
             hideRotatingTitle
             title=""
-            subtitle="Vinster needs a few more seconds for your result"
+            subtitle="Vinster needs a moment, quality results take time..."
           />
         </View>
       );
@@ -1825,6 +1825,17 @@ export default function LabelResultsScreen() {
     setVintagesExpanded(opening);
     if (opening && !vintagesTriedRef.current && wine) {
       vintagesTriedRef.current = true;
+      // A table saved with this scan in the last 30 days (same vintage and
+      // currency) shows straight away; Refresh still re-runs it (owner, 2026-12-30).
+      const saved = intelligence?.vintageTable;
+      const fresh = saved && saved.currency === userCurrency && (saved.vintage ?? null) === (wine.vintage ?? null)
+        && Date.now() - new Date(saved.at).getTime() < 30 * 86_400_000;
+      if (fresh) {
+        setVintageRows(saved.rows);
+        setIntelMarketNote(saved.note);
+        setIntelMarketUnknown(saved.unknown);
+        return;
+      }
       void loadVintages();
     }
   }
@@ -1853,6 +1864,8 @@ export default function LabelResultsScreen() {
       setVintageRows(rows);
       setVintagesIncomplete(incomplete);
       setVintagesLimit(limitReached);
+      let savedNote: { vintage?: string; market?: string } | null = null;
+      let savedUnknown = false;
       // Too few vintages to compare (fewer than two with a price and a score):
       // add Vinster's own written vintage & market assessment.
       if (vintageVerdict(rows, wine.vintage, String).total < 2) {
@@ -1861,7 +1874,17 @@ export default function LabelResultsScreen() {
           if (stale()) return;
           setIntelMarketNote(note);
           setIntelMarketUnknown(note === null);
+          savedNote = note;
+          savedUnknown = note === null;
         } catch { /* leave the plain no-data line */ }
+      }
+      // Keep the finished table with the scan, so the next open is instant.
+      // A short table (some years unasked) isn't kept — Refresh completes it.
+      const scanId = labelId ?? savedLabelIdRef.current;
+      if (!incomplete && scanId && intelligence) {
+        const next = { ...intelligence, vintageTable: { rows, note: savedNote, unknown: savedUnknown, currency: userCurrency, vintage: wine.vintage ?? null, at: new Date().toISOString() } };
+        setIntelligence(next);
+        updateLabelIntel(scanId, next).catch(() => { /* best-effort */ });
       }
     } catch (e) {
       if (stale()) return;
