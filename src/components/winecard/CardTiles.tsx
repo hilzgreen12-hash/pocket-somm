@@ -56,7 +56,7 @@ export function useFactText() {
 }
 
 // A card action tile: a gold-ringed icon with its title inside.
-export function CardTile({ icon, title, onPress, disabled, wide }: { icon: IconName; title: string; onPress: () => void; disabled?: boolean; wide?: boolean }) {
+export function CardTile({ icon, title, detail, onPress, disabled, wide }: { icon: IconName; title: string; detail?: string | null; onPress: () => void; disabled?: boolean; wide?: boolean }) {
   const archived = useArchivedCard();
   return (
     <TouchableOpacity
@@ -68,7 +68,13 @@ export function CardTile({ icon, title, onPress, disabled, wide }: { icon: IconN
       accessibilityLabel={title}
     >
       <IconBadge name={icon} size={34} />
-      <Text style={[s.tileTitle, wide && s.tileTitleWide]}>{title}</Text>
+      {wide && detail ? (
+        <View style={s.tileTitleWide}>
+          <Text style={s.tileTitle}>{title}</Text>
+          <Text style={s.tileDetail} numberOfLines={1}>{detail}</Text>
+        </View>
+      ) : <Text style={[s.tileTitle, wide && s.tileTitleWide]}>{title}</Text>}
+      {wide ? <Text style={s.chevron}>›</Text> : null}
     </TouchableOpacity>
   );
 }
@@ -95,4 +101,6 @@ const s = StyleSheet.create({
   tileArchived: { backgroundColor: ARCHIVED.panel, borderColor: 'rgba(224,184,74,0.85)' },
   tileTitle: { fontFamily: fonts.headingBold, fontSize: 18, lineHeight: 21, color: colors.text },
   tileTitleWide: { flex: 1 },
+  tileDetail: { fontFamily: fonts.bodyRegular, fontSize: 13, color: colors.gold, marginTop: 2 },
+  chevron: { fontSize: 22, color: colors.gold },
 });

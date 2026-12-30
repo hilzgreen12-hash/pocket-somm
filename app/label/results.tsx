@@ -2260,10 +2260,22 @@ export default function LabelResultsScreen() {
               {/* Your Wine Review and Where to Buy side by side (owner,
                   2026-12-29): a new review when there's none, else the review,
                   where another can be added. */}
+              {/* Owner, 2026-12-30: Save to Your Cellar beside Where to Buy, and
+                  Your Wine Review full width beneath — one place for the review
+                  (its score and date when there is one), no repeat lower down. */}
               <CardTileRow>
-                <CardTile icon="create-outline" title="Your Wine Review" onPress={latestIntelReview ? latestIntelReview.open : handleSaveToReviews} />
+                <CardTile icon="file-tray-full-outline" title="Save to Your Cellar" onPress={() => setAddingToCellar(true)} />
                 <WhereToBuyTile producer={wine.producer} wineName={wine.wineName || wine.producer} vintage={wine.vintage} region={wine.region} source="intel-card" />
               </CardTileRow>
+              <CardTile
+                icon="create-outline"
+                title="Your Wine Review"
+                wide
+                detail={latestIntelReview
+                  ? [latestIntelReview.score != null ? `Your Score ${latestIntelReview.score}` : null, fmtIntelDay(latestIntelReview.date), latestIntelReview.place].filter(Boolean).join(' · ') || 'View your review'
+                  : null}
+                onPress={latestIntelReview ? latestIntelReview.open : handleSaveToReviews}
+              />
               {/* Order under the stats bar: Vinster's Review (with the Add Your Wine
                   Review line), the user's own review if any, The Inside Line, then
                   any history. */}
@@ -2275,18 +2287,6 @@ export default function LabelResultsScreen() {
                   <Text style={wc.H2}>Vinster's Review</Text>
                   {intel.editionNote ? <Text style={[wc.BodyText, { color: colors.gold }]}>{intel.editionNote}</Text> : null}
                   <Text style={wc.BodyText}>{intel.tastingNotes}</Text>
-                </View>
-              ) : null}
-
-              {latestIntelReview ? (
-                <View style={wc.Card}>
-                  <Text style={wc.H2}>Your Wine Review</Text>
-                  <View style={wc.ScoreRow}>
-                    {latestIntelReview.score != null ? <Text style={wc.BigScore}>{latestIntelReview.score}<Text style={wc.BigScoreOf}>/100</Text></Text> : null}
-                    <Text style={wc.Small}>{[fmtIntelDay(latestIntelReview.date), latestIntelReview.place].filter(Boolean).join(' · ')}</Text>
-                  </View>
-                  {latestIntelReview.note ? <Text style={wc.BodyText} numberOfLines={6}>{latestIntelReview.note}</Text> : null}
-                  <TouchableOpacity onPress={latestIntelReview.open} activeOpacity={0.7}><Text style={wc.Link}>View full review ›</Text></TouchableOpacity>
                 </View>
               ) : null}
 
@@ -2340,7 +2340,6 @@ export default function LabelResultsScreen() {
 
               {/* Idea B, board 4 (owner, 2026-12-17): icon rows at the foot. */}
               <View style={{ gap: 8, alignSelf: 'stretch' }}>
-                <IconRow icon="file-tray-full-outline" title="Save to Your Cellar" subtitle="Add it to your home storage" onPress={() => setAddingToCellar(true)} />
                 <IconRow icon="share-social-outline" title={sharing ? 'Preparing…' : 'Share Result'} subtitle="Send this Wine Intel to a friend" onPress={() => setShareSheetOpen(true)} disabled={sharing} />
               </View>
               <ShareSheet visible={shareSheetOpen} heading="Your Wine Intel" name={[...wineNameParts(wine?.producer, wine?.wineName), wine?.vintage].filter(Boolean).join(' ') || null} detail={null} onShareExternally={() => void handleShare()} onClose={() => setShareSheetOpen(false)} />
