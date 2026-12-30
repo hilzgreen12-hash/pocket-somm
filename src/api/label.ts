@@ -10,6 +10,7 @@ import { supabase } from './supabase';
 import type { WineDetails, WineIntelligence, Pairing, WineDetailsComplete, DietaryFilters } from '../types/wine';
 import { withBordeauxInfo } from '../constants/bordeauxClassification';
 import { wineNameKey } from '../utils/wineIdentity';
+import { numberedEditionResults } from '../utils/numberedEditions';
 
 // All edge calls go through invokeResilient, which attaches the user's JWT (via
 // the supabase client), applies a per-call timeout, and retries transport
@@ -166,6 +167,10 @@ export async function searchWines(query: string, opts?: { typeahead?: boolean })
 }
 
 async function searchWinesUncached(raw: string, signal?: AbortSignal, failed: { v: boolean } = { v: false }): Promise<WineSearchResult[]> {
+  // Numbered NV editions (Pierre Paillard Les Parcelles XIX…): list every
+  // confirmed edition to pick from — the numeral isn't a vintage (owner, 2026-12-30).
+  const editions = numberedEditionResults(raw);
+  if (editions) return editions;
   // The catalog stores wines WITHOUT a vintage, so a query like "Forts de Latour
   // 2009" never matches. Pull a 4-digit vintage out of the query, match the
   // catalog on the name part only, then carry the vintage onto every result so
