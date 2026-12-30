@@ -2225,10 +2225,14 @@ export default function LabelResultsScreen() {
                 const meta = windowMeta(stage);
                 const yrs = f && t ? `${f}–${t}` : null;
                 return (
-                  <FactCircle label={spirit ? 'Window' : (yrs ?? 'Window')} onPress={openWindowInfo} disabled={intelLoading || intel.isSpirit || (!windowYears && intel.drinkingWindowStatus === 'unknown')}>
+                  // Window (owner, 2026-12-30): the years inside the ring over two
+                  // lines, the maturity stage written underneath.
+                  <FactCircle label={spirit || stage === 'unknown' ? 'Window' : meta.text} onPress={openWindowInfo} disabled={intelLoading || intel.isSpirit || (!windowYears && intel.drinkingWindowStatus === 'unknown')}>
                     {spirit
                       ? <Text style={factText.value}>NA</Text>
-                      : <Text style={[factText.small, { color: meta.color }]} numberOfLines={meta.text.includes(' ') ? 2 : 1} adjustsFontSizeToFit minimumFontScale={0.55}>{stage === 'unknown' ? '—' : meta.text}</Text>}
+                      : yrs
+                        ? <Text style={factText.years} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7}>{`${f}–\n${t}`}</Text>
+                        : <Text style={[factText.small, { color: meta.color }]} numberOfLines={meta.text.includes(' ') ? 2 : 1} adjustsFontSizeToFit minimumFontScale={0.55}>{stage === 'unknown' ? '—' : meta.text}</Text>}
                   </FactCircle>
                 );
               })()}

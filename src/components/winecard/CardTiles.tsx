@@ -25,7 +25,7 @@ export function FactCircles({ children, hint }: { children: ReactNode; hint?: Re
 }
 
 // One figure: the value inside a gold ring, its label under it, then an
-// optional small line (the window's years, "mixed sizes").
+// optional small line ("mixed sizes").
 export function FactCircle({ label, sub, onPress, disabled, children }: {
   label: string;
   sub?: string | null;
@@ -37,7 +37,7 @@ export function FactCircle({ label, sub, onPress, disabled, children }: {
   return (
     <TouchableOpacity style={s.fact} onPress={onPress} disabled={disabled || !onPress} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={label}>
       <View style={[s.ring, archived && { borderColor: ARCHIVED.accent }]}>{children}</View>
-      <Text style={[s.label, archived && { color: ARCHIVED.ink }]} numberOfLines={1}>{label}</Text>
+      <Text style={[s.label, archived && { color: ARCHIVED.ink }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{label}</Text>
       {sub ? <Text style={[s.sub, archived && { color: ARCHIVED.inkMuted }]} numberOfLines={1}>{sub}</Text> : null}
     </TouchableOpacity>
   );
@@ -52,6 +52,7 @@ export function useFactText() {
     small: [s.valueSmall, archived && { color: ARCHIVED.ink }],
     unit: [s.unit, archived && { color: ARCHIVED.inkMuted }],
     muted: [s.value, s.muted, archived && { color: ARCHIVED.inkMuted }],
+    years: [s.years, archived && { color: ARCHIVED.ink }],
   };
 }
 
@@ -90,6 +91,8 @@ const s = StyleSheet.create({
   ring: { width: 80, height: 80, borderRadius: 40, borderWidth: 2, borderColor: colors.gold, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   value: { fontFamily: fonts.headingBold, fontSize: 26, color: colors.text, textAlign: 'center' },
   valueSmall: { fontFamily: fonts.headingBold, fontSize: 15, lineHeight: 17, color: colors.gold, textAlign: 'center' },
+  // The drinking window's years, split over two lines ("2023–" / "2032") so they fill the ring.
+  years: { fontFamily: fonts.headingBold, fontSize: 23, lineHeight: 24, color: colors.text, textAlign: 'center' },
   unit: { fontFamily: fonts.bodyRegular, fontSize: 10.5, color: 'rgba(255,255,255,0.75)', textAlign: 'center' },
   muted: { color: colors.textMuted, fontFamily: fonts.bodyItalic, fontSize: 18 },
   label: { fontFamily: fonts.bodyRegular, fontSize: 12.5, color: colors.text, textAlign: 'center' },

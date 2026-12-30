@@ -120,8 +120,14 @@ export function OverviewFacts({ wine, data, intel, canEdit, onBottles, onWindow 
       ) : (
         <FactCircle label="Value">{pending}</FactCircle>
       )}
-      <FactCircle label={years ?? 'Window'} sub={null} onPress={onWindow} disabled={!!wine.is_spirit}>
-        <Text style={[t.small, { color: archived && windowColor === colors.gold ? ARCHIVED.accent : windowColor }]} numberOfLines={windowLabel.includes(' ') ? 2 : 1} adjustsFontSizeToFit minimumFontScale={0.55}>{windowLabel}</Text>
+      {/* Window (owner, 2026-12-30): the years inside the ring over two lines,
+          the maturity stage written underneath. */}
+      <FactCircle label={stage === 'spirit' || stage === 'unknown' ? 'Window' : windowLabel} sub={null} onPress={onWindow} disabled={!!wine.is_spirit}>
+        {stage === 'spirit'
+          ? <Text style={t.value}>NA</Text>
+          : years
+            ? <Text style={t.years} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7}>{`${wine.drinking_window_from}–\n${wine.drinking_window_to}`}</Text>
+            : <Text style={[t.small, { color: archived && windowColor === colors.gold ? ARCHIVED.accent : windowColor }]} numberOfLines={windowLabel.includes(' ') ? 2 : 1} adjustsFontSizeToFit minimumFontScale={0.55}>{stage === 'unknown' ? '—' : windowLabel}</Text>}
       </FactCircle>
     </FactCircles>
   );
