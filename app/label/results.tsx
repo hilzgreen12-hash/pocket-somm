@@ -55,7 +55,7 @@ import { useRackStore } from '../../src/stores/rackStore';
 import { useRacks } from '../../src/hooks/useRacks';
 import { getBinCell, getBins } from '../../src/api/bins';
 import { getRackSlots, getSlotAssignments } from '../../src/api/racks';
-import { generateWineIntel, fetchVintageComparison, isWineNotFound, isWineSearcherUnavailable, withCanonicalName, VINTAGES_INCOMPLETE_NOTE, type VintageComparisonRow, type EarlyStats } from '../../src/services/pricing';
+import { generateWineIntel, fetchVintageComparison, isWineNotFound, isWineSearcherUnavailable, withCanonicalName, vintagesIncompleteNote, isWineSearcherLimit, type VintageComparisonRow, type EarlyStats } from '../../src/services/pricing';
 import { generateServingSuggestion, generateRarity, generateVintageVerdict, generateMarketVintage, generatePairingIngredients, type VintageVerdictAI, type PairingIngredient } from '../../src/api/wineExtras';
 import { PairingIngredientsCard } from '../../src/components/winecard/PairingIngredientsCard';
 import { GenerateRecipesCard, ServingGlance, ComplementaryPairings, CellarPickRow } from '../../src/components/winecard/ServeSections';
@@ -371,6 +371,8 @@ export default function LabelResultsScreen() {
   const [intelMarketNote, setIntelMarketNote] = useState<{ vintage?: string; market?: string } | null>(null);
   const [intelMarketUnknown, setIntelMarketUnknown] = useState(false);
   const [vintagesDown, setVintagesDown] = useState(false);
+  // The gap was a real daily limit, not a slow reply (owner, 2026-12-30).
+  const [vintagesLimit, setVintagesLimit] = useState(false);
   // Some vintages couldn't be asked (Wine-Searcher's daily limit), so the table may be short.
   const [vintagesIncomplete, setVintagesIncomplete] = useState(false);
   const vintagesTriedRef = useRef(false);
@@ -1837,6 +1839,7 @@ export default function LabelResultsScreen() {
     const stale = () => token !== vintagesTokenRef.current || !isStillWine(forKey);
     setVintagesLoading(true);
     setVintagesDown(false);
+    setVintagesLimit(false);
     setVintagesIncomplete(false);
     setIntelMarketNote(null);
     setIntelMarketUnknown(false);
@@ -1845,10 +1848,11 @@ export default function LabelResultsScreen() {
     try {
       const queryName = wineQueryName(wine.producer, wine.wineName) || (wine.wineName ?? '');
       const scanned = wine.vintage && wine.vintage !== 'NV' ? Number(wine.vintage) : NaN;
-      const { rows, incomplete } = await fetchVintageComparison(queryName, userCurrency, Number.isFinite(scanned) ? scanned : null, wineQueryAltName(wine.producer, wine.wineName, wine.region));
+      const { rows, incomplete, limitReached } = await fetchVintageComparison(queryName, userCurrency, Number.isFinite(scanned) ? scanned : null, wineQueryAltName(wine.producer, wine.wineName, wine.region));
       if (stale()) return;
       setVintageRows(rows);
       setVintagesIncomplete(incomplete);
+      setVintagesLimit(limitReached);
       // Too few vintages to compare (fewer than two with a price and a score):
       // add Vinster's own written vintage & market assessment.
       if (vintageVerdict(rows, wine.vintage, String).total < 2) {
@@ -1862,7 +1866,7 @@ export default function LabelResultsScreen() {
     } catch (e) {
       if (stale()) return;
       setVintageRows([]);
-      if (isWineSearcherUnavailable(e)) setVintagesDown(true);
+      if (isWineSearcherUnavailable(e)) { setVintagesDown(true); setVintagesLimit(isWineSearcherLimit(e)); }
     } finally {
       if (token === vintagesTokenRef.current) setVintagesLoading(false);
     }
@@ -2436,7 +2440,7 @@ export default function LabelResultsScreen() {
                       ) : null}
                     </View>
                   ) : null}
-                  {vintagesIncomplete ? <Text style={wc.Small}>{VINTAGES_INCOMPLETE_NOTE}</Text> : null}
+                  {vintagesIncomplete ? <Text style={wc.Small}>{vintagesIncompleteNote(vintagesLimit)}</Text> : null}
                   <TouchableOpacity onPress={() => void loadVintages()} activeOpacity={0.7}><Text style={styles.diveDeeperLink}>Refresh →</Text></TouchableOpacity>
                   {verdict.total < 2 ? (
                     <>
@@ -2448,7 +2452,7 @@ export default function LabelResultsScreen() {
                 </>
               ) : vintagesDown ? (
                 <>
-                  <Text style={wc.Small}>Vinster couldn't reach Wine-Searcher just now (it may have hit its daily limit). Please try again later.</Text>
+                  <Text style={wc.Small}>{vintagesLimit ? "Wine-Searcher's daily limit has been reached. Please try again tomorrow." : 'Wine-Searcher was slow to answer just now. Please try again in a moment.'}</Text>
                   <TouchableOpacity onPress={() => void loadVintages()} activeOpacity={0.7}><Text style={styles.diveDeeperLink}>Refresh →</Text></TouchableOpacity>
                 </>
               ) : vintageRows && intelMarketNote ? (

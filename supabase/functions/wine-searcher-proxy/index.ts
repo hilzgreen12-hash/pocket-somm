@@ -445,12 +445,17 @@ Deno.serve(async (req) => {
     // comparison table (exactOnly, up to 16 lookups a wine) stops earlier, so the
     // last of the allowance is always kept for a wine's own price.
     const [hourly, daily] = exactOnly ? [80, 150] : [100, 200];
+    // limit: true tells the app the lookup was refused (Wine-Searcher's
+    // suspension / daily limit, or Vinster's own allowance) rather than slow or
+    // failed, so it only mentions a daily limit when there really is one (owner, 2026-12-30).
     if (await wsPaused()) {
-      return new Response(JSON.stringify({ ...UNAVAILABLE, down: true }), { headers: { 'Content-Type': 'application/json' } });
+      return new Response(JSON.stringify({ ...UNAVAILABLE, down: true, limit: true }), { headers: { 'Content-Type': 'application/json' } });
     }
     if (await checkRateLimit(auth.userId, 'wine-searcher-proxy', hourly, daily) || !(await appBudgetLeft())) {
-      return new Response(JSON.stringify({ ...UNAVAILABLE, down: true }), { headers: { 'Content-Type': 'application/json' } });
+      return new Response(JSON.stringify({ ...UNAVAILABLE, down: true, limit: true }), { headers: { 'Content-Type': 'application/json' } });
     }
+    let limitHit = false;
+    const noteLimit = (e: unknown) => { if (e instanceof Error && /suspended|usage limit/.test(e.message)) limitHit = true; };
 
     // One request can make up to 4 Wine-Searcher calls (two spellings × exact +
     // all-vintage), so each call beyond the first (already charged just above)
@@ -485,6 +490,7 @@ Deno.serve(async (req) => {
       } catch (e) {
         console.error('[wine-searcher-proxy] exact-vintage lookup failed transiently:', e instanceof Error ? e.message : 'error');
         down = true;
+        noteLimit(e);
       }
       // Broaden to the all-vintage average when the exact vintage EITHER didn't
       // match OR matched but carries no market price (some vintages list a score
@@ -503,6 +509,7 @@ Deno.serve(async (req) => {
         } catch (e) {
           console.error('[wine-searcher-proxy] all-vintage lookup failed transiently:', e instanceof Error ? e.message : 'error');
           down = true;
+          noteLimit(e);
         }
       }
       // A "match" that names a different wine is no match at all.
@@ -533,7 +540,7 @@ Deno.serve(async (req) => {
           critic_score: null, currency: cur, price_scope: exactOnly && hasRealVintage ? 'miss-exact' : 'miss', fetched_at: new Date().toISOString(),
         });
       }
-      return new Response(JSON.stringify(down ? { ...UNAVAILABLE, down: true } : UNAVAILABLE), {
+      return new Response(JSON.stringify(down ? { ...UNAVAILABLE, down: true, ...(limitHit ? { limit: true } : {}) } : UNAVAILABLE), {
         headers: { 'Content-Type': 'application/json' },
       });
     }

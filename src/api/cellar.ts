@@ -4,6 +4,7 @@ import { cellarOwner, assertCanEditCellar, canEditCellar, VIEW_ONLY_MESSAGE } fr
 import { selectAllPages, chunkIds } from './paging';
 import type { CellarWine } from '../types/wine';
 import { findSameCellarWine, type WineLike } from '../utils/wineMatch';
+import { tidyWineName } from '../utils/wineNameTidy';
 
 // Every live wine in the selected cellar, newest first, and the archive,
 // newest archived first. A cellar can run to thousands of bottles (an import), so the app keeps its
@@ -163,7 +164,7 @@ export type NewCellarWine = Pick<CellarWine, 'user_id' | 'wine_name' | 'quantity
 export async function addCellarWine(wine: NewCellarWine): Promise<CellarWine> {
   // Cellar bottles go into the shared cellar (the owner's id).
   assertCanEditCellar();
-  const row = { ...wine, user_id: cellarOwner(wine.user_id) };
+  const row = { ...wine, wine_name: tidyWineName(wine.producer, wine.wine_name) ?? wine.wine_name, user_id: cellarOwner(wine.user_id) };
   const { data, error } = await supabase
     .from('cellar_wines')
     .insert(row)
@@ -181,7 +182,7 @@ export async function addCellarWines(rows: (NewCellarWine & { id: string })[]): 
   if (!rows.length) return [];
   const { data, error } = await supabase
     .from('cellar_wines')
-    .upsert(rows.map((r) => ({ ...r, user_id: cellarOwner(r.user_id) })), { onConflict: 'id', ignoreDuplicates: true })
+    .upsert(rows.map((r) => ({ ...r, wine_name: tidyWineName(r.producer, r.wine_name) ?? r.wine_name, user_id: cellarOwner(r.user_id) })), { onConflict: 'id', ignoreDuplicates: true })
     .select('id');
   if (error) throw error;
   return (data ?? []).map((r) => r.id as string);
@@ -190,7 +191,8 @@ export async function addCellarWines(rows: (NewCellarWine & { id: string })[]): 
 export async function updateCellarWine(id: string, updates: Partial<CellarWine>): Promise<void> {
   const { data, error } = await supabase
     .from('cellar_wines')
-    .update({ ...updates, updated_at: new Date().toISOString() })
+    // A repeated producer is dropped from the name when both are being saved.
+    .update({ ...updates, ...(updates.wine_name && updates.producer ? { wine_name: tidyWineName(updates.producer, updates.wine_name) ?? updates.wine_name } : {}), updated_at: new Date().toISOString() })
     .eq('id', id)
     .select('id');
   if (error) throw error;

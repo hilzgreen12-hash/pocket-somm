@@ -120,6 +120,12 @@ export function isDown(p: PricingData): boolean {
   return !!(p as PricingData & { down?: boolean }).down;
 }
 
+// True when the lookup was refused — Wine-Searcher's daily limit / suspension,
+// or Vinster's own allowance — rather than slow or failed.
+export function isLimit(p: PricingData): boolean {
+  return !!(p as PricingData & { limit?: boolean }).limit;
+}
+
 // Plain name first; on a clean miss, the appellation fallback (see
 // wineQueryAltName). Returns the pricing and the name that matched.
 export async function fetchPricingWithAlt(queryName: string, altName: string | null, vintage: number | null, currency: string): Promise<{ pricing: PricingData; name: string }> {
@@ -195,38 +201,84 @@ export async function fetchVintageComparison(
   const rows: VintageComparisonRow[] = [];
   let lookups = 0;
   let unavailable = 0;
+  let limitReached = false;
+  // Years that came back "unavailable" for a reason other than a real limit —
+  // usually a slow reply the app stopped waiting for, which the server still
+  // finished and saved (owner report 2026-12-30: Schloss Lieser).
+  const slowYears: number[] = [];
   const enough = () => rows.filter((r) => r.vintage !== scanned).length >= (scanned == null ? COMPARISON_NEIGHBOURS + 1 : COMPARISON_NEIGHBOURS);
+  const ask = async (y: number) => {
+    const p = await fetchPricing(queryName, y, currency, { exactOnly: true });
+    const exactHit = p.matched !== false && p.priceScope !== 'all-vintage' && (p.averageMarketPrice != null || p.criticScore != null);
+    return { y, p, row: exactHit ? { vintage: y, score: p.criticScore ?? null, price: p.averageMarketPrice ?? null } : null };
+  };
   // Small batches keep the Wine-Searcher request rate modest and let the walk
   // stop as soon as enough nearby vintages are found.
   const BATCH = 3;
-  for (let i = 0; i < candidates.length && lookups < COMPARISON_LOOKUPS && !enough(); i += BATCH) {
+  let i = 0;
+  for (; i < candidates.length && lookups < COMPARISON_LOOKUPS && !enough(); i += BATCH) {
     const batch = candidates.slice(i, Math.min(i + BATCH, i + COMPARISON_LOOKUPS - lookups));
     lookups += batch.length;
-    const results = await Promise.all(batch.map(async (y) => {
-      const p = await fetchPricing(queryName, y, currency, { exactOnly: true });
-      if (isDown(p)) unavailable++;
-      const exactHit = p.matched !== false && p.priceScope !== 'all-vintage' && (p.averageMarketPrice != null || p.criticScore != null);
-      return exactHit ? { vintage: y, score: p.criticScore ?? null, price: p.averageMarketPrice ?? null } : null;
-    }));
-    for (const r of results) if (r) rows.push(r);
+    const results = await Promise.all(batch.map(ask));
+    for (const r of results) {
+      if (r.row) rows.push(r.row);
+      else if (isDown(r.p)) {
+        if (isLimit(r.p)) limitReached = true;
+        else slowYears.push(r.y);
+      }
+    }
+    // A slow year's answer is saved on the server by now, so asking again is
+    // instant and free — do that before reaching for older vintages, which
+    // only exist to fill the gap the slow reply left.
+    if (slowYears.length && !enough()) {
+      const again = await Promise.all(slowYears.splice(0).map(ask));
+      for (const r of again) {
+        if (r.row) rows.push(r.row);
+        else if (isDown(r.p)) { unavailable++; if (isLimit(r.p)) limitReached = true; }
+      }
+    }
   }
+  // Anything still slow when the walk stopped gets one more try.
+  if (slowYears.length) {
+    const again = await Promise.all(slowYears.splice(0).map(ask));
+    for (const r of again) {
+      if (r.row) rows.push(r.row);
+      else if (isDown(r.p)) { unavailable++; if (isLimit(r.p)) limitReached = true; }
+    }
+  }
+  if (limitReached) unavailable++;
   rows.sort((a, b) => b.vintage - a.vintage);
   // Nothing came back AND most lookups errored (Wine-Searcher down, or its
   // daily lookup limit reached) — that is NOT "no data for this wine". Throw so
   // callers say "try again later" and never save an empty table.
-  if (rows.length === 0 && unavailable >= Math.ceil(lookups / 2)) throw new WineSearcherUnavailableError();
+  if (rows.length === 0 && unavailable >= Math.ceil(lookups / 2)) throw new WineSearcherUnavailableError(limitReached);
   if (rows.length === 0 && altName && altName.toLowerCase() !== queryName.toLowerCase()) return fetchVintageComparison(altName, currency, scannedVintage, null);
-  // Some years went unasked (Wine-Searcher down or its daily limit reached), so
-  // a short table may just be missing them — callers say so and don't save it.
-  return { rows, incomplete: unavailable > 0 && !enough() };
+  // Some years couldn't be asked, so a short table may just be missing them —
+  // callers say so (and why) and don't save it.
+  return { rows, incomplete: unavailable > 0 && !enough(), limitReached };
 }
 
-export type VintageComparison = { rows: VintageComparisonRow[]; incomplete: boolean };
+export type VintageComparison = { rows: VintageComparisonRow[]; incomplete: boolean; limitReached: boolean };
 
-export const VINTAGES_INCOMPLETE_NOTE = "Wine-Searcher's daily limit was reached, so not every vintage could be checked. Tap Refresh later to complete the table.";
+// Only mention a daily limit when Wine-Searcher (or Vinster's allowance)
+// actually refused; otherwise it was slow to answer (owner, 2026-12-30).
+export function vintagesIncompleteNote(limitReached: boolean): string {
+  return limitReached
+    ? "Wine-Searcher's daily limit was reached, so not every vintage could be checked. Tap Refresh later to complete the table."
+    : 'Wine-Searcher was slow to answer, so not every vintage could be checked. Tap Refresh to complete the table.';
+}
+export function wsUnavailableMessage(e: unknown): string {
+  return isWineSearcherLimit(e)
+    ? "Wine-Searcher's daily limit has been reached. Please try again tomorrow."
+    : "Wine-Searcher was slow to answer just now. Please try again in a moment.";
+}
 
 class WineSearcherUnavailableError extends Error {
-  constructor() { super("Wine-Searcher isn't responding right now."); this.name = 'WineSearcherUnavailableError'; }
+  limit: boolean;
+  constructor(limit = false) { super("Wine-Searcher isn't responding right now."); this.name = 'WineSearcherUnavailableError'; this.limit = limit; }
+}
+export function isWineSearcherLimit(e: unknown): boolean {
+  return isWineSearcherUnavailable(e) && !!(e as { limit?: boolean }).limit;
 }
 export function isWineSearcherUnavailable(e: unknown): boolean {
   return e instanceof Error && e.name === 'WineSearcherUnavailableError';
